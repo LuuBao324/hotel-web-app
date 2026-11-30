@@ -1,0 +1,22 @@
+# Dependencies and generated output
+**/node_modules/
+**/dist/
+**/build/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/*.tsbuildinfo
+**/generated/
+
+# Machine-generated dependency and migration files
+**/package-lock.json
+**/prisma/migrations/
+
+# Local data and secrets
+**/.env
+**/.env.*
+**/.data/
+**/uploads/
+
+# Git directory placeholders
+**/.gitkeep

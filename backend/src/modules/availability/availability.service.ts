@@ -1,0 +1,69 @@
+import { prisma } from '../../config/database.js';
+import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
+import type { AvailabilityQuery } from './availability.schemas.js';
+
+export async function searchAvailability(query: AvailabilityQuery) {
+    const nights = getStayDates(query.checkIn, query.checkOut);
+    const dateRange = { gte: toCalendarDate(query.checkIn), lt: toCalendarDate(query.checkOut) };
+
+    // Nested reads use one consistent snapshot; searches do not acquire inventory holds.
+    const rooms = await prisma.$transaction(
+        (transaction) =>
+            transaction.roomType.findMany({
+                where: { isPublished: true, maxGuests: { gte: query.guests } },
+                select: {
+                    id: true,
+                    name: true,
+                    description: true,
+                    maxGuests: true,
+                    inventoryDays: {
+                        where: { stayDate: dateRange },
+                        orderBy: { stayDate: 'asc' },
+                    },
+                    dailyRates: {
+                        where: { stayDate: dateRange },
+                        orderBy: { stayDate: 'asc' },
+                    },
+                },
+            }),
+        { isolationLevel: 'RepeatableRead' },
+    );
+
+    const data = rooms.flatMap((room) => {
+        if (room.inventoryDays.length !== nights.length || room.dailyRates.length !== nights.length)
+            return [];
+        if (room.inventoryDays.some((day) => day.stopSell || day.allotment - day.blocked < 1))
+            return [];
+
+        const nightlyRates = room.dailyRates.map((rate) => ({
+            date: rate.stayDate.toISOString().slice(0, 10),
+            pricePerNight: rate.pricePerNight,
+        }));
+
+        return [
+            {
+                roomType: {
+                    id: room.id,
+                    name: room.name,
+                    description: room.description,
+                    maxGuests: room.maxGuests,
+                },
+                availableRooms: Math.min(
+                    ...room.inventoryDays.map((day) => day.allotment - day.blocked),
+                ),
+                nightlyRates,
+                roomSubtotal: nightlyRates.reduce((total, rate) => total + rate.pricePerNight, 0),
+            },
+        ];
+    });
+
+    data.sort(
+        (left, right) =>
+            left.roomSubtotal - right.roomSubtotal || left.roomType.id - right.roomType.id,
+    );
+
+    return {
+        data,
+        stay: { ...query, nights: nights.length, currency: 'VND' },
+    };
+}

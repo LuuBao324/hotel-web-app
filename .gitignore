@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Generated output
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+backend/src/generated/
+
+# Local environment files; templates are safe to commit
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Runtime and local database artifacts
+*.log
+*.pid
+.data/
+uploads/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editor-local settings
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/settings.example.json

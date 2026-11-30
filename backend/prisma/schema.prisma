@@ -1,0 +1,47 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model RoomType {
+  id            Int      @id @default(autoincrement())
+  slug          String   @unique @db.VarChar(100)
+  name          String   @db.VarChar(120)
+  description   String   @db.VarChar(2000)
+  pricePerNight Int      @map("price_per_night")
+  maxGuests     Int      @map("max_guests")
+  isPublished   Boolean  @default(false) @map("is_published")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  inventoryDays RoomInventoryDay[]
+  dailyRates    RoomDailyRate[]
+
+  @@map("room_types")
+}
+
+model RoomInventoryDay {
+  roomTypeId Int      @map("room_type_id")
+  stayDate   DateTime @map("stay_date") @db.Date
+  allotment  Int
+  blocked    Int      @default(0)
+  stopSell   Boolean  @default(false) @map("stop_sell")
+  roomType   RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "room_inventory_room_type_fkey")
+
+  @@id([roomTypeId, stayDate])
+  @@map("room_inventory_days")
+}
+
+model RoomDailyRate {
+  roomTypeId    Int      @map("room_type_id")
+  stayDate      DateTime @map("stay_date") @db.Date
+  pricePerNight Int      @map("price_per_night")
+  roomType      RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "room_daily_rates_room_type_fkey")
+
+  @@id([roomTypeId, stayDate])
+  @@map("room_daily_rates")
+}

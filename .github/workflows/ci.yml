@@ -1,0 +1,100 @@
+name: CI
+
+on:
+    push:
+    pull_request:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    formatting:
+        name: Formatting
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: '22.21.0'
+                  cache: npm
+                  cache-dependency-path: package-lock.json
+            - run: npm ci
+            - run: npm run format:check
+
+    frontend:
+        name: Frontend build
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        defaults:
+            run:
+                working-directory: frontend
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: '22.21.0'
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+            - run: npm ci
+            - name: Type-check and build Vue
+              run: npm run build
+
+    backend:
+        name: Backend build and integration tests
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        defaults:
+            run:
+                working-directory: backend
+        env:
+            # Disposable CI-only credentials; never connect CI to application data.
+            DATABASE_URL: postgresql://hotel_ci:ci_only_password@127.0.0.1:5432/hotel_ci
+        services:
+            postgres:
+                image: postgres:18.7-bookworm
+                env:
+                    POSTGRES_DB: hotel_ci
+                    POSTGRES_USER: hotel_ci
+                    POSTGRES_PASSWORD: ci_only_password
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U hotel_ci -d hotel_ci"
+                    --health-interval 5s
+                    --health-timeout 3s
+                    --health-retries 12
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: '22.21.0'
+                  cache: npm
+                  cache-dependency-path: backend/package-lock.json
+            - run: npm ci
+            - run: npm run db:validate
+            - run: npm run build
+            - run: npm test
+
+    infrastructure:
+        name: Compose configuration
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Validate Compose using placeholder configuration
+              run: docker compose --env-file infra/compose/.env.example -f infra/compose/compose.yaml config --quiet
