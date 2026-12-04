@@ -1,128 +1,70 @@
 # Hotel Website Technology Stack
 
-Version: 1.0  
-Status: Recommended baseline  
-Prepared: 26 November 2026  
-Architecture: [System Design](system-design.md)  
-Requirements: [Business Specification](hotel-business-specification.md)
+Updated: 4 December 2026. Status: current project baseline.
 
-## 1 Selected stack
+## 1 Selected technologies
 
-Use TypeScript across the frontend and backend, Next.js for the guest website and staff portal, NestJS for business APIs and workers, and PostgreSQL for transactional data. Redis and BullMQ support asynchronous work. This combination fits the proposed single-hotel MVP while keeping inventory and payment decisions explicit and testable.
+| Area                 | Selection                                                      | Responsibility                                                    |
+| -------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Frontend             | Vue 3, Composition API, SFCs and TypeScript                    | Public and staff interfaces                                       |
+| Development/build    | Vite and vue-tsc                                               | Development server, type checking and production assets           |
+| Routing and state    | Vue Router and Pinia                                           | Navigation and shared session/cross-page state                    |
+| Styling              | Tailwind CSS                                                   | Responsive interface styling                                      |
+| Backend              | Node.js, Express.js and strict TypeScript                      | HTTP API and application services                                 |
+| Database             | PostgreSQL                                                     | Relational integrity, transactions and inventory authority        |
+| Data access          | Prisma with pg adapter; explicit parameterized SQL for locking | Routine queries, migrations and visible concurrency controls      |
+| Validation           | Zod                                                            | Validate untrusted input and startup configuration                |
+| Staff authentication | JWT access tokens and opaque rotating refresh tokens           | Shared web/mobile API access; PostgreSQL-backed refresh lifecycle |
+| Package management   | npm with committed package-lock.json files                     | Reproducible dependency installation                              |
+| Local database       | Docker Compose                                                 | Isolated PostgreSQL service and persistent local volume           |
+| Formatting and CI    | Root Prettier and GitHub Actions                               | Shared style and automated checks                                 |
 
-| Layer                      | Selection                                                 | Project purpose                                                                     |
-| -------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Runtime                    | Node.js 24 LTS                                            | Consistent supported runtime for web, API, and worker                               |
-| Language                   | TypeScript in strict mode                                 | Typed contracts and safer refactoring                                               |
-| Workspace                  | pnpm workspaces                                           | One lockfile and coordinated application/package scripts                            |
-| Frontend                   | Next.js App Router with React                             | Public SEO pages, room discovery, checkout, and staff interface                     |
-| Styling                    | Tailwind CSS and shadcn/ui components                     | Custom luxury design with reusable controls                                         |
-| Forms                      | React Hook Form and Zod                                   | Form state and client-side validation                                               |
-| Server data in the browser | TanStack Query                                            | Staff data tables, booking status polling, and mutations                            |
-| Backend                    | NestJS with its Express adapter                           | Modular application services, guards, validation, APIs, worker bootstrap            |
-| API                        | REST and OpenAPI using NestJS Swagger                     | Explicit external contract and generated frontend client                            |
-| Database                   | PostgreSQL 18                                             | Transactions, constraints, row locking, and reporting                               |
-| Data access                | Prisma ORM and reviewed SQL migrations                    | Typed routine queries plus explicit SQL for locking and advanced constraints        |
-| Queue and throttling       | Redis and BullMQ                                          | Retriable jobs and shared rate limits                                               |
-| Staff identity             | Auth0 OIDC with mandatory MFA                             | Staff authentication with application-owned authorization                           |
-| Guest identity             | Booking-scoped verification and opaque server sessions    | Account-free checkout and secure booking management                                 |
-| Payments                   | Provider adapter, fake implementation, then VNPAY sandbox | Deterministic development followed by a Vietnam-oriented hosted payment integration |
-| File storage               | S3-compatible adapter; MinIO locally, S3 in production    | Hotel photos, approved menus, and private documents                                 |
-| Email                      | Mailpit locally; SES production adapter                   | Transactional emails and delivery monitoring                                        |
-| Content management         | Structured content in PostgreSQL and custom staff screens | Property pages, offers, media, and publication workflow                             |
-| Backend tests              | Jest, Supertest, real PostgreSQL test containers          | Domain behavior, HTTP contracts, and transaction races                              |
-| Frontend tests             | Vitest and React Testing Library                          | Form and component behavior                                                         |
-| End-to-end tests           | Playwright                                                | Complete guest and staff journeys                                                   |
-| Logs and telemetry         | Pino JSON logs and OpenTelemetry instrumentation          | Correlation, latency, errors, and operational diagnosis                             |
-| Packaging and CI           | Docker, Docker Compose, GitHub Actions                    | Reproducible local services, checks, and release images                             |
-| Production reference       | ECS Fargate, ALB, RDS, managed Redis, S3, CloudFront, SES | Managed container deployment; budget and region remain to be selected               |
+Current CI pins Node.js 22.21.0. Compose and CI pin PostgreSQL 18.7. Exact application dependencies are recorded in each package manifest and lockfile. These are the current checked-in versions, not a claim that they are the newest or free of vulnerabilities. Review security advisories and compatibility during deliberate upgrades; do not run forced breaking audit fixes without assessing the change.
 
-Node's official release table lists Node 24 as LTS. Pin the latest compatible patched release within that major when scaffolding. PostgreSQL 18 is an intentional supported-major baseline rather than a request to adopt every newest database release. [Node releases](https://nodejs.org/en/about/previous-releases), [PostgreSQL supported documentation](https://www.postgresql.org/docs/18/explicit-locking.html)
+## 2 Why Vue and Express
 
-## 2 Why these choices fit this project
+Vue builds on the user's existing knowledge and adds TypeScript through `<script setup lang="ts">`. Components render UI, composables share behavior, and a dedicated API client handles HTTP. Prefer local state; use Pinia when multiple pages genuinely share a session or other state.
 
-### Next.js frontend
+Express keeps request routing, middleware and service boundaries explicit for learning and interviews. TypeScript does not validate network input at runtime, so Zod remains necessary. Backend services own prices, booking policies and transactions; the frontend supplies input and displays authoritative results.
 
-The public site needs searchable room and property pages alongside interactive booking forms. Use server-rendered or revalidated public content, with client components for date selection, forms, and status polling. Staff pages use the same design system but their own layouts and permission-aware navigation. The App Router supports the server/client rendering model described in the [official Next.js documentation](https://nextjs.org/docs/app).
+PostgreSQL handles multi-night atomic allocation and relational constraints. Prisma supplies typed routine access; locking and constraints remain visible in reviewed migrations and parameterized SQL when required. The [database design](database-design.md) specifies the transaction protocol.
 
-One Next.js application is enough for the first release. Keep public, checkout, and staff route groups separate without creating a second frontend deployment. NestJS owns business state changes; Next.js server functions must not duplicate booking logic or access the database directly.
+## 3 Tests and existing tooling
 
-### NestJS backend and PostgreSQL
+The current backend integration suite uses Node's built-in test runner and tsx, with real temporary PostgreSQL databases and actual migrations. Preserve this working suite during the documentation increment.
 
-NestJS provides a consistent structure for the reservation, inventory, payment, and enquiry modules. A dedicated API makes the same use cases available to the guest interface, staff interface, provider notifications, and future integrations.
+The agreed target test tools are Vitest and Supertest. Moving to them is a separate test-tooling increment; neither is currently installed, and no frontend test suite exists. Do not claim future test tooling is already configured.
 
-PostgreSQL is selected because this system needs atomic changes across several nights, reservations, payment records, and audit events. Prisma handles routine persistence. Explicit row locks, partial unique indexes, and check constraints remain visible in reviewed SQL where required. Transaction API details depend on the selected Prisma major; verify them during scaffolding against the [Prisma transaction documentation](https://www.prisma.io/docs/orm/fundamentals/transactions).
+The current frontend build includes vue-tsc. The backend build generates Prisma and runs TypeScript. CI executes only existing scripts; see [README](../README.md#continuous-integration). Linting, browser automation, structured logging libraries and load-test tools must be introduced with a concrete implementation need.
 
-### Redis and BullMQ
-
-Use Redis for job transport and rate limiting. PostgreSQL remains the authority for inventory, sessions, payment events, and durable work intent. Queue loss must be recoverable from database records. NestJS documents its [BullMQ integration](https://docs.nestjs.com/techniques/queues); configure Redis durability and eviction behavior using [BullMQ production guidance](https://docs.bullmq.io/guide/going-to-production).
-
-### Payment and authentication providers
-
-VNPAY is the first proposed real payment adapter because the product targets VND transactions in Vietnam. Its documentation describes payment notifications, transaction queries, and refunds. The actual merchant contract, sandbox access, accepted payment methods, refund permissions, and operational limits must be verified before live use. The provider's wire amount convention is handled only inside the adapter; internal amounts remain whole VND. [VNPAY integration documentation](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html), [official downloads](https://sandbox.vnpayment.vn/apis/downloads/)
-
-Auth0 handles staff authentication; PostgreSQL stores staff roles and sessions. Mandatory MFA is part of the application requirement, and the selected Auth0 plan must support the required factors. Guest reservation access uses application-managed verification rather than forcing guests to register. [Auth0 MFA documentation](https://auth0.com/docs/secure/multi-factor-authentication)
-
-## 3 Repository structure
+## 4 Repository layout
 
 ```text
-HotelWebApp/
-  apps/
-    web/                   Next.js public, checkout, and staff screens
-    backend/
-      src/
-        main.ts            API entry point
-        worker.ts          Worker entry point using shared modules
-        modules/
-          identity/
-          catalogue/
-          content/
-          inventory/
-          pricing/
-          reservations/
-          payments/
-          enquiries/
-          notifications/
-          reporting/
-  packages/
-    api-client/            Generated OpenAPI client
-    ui/                    Shared visual primitives
-    config/                TypeScript and lint configuration
-  database/
-    prisma/                Schema and versioned migrations
-    seeds/                 Fictional property and test data
-  infra/
-    docker/                Application container definitions
-    compose/               Local dependencies
-  tests/
-    e2e/                   Playwright journeys
-    integration/           Database and provider scenarios
-  docs/
+frontend/                Vue package and lockfile
+backend/                 Express package and lockfile
+  prisma/                Schema, versioned migrations and fictional seed data
+  src/
+    modules/             Feature routes, schemas, controllers and services
+    middleware/          Shared HTTP behavior
+    config/              Validated configuration and shared database client
+    shared/              Focused errors, types and utilities
+docs/                    English specifications and learning documentation
+infra/                   Compose and future deployment configuration
+.github/workflows/       GitHub Actions CI
+package.json             Shared formatting tooling
+package-lock.json        Root tooling dependency lock
 ```
 
-Keep server domain types inside the backend unless they are deliberately published as API schemas. The frontend depends on the generated contract, not Prisma models. API and worker share one backend package so their business rules cannot drift through copied implementations.
+This is a monorepo with independent package installations, not an npm workspace setup. Database migrations belong to the backend; infra owns service/deployment configuration. Do not create additional repositories or move directories to implement these documents.
 
-## 4 Version and dependency policy
+## 5 Deferred services
 
-Node 24 and PostgreSQL 18 are the proposed major baselines. At scaffold time, select mutually compatible stable releases of Next.js, React, NestJS, Prisma, Redis, and BullMQ; verify their engine requirements and database compatibility, then pin exact resolved versions in the lockfile and container definitions. Do not use prerelease packages by default or leave production container tags at `latest`.
+Redis/BullMQ enter with asynchronous email delivery after the core booking flow. PostgreSQL stores durable outbox intent, inventory and refresh-session state. A CDN and object storage enter during deployment/media delivery; provider choice remains open.
 
-Use the same Node, database major, and migration set in development, CI, and production. Commit the pnpm lockfile. Dependency upgrades must pass booking concurrency, payment callback, and browser smoke tests. Framework version numbers beyond the stated baselines are intentionally unresolved until the workspace is initialized and compatibility can be checked together.
+Online payment providers, external identity providers, Nuxt, React, Next.js and NestJS are outside the selected baseline. Multiple properties, search engines, microservices, Kubernetes and a separate CMS are outside the MVP. A future mobile app consumes the same API and uses OS secure credential storage.
 
-## 5 Alternatives and tradeoffs
+## 6 Dependency discipline
 
-| Alternative                          | Decision for this MVP                                                                                                           |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| All backend logic inside Next.js     | Keep NestJS because staff actions, payment events, workers, and future integrations share substantial domain workflows          |
-| Spring Boot or ASP.NET Core          | Both remain viable; TypeScript is selected to keep one language across the project without assuming an existing Java or C# team |
-| MongoDB as the primary store         | Prefer PostgreSQL for the proposed relational transactions and inventory locking model                                          |
-| Microservices and Kafka              | Defer; one backend and a worker meet current boundaries with fewer distributed workflows                                        |
-| Kubernetes                           | Defer; container services are sufficient for the initial deployment                                                             |
-| Separate headless CMS                | Defer; the small structured property catalogue can live in the existing staff portal                                            |
-| Elasticsearch                        | Defer; one hotel's catalogue and operational filters fit indexed PostgreSQL queries                                             |
-| Stripe as the first payment provider | Reconsider if merchant eligibility, settlement requirements, or operating country change                                        |
+Use `npm ci` in CI and preserve all three lockfiles. Select compatible stable versions when adding packages, keep TypeScript strict, and verify relevant behavior after upgrades. Share the root Prettier configuration instead of adding application-specific alternatives.
 
-The selected stack introduces a Redis service and a managed staff identity dependency. Their operational value is retries, shared throttling, and staff MFA. Revisit hosting and provider cost before production; no account, paid plan, infrastructure, or live merchant setup is authorized or required by this document.
-
-## 6 Readiness before scaffolding
-
-The architecture and stack are ready to guide implementation. The next concrete deliverable is a runnable workspace with web, API, worker, local PostgreSQL and Redis, database migrations, OpenAPI generation, and initial CI checks. Live merchant credentials, final hosting budget, production identity configuration, tax values, and licensed hotel content remain launch dependencies rather than reasons to block local development.
+No new dependencies, accounts, paid services or production infrastructure are required for this design increment.

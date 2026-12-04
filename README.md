@@ -211,8 +211,9 @@ The database-backed list, room-detail page, and dated-availability backend are i
 ## Planning documents
 
 - [Project rules](AGENTS.md) define the current stack and scope.
-- [Business specification](docs/hotel-business-specification.md) records the original broad product proposal.
-- [System design](docs/system-design.md) records the earlier architecture proposal.
-- [Technology stack](docs/tech-stack.md) records the earlier technology proposal.
+- [Business specification](docs/hotel-business-specification.md) defines the one-hotel, pay-at-hotel MVP and preserves the historical reference review.
+- [System design](docs/system-design.md) defines Vue/Express boundaries, deployment direction and multi-instance verification.
+- [Technology stack](docs/tech-stack.md) records current tooling and deferred services.
+- [Database design](docs/database-design.md) defines the target ERD, allocation protocol, constraints, indexes and scaling verification gates.
 
-The three original planning documents still describe the former Next.js/NestJS proposal and broader launch scope. Their conflicting stack and infrastructure choices are superseded by the project rules; they must be aligned before being used as an implementation checklist.
+The planning documents follow the current project rules. Booking, authentication, cancellation and notification behavior is planned; only the existing catalogue and dated-search database structures are implemented. The database design does not apply migrations or establish a measured throughput guarantee.
