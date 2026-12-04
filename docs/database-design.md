@@ -2,11 +2,11 @@
 
 Updated: 4 December 2026. Status: design baseline for the next implementation increments.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Only `room_types`, `room_inventory_days`, and `room_daily_rates` currently exist. All other tables, constraints, indexes, and transaction protocols below are planned. No schema migration is part of this documentation change.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. The schema and versioned migrations now include `room_types`, `room_inventory_days`, `room_daily_rates`, `bookings`, `booking_nights`, and `booking_events`. Booking services, authentication, guest access, idempotency, outbox delivery and the transaction protocols below remain planned. Having the tables does not make the booking flow operational.
 
 ## 1 Entity relationships
 
-The complete target ERD below includes all 11 tables in one diagram. Only `room_types`, `room_daily_rates`, and `room_inventory_days` currently exist; other tables are planned. Notification outbox implementation follows the core booking flow.
+The complete target ERD below includes all 11 tables in one diagram. Six tables have migrations; the remaining identity, access, idempotency and outbox tables are planned. `booking_events.staff_user_id` and its FK will be introduced together with staff identity; the current event table deliberately omits that field. Notification outbox implementation follows the core booking flow.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -144,6 +144,8 @@ erDiagram
 
 ### 1.2 Key and foreign-key definitions
 
+This mapping describes the complete target. Foreign keys involving planned tables, including the event-to-staff link, are not installed by the booking-schema migration.
+
 | Child table             | Foreign-key columns                         | Referenced table and columns                   |
 | ----------------------- | ------------------------------------------- | ---------------------------------------------- |
 | `room_daily_rates`      | `(room_type_id)`                            | `room_types(id)`                               |
@@ -182,6 +184,12 @@ The catalogue's existing `price_per_night` is a display starting price, never a 
 Do not add a property ID to every row for hypothetical multiple hotels. Multi-property operation requires a deliberate tenancy and ownership redesign when requested.
 
 ## 3 Booking agreement and allocations
+
+Migration `20261204000100_add_booking_schema` adds these three tables without rewriting catalogue data. PostgreSQL enums restrict booking status to `CONFIRMED`/`CANCELLED` and event type to `CREATED`/`CANCELLED`. Checks enforce a 1–30-night stay, positive guests, nonblank bounded contact/snapshot fields, VND, nonnegative totals equal to the room subtotal for this MVP, a policy object with a nonblank string `version`, coherent cancellation timestamps and valid event transition shapes. Public references are unique.
+
+The active-allocation partial index and row checks are maintained in SQL migrations. Prisma currently requires its `partialIndexes` preview feature to model that index in the schema; this project does not enable that preview. The database schema comparison used by integration checks ignores this SQL-managed partial index, so it is not a substitute for reviewing its definition. [Prisma index documentation](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/indexes#configuring-partial-indexes-with-where)
+
+The database constraints do not yet enforce a complete set of booking nights, their summed price, policy eligibility, append-only history, immutable snapshots, inventory capacity or lifecycle transitions over time. The forthcoming service transaction and its tests must enforce these rules. Event checks validate the shape of a row, not its agreement with current booking status. No booking endpoint or booking seed is added in this increment.
 
 | Table            | Planned fields                                                                                                                                                                                                                                                                                                                | Integrity                                                                                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
