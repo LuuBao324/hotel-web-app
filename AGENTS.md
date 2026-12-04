@@ -32,7 +32,7 @@ Use TypeScript strict mode. Select compatible stable package releases when scaff
 
 Next.js, React, NestJS, React Hook Form, and shadcn/ui are not part of this baseline. Do not introduce them through old plans or copied examples. Do not introduce Nuxt, an external identity provider, a different database, or a different package manager without discussing the material change with the user.
 
-The existing documents in `docs/hotel-business-specification.md`, `docs/system-design.md`, and `docs/tech-stack.md` contain the earlier, broader proposal. Their Next.js/NestJS stack and full production topology are superseded by this baseline. Reuse relevant business invariants, but do not treat every previously proposed feature or service as an MVP requirement. Align those documents in a separate requested documentation increment before using them as an implementation checklist.
+The documents in `docs/hotel-business-specification.md`, `docs/system-design.md`, `docs/tech-stack.md`, and `docs/database-design.md` follow this baseline. They distinguish existing implementation from planned booking, identity, cancellation and notification work. The historical hotel reference review does not expand MVP scope. Implement the design in small requested increments rather than generating every planned table or service at once.
 
 ## 3 MVP boundaries
 
@@ -142,4 +142,4 @@ Do not add checkout holds merely because the old architecture contains them. Imm
 - Prefer existing project tools over adding a dependency for a small task. Keep comments focused on non-obvious reasons and invariants.
 - Do not commit, push, delete data, or rewrite Git history unless the user requests it. Routine local edits and relevant checks do not require an extra approval step.
 - Do not delegate to sub-agents unless the user explicitly requests delegation or applicable instructions require it.
-- The next implementation milestone is a database-backed room-type list and detail page, after the user requests implementation and the planning documents are aligned.
+- The database-backed room-type list, detail page, dated-availability backend and CI are implemented. Follow the aligned planning documents for subsequent requested increments; booking and authentication remain planned.
