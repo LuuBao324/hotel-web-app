@@ -194,6 +194,14 @@ The suite uses Node's built-in test runner and the installed TypeScript loader. 
 
 Checks cover published-only results and room details, missing/unpublished detail responses, invalid IDs, guest capacity filtering, deterministic price ordering, invalid query values, database changes reflected by the API, database constraints, safe query failures, structured 404 responses, and repeatable non-overwriting seeds. Availability checks cover hotel-local midnight, leap days, exclusive departure, invalid dates, missing nightly prices/inventory, blocked and closed nights, occupancy, and exact nightly subtotals. These are catalogue and search integration checks, not booking concurrency tests.
 
+## Booking schema foundation
+
+Migration `20261204000100_add_booking_schema` adds `bookings`, `booking_nights` and `booking_events`. It preserves existing catalogue, inventory and daily-rate rows. Run `npm run db:migrate` and `npm run db:generate` from `backend` to apply committed migrations and regenerate the client; never use a destructive reset for this upgrade.
+
+Bookings preserve contact, room-name, policy and whole-VND price snapshots. Composite FKs require each nightly allocation to reference both the correct parent room type and an existing inventory date. Database checks reject invalid stay lengths, negative amounts, unsupported currency, malformed policy versions, inconsistent cancellation timestamps and invalid event shapes. Booking totals use `BIGINT`; future API responses must serialize them as decimal strings. A SQL-managed partial index supports active allocation counts.
+
+The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. These are schema checks, not proof of concurrency-safe booking. Staff actor linkage is deferred until staff identity is introduced. There is no booking/cancellation API, idempotency service or notification worker yet; existing availability still does not subtract bookings.
+
 ## Continuous integration
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes to any branch, pull requests targeting `main`, and manual dispatch. It uses Node.js 22.21.0 and installs dependencies with `npm ci` from the three committed lockfiles. The applications keep separate package installations; npm workspaces are not required for this workflow.
@@ -216,4 +224,4 @@ The database-backed list, room-detail page, and dated-availability backend are i
 - [Technology stack](docs/tech-stack.md) records current tooling and deferred services.
 - [Database design](docs/database-design.md) defines the target ERD, allocation protocol, constraints, indexes and scaling verification gates.
 
-The planning documents follow the current project rules. Booking, authentication, cancellation and notification behavior is planned; only the existing catalogue and dated-search database structures are implemented. The database design does not apply migrations or establish a measured throughput guarantee.
+The planning documents follow the current project rules. Catalogue/search and the three booking foundation tables have migrations. Booking, authentication, cancellation and notification workflows remain planned; the database design distinguishes those workflows from schema already delivered. No measured throughput guarantee has been established.

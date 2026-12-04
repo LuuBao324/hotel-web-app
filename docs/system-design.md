@@ -6,7 +6,7 @@ Updated: 4 December 2026. Status: MVP architecture baseline.
 
 Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
 
-The catalogue list/detail API, corresponding Vue pages, dated availability API, local PostgreSQL and CI are implemented. Availability currently subtracts blocked rooms only; booking allocation does not exist yet. Authentication, booking transactions, cancellation and notification delivery remain planned. The [database design](database-design.md) defines their target model and verification gates.
+The catalogue list/detail API, corresponding Vue pages, dated availability API, local PostgreSQL and CI are implemented. The three booking foundation tables also have migrations and PostgreSQL constraint tests. Availability currently subtracts blocked rooms only; allocation services are not implemented. Authentication, booking transactions, cancellation and notification delivery remain planned. The [database design](database-design.md) defines their target model and verification gates.
 
 ## 2 Runtime topology
 

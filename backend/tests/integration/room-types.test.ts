@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { runBookingSchemaChecks } from './booking-schema.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -560,4 +561,22 @@ test('development seed is idempotent and preserves existing room edits', async (
         where: { slug: 'standard-room' },
     });
     assert.equal(standard.name, 'Edited Standard Room');
+});
+
+test('booking schema enforces agreement and nightly allocation constraints', async (context) => {
+    const pool = new pg.Pool({ connectionString: testUrl.toString(), max: 1 });
+    try {
+        await runBookingSchemaChecks(context, pool);
+        assert.equal(await database.prisma.booking.count(), 0);
+        runPrisma([
+            'migrate',
+            'diff',
+            '--from-config-datasource',
+            '--to-schema',
+            'prisma/schema.prisma',
+            '--exit-code',
+        ]);
+    } finally {
+        await pool.end();
+    }
 });

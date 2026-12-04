@@ -1,6 +1,6 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
   moduleFormat = "esm"
 }
 
@@ -9,28 +9,30 @@ datasource db {
 }
 
 model RoomType {
-  id            Int      @id @default(autoincrement())
-  slug          String   @unique @db.VarChar(100)
-  name          String   @db.VarChar(120)
-  description   String   @db.VarChar(2000)
-  pricePerNight Int      @map("price_per_night")
-  maxGuests     Int      @map("max_guests")
-  isPublished   Boolean  @default(false) @map("is_published")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            Int                @id @default(autoincrement())
+  slug          String             @unique @db.VarChar(100)
+  name          String             @db.VarChar(120)
+  description   String             @db.VarChar(2000)
+  pricePerNight Int                @map("price_per_night")
+  maxGuests     Int                @map("max_guests")
+  isPublished   Boolean            @default(false) @map("is_published")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   inventoryDays RoomInventoryDay[]
   dailyRates    RoomDailyRate[]
+  bookings      Booking[]
 
   @@map("room_types")
 }
 
 model RoomInventoryDay {
-  roomTypeId Int      @map("room_type_id")
-  stayDate   DateTime @map("stay_date") @db.Date
-  allotment  Int
-  blocked    Int      @default(0)
-  stopSell   Boolean  @default(false) @map("stop_sell")
-  roomType   RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "room_inventory_room_type_fkey")
+  roomTypeId    Int            @map("room_type_id")
+  stayDate      DateTime       @map("stay_date") @db.Date
+  allotment     Int
+  blocked       Int            @default(0)
+  stopSell      Boolean        @default(false) @map("stop_sell")
+  roomType      RoomType       @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "room_inventory_room_type_fkey")
+  bookingNights BookingNight[]
 
   @@id([roomTypeId, stayDate])
   @@map("room_inventory_days")
@@ -44,4 +46,75 @@ model RoomDailyRate {
 
   @@id([roomTypeId, stayDate])
   @@map("room_daily_rates")
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+
+  @@map("booking_status")
+}
+
+enum BookingEventType {
+  CREATED
+  CANCELLED
+
+  @@map("booking_event_type")
+}
+
+model Booking {
+  id                     String         @id @default(uuid()) @db.Uuid
+  reference              String         @unique @db.VarChar(32)
+  roomTypeId             Int            @map("room_type_id")
+  checkIn                DateTime       @map("check_in") @db.Date
+  checkOut               DateTime       @map("check_out") @db.Date
+  guests                 Int
+  guestName              String         @map("guest_name") @db.VarChar(120)
+  guestEmail             String         @map("guest_email") @db.VarChar(254)
+  guestPhone             String         @map("guest_phone") @db.VarChar(32)
+  status                 BookingStatus  @default(CONFIRMED)
+  roomNameSnapshot       String         @map("room_name_snapshot") @db.VarChar(120)
+  roomSubtotalVnd        BigInt         @map("room_subtotal_vnd")
+  totalVnd               BigInt         @map("total_vnd")
+  currency               String         @default("VND") @db.VarChar(3)
+  policySnapshot         Json           @map("policy_snapshot") @db.JsonB
+  cancellationDeadlineAt DateTime       @map("cancellation_deadline_at") @db.Timestamptz(3)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  cancelledAt            DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  roomType               RoomType       @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "bookings_room_type_fkey")
+  nights                 BookingNight[]
+  events                 BookingEvent[]
+
+  @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
+  @@index([roomTypeId], map: "bookings_room_type_idx")
+  @@index([status, checkIn, id], map: "bookings_arrivals_idx")
+  @@map("bookings")
+}
+
+model BookingNight {
+  bookingId  String           @map("booking_id") @db.Uuid
+  stayDate   DateTime         @map("stay_date") @db.Date
+  roomTypeId Int              @map("room_type_id")
+  priceVnd   Int              @map("price_vnd")
+  releasedAt DateTime?        @map("released_at") @db.Timestamptz(3)
+  booking    Booking          @relation(fields: [bookingId, roomTypeId], references: [id, roomTypeId], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_booking_fkey")
+  inventory  RoomInventoryDay @relation(fields: [roomTypeId, stayDate], references: [roomTypeId, stayDate], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_inventory_fkey")
+
+  @@id([bookingId, stayDate])
+  @@map("booking_nights")
+}
+
+model BookingEvent {
+  id             String           @id @default(uuid()) @db.Uuid
+  bookingId      String           @map("booking_id") @db.Uuid
+  eventType      BookingEventType @map("event_type")
+  previousStatus BookingStatus?   @map("previous_status")
+  newStatus      BookingStatus    @map("new_status")
+  reason         String?          @db.VarChar(500)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  booking        Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict, map: "booking_events_booking_fkey")
+
+  @@index([bookingId, createdAt, id], map: "booking_events_history_idx")
+  @@map("booking_events")
 }
