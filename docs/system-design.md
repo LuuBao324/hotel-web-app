@@ -6,7 +6,7 @@ Updated: 4 December 2026. Status: MVP architecture baseline.
 
 Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
 
-The catalogue list/detail API, corresponding Vue pages, dated availability API, local PostgreSQL and CI are implemented. The three booking foundation tables also have migrations and PostgreSQL constraint tests. Availability currently subtracts blocked rooms only; allocation services are not implemented. Authentication, booking transactions, cancellation and notification delivery remain planned. The [database design](database-design.md) defines their target model and verification gates.
+The catalogue list/detail API, corresponding Vue pages, dated availability API, local PostgreSQL and CI are implemented. Booking and idempotency tables have migrations; the local creation endpoint allocates nights atomically and availability subtracts active allocations. Independent-client PostgreSQL races and HTTP integration tests cover creation, retries and safe parser errors. Authentication, guest retrieval, cancellation, notification delivery and public deployment remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
 
 ## 2 Runtime topology
 
@@ -47,7 +47,7 @@ The booking service returns a changed-price conflict when the current authoritat
 
 Prefix application routes with `/api/v1`. Use plural resource names, bounded input, backend validation and consistent errors containing `code`, `message`, optional `fieldErrors`, and `requestId`.
 
-Implemented routes are `GET /health`, `GET /room-types`, `GET /room-types/:id`, and `GET /availability`, beneath that prefix. [README](../README.md) describes current examples and response shapes. Creation, verification, cancellation and admin endpoint contracts must be documented when implemented; they are not available now.
+Implemented routes are `GET /health`, `GET /room-types`, `GET /room-types/:id`, `GET /availability`, and `POST /bookings`, beneath that prefix. [README](../README.md) describes current examples and response shapes, including the required idempotency header. Verification, cancellation and admin endpoints are not available. Known JSON-parser failures use structured 400/413/415 errors without returning raw request data.
 
 For new endpoints, use intentional status codes: validation 422, unauthenticated 401, forbidden 403, safe not-found 404, availability/price/state conflict 409, throttling 429, and unexpected failures 500. Do not disclose whether another guest's booking exists through lookup errors.
 

@@ -6,6 +6,7 @@ import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { runBookingSchemaChecks } from './booking-schema.checks.js';
+import { runBookingTransactionChecks } from './booking-transaction.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -579,4 +580,8 @@ test('booking schema enforces agreement and nightly allocation constraints', asy
     } finally {
         await pool.end();
     }
+});
+
+test('booking transactions allocate atomically across independent clients', async (context) => {
+    await runBookingTransactionChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

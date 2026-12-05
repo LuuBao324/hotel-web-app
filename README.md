@@ -4,7 +4,7 @@ A hotel booking portfolio project built incrementally with Vue 3, Express, TypeS
 
 ## Project status
 
-The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public list loads room types from the API and filters by guest count. The detail page loads the selected published room, with loading, retry, missing-room, and invalid-ID states. Its educational guest-information form validates locally and does not create a booking. The backend also supports dated availability searches using nightly rates and daily inventory. The date-search UI, authentication, and booking operations have not been implemented.
+The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public list loads room types from the API and filters by guest count. The detail page loads the selected published room, with loading, retry, missing-room, and invalid-ID states. Its educational guest-information form validates locally and does not create a booking. The backend supports dated availability searches and a pay-at-hotel booking-creation endpoint for the local demo. The booking UI, authentication, guest retrieval and cancellation are not implemented.
 
 The current implementation baseline is defined in [AGENTS.md](AGENTS.md): Vue 3 with Vite, Vue Router, Pinia, Tailwind CSS, Express, Prisma, PostgreSQL, and npm. Authentication will use short-lived JWT access tokens and rotating opaque refresh tokens. Redis and BullMQ are deferred until a background email feature is implemented.
 
@@ -180,7 +180,7 @@ Every occupied night must have both a `RoomDailyRate` and a `RoomInventoryDay`. 
 
 Dates are stored as PostgreSQL `DATE` values. UTC midnight is only the JavaScript representation of each calendar date; it does not define the hotel's check-in hour. Day iteration uses UTC calendar arithmetic, while the current date is obtained explicitly in the property timezone.
 
-At this stage sellable quantity is allotment minus blocked rooms: the application cannot create bookings or holds yet. A search does not reserve or reduce inventory. Booking allocations and atomic inventory revalidation must be implemented before enabling real reservations; availability shown by a search cannot guarantee a later booking.
+Sellable quantity is allotment minus blocked rooms minus active nightly allocations. Counts are read in the same repeatable-read snapshot as rates and supply, and cancelled/released nights do not consume capacity. A search does not reserve inventory or guarantee a later booking. The booking-creation endpoint invokes a separate locked transaction.
 
 ## Backend integration checks
 
@@ -200,7 +200,56 @@ Migration `20261204000100_add_booking_schema` adds `bookings`, `booking_nights` 
 
 Bookings preserve contact, room-name, policy and whole-VND price snapshots. Composite FKs require each nightly allocation to reference both the correct parent room type and an existing inventory date. Database checks reject invalid stay lengths, negative amounts, unsupported currency, malformed policy versions, inconsistent cancellation timestamps and invalid event shapes. Booking totals use `BIGINT`; future API responses must serialize them as decimal strings. A SQL-managed partial index supports active allocation counts.
 
-The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. These are schema checks, not proof of concurrency-safe booking. Staff actor linkage is deferred until staff identity is introduced. There is no booking/cancellation API, idempotency service or notification worker yet; existing availability still does not subtract bookings.
+The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. Staff actor linkage is deferred until staff identity is introduced. The creation transaction below adds service-level concurrency checks; cancellation, authorization and notification delivery remain separate increments.
+
+## Booking creation service
+
+`createBookingService(sharedPrismaClient, serverPolicy)` in `backend/src/modules/bookings/bookings.service.ts` exposes `createBooking(input, idempotencyKey)`. The app constructs it once with the shared Prisma client and the fictional policy in `booking-policy.ts`, then injects it into the controller and router. Demo policy `demo-flexible-v1` permits free cancellation before 18:00 Asia/Ho_Chi_Minh on the day before arrival. Its exact deadline is snapshotted at creation; a cancellation endpoint is not implemented. Production commercial terms remain a separate decision.
+
+Input includes numeric `roomTypeId` and `guests`, `checkIn`/`checkOut` calendar dates, `guest` name/email/phone, `reviewedTotalVnd` as a whole-VND decimal string, and `reviewedPolicyVersion`. The separate idempotency key is a client-generated random UUID retained across retries. Do not pass Prisma models, user-submitted policy definitions or arbitrary booking status. Zod validates runtime values and rejects extra fields.
+
+The transaction claims a persisted operation/key pair, locks the room type and ordered inventory/rate rows, then counts active allocations in a separate fresh statement. It rechecks publication, capacity, every night, stop-sell, blocked stock, current hotel date, exact price and policy version. It commits the booking, price snapshots, all nightly allocations, creation event and completed idempotency result together. No network provider call occurs while holding these locks.
+
+Matching retries return the same booking identity and a minimal acknowledgement with `bookingId`, `reference`, `status`, decimal-string `totalVnd` and `currency`. A different request digest with the same key returns `IDEMPOTENCY_CONFLICT`. Replays do not return contact details or guest-management credentials. Price and policy changes return review conflicts; failures leave no successful key or partial allocation. Recognized deadlock/serialization failures retry at most twice; lock and statement waits are bounded.
+
+Real PostgreSQL tests synchronize two independent client pools behind an inventory lock to force concurrent final-room and duplicate-key attempts. They verify persisted counts, complete rollback on a sold-out night and an injected event-write failure, corrected retries, stop-sell, price/policy conflicts, invalid input, and updated availability. HTTP tests also cover creation, replay, conflicting payloads, final-room requests and safe body-parser errors. These run in one API process; two-process HTTP races and throughput benchmarks remain future verification. Guest verification, staff access, cancellation, distributed throttling and notification workers remain unimplemented; the booking feature is not release-ready.
+
+## Booking HTTP API
+
+`POST /api/v1/bookings` accepts `Content-Type: application/json` and an `Idempotency-Key` header containing a new random UUID. Keep the original key and payload when retrying an uncertain submission. The JSON parser runs after request-ID assignment and before routes, with an 8 KB limit. This endpoint is available through the local server bound to `127.0.0.1`; it has not been publicly deployed.
+
+Example body below is illustrative. First search availability, then use an actual returned room ID, valid seeded dates, and the reviewed whole-VND total converted to a decimal string. Searching does not hold stock.
+
+```json
+{
+    "roomTypeId": 2,
+    "checkIn": "2026-12-10",
+    "checkOut": "2026-12-12",
+    "guests": 2,
+    "guest": {
+        "name": "Fictional Guest",
+        "email": "guest@example.test",
+        "phone": "+84000000000"
+    },
+    "reviewedTotalVnd": "3200000",
+    "reviewedPolicyVersion": "demo-flexible-v1"
+}
+```
+
+Success and matching replay both return HTTP 201 with `{ "data": { "bookingId", "reference", "status", "totalVnd", "currency" } }` (field names shown schematically). `totalVnd` is a decimal string; the response uses `Cache-Control: no-store` and contains no guest contact details. The service result, not request fields, supplies the response. There is no booking lookup or cancellation endpoint, and the reference alone does not authorize management.
+
+| Status | Code                               | Meaning                                                       |
+| ------ | ---------------------------------- | ------------------------------------------------------------- |
+| 400    | `INVALID_JSON`                     | Body cannot be parsed as JSON                                 |
+| 413    | `PAYLOAD_TOO_LARGE`                | JSON body exceeds the configured limit                        |
+| 415    | `UNSUPPORTED_ENCODING`             | Body charset or content encoding is unsupported               |
+| 422    | `VALIDATION_ERROR`                 | Missing/invalid key or invalid booking input                  |
+| 409    | `IDEMPOTENCY_CONFLICT`             | Key already belongs to a different request digest             |
+| 409    | `ROOM_UNAVAILABLE`                 | Room unpublished, occupancy invalid, or any night unavailable |
+| 409    | `PRICE_CHANGED` / `POLICY_CHANGED` | Guest must review current terms before resubmitting           |
+| 409    | `STAY_EXPIRED`                     | Arrival is now in the past in property-local time             |
+
+Errors use the shared `code`, `message`, optional `fieldErrors`, and `requestId` shape. Parser errors do not echo raw input or internal exception details.
 
 ## Continuous integration
 
@@ -214,7 +263,7 @@ Commit a coherent change after reviewing its diff and running relevant checks. P
 
 ## First implementation milestone
 
-The database-backed list, room-detail page, and dated-availability backend are implemented. The date-search UI, authentication, and booking operations will follow in separate increments.
+The database-backed list, room-detail page, dated availability, and local booking-creation API are implemented. The date-search/booking UI, authentication, secure retrieval and cancellation will follow in separate increments.
 
 ## Planning documents
 
@@ -224,4 +273,4 @@ The database-backed list, room-detail page, and dated-availability backend are i
 - [Technology stack](docs/tech-stack.md) records current tooling and deferred services.
 - [Database design](docs/database-design.md) defines the target ERD, allocation protocol, constraints, indexes and scaling verification gates.
 
-The planning documents follow the current project rules. Catalogue/search and the three booking foundation tables have migrations. Booking, authentication, cancellation and notification workflows remain planned; the database design distinguishes those workflows from schema already delivered. No measured throughput guarantee has been established.
+The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Authentication, retrieval, cancellation, notification and deployment remain planned. No measured throughput guarantee has been established.

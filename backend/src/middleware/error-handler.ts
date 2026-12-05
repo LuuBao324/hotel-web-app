@@ -16,6 +16,28 @@ export function errorHandler(
     const header = res.getHeader('X-Request-Id');
     const requestId = typeof header === 'string' ? header : randomUUID();
 
+    // Body-parser errors contain request data; translate only known types, never echo their body.
+    if (error instanceof Error && 'type' in error && 'status' in error) {
+        if (error.type === 'entity.parse.failed' && error.status === 400) {
+            error = new HttpError(400, 'INVALID_JSON', 'The request body must contain valid JSON.');
+        } else if (error.type === 'entity.too.large' && error.status === 413) {
+            error = new HttpError(
+                413,
+                'PAYLOAD_TOO_LARGE',
+                'The request body exceeds the size limit.',
+            );
+        } else if (
+            (error.type === 'encoding.unsupported' || error.type === 'charset.unsupported') &&
+            error.status === 415
+        ) {
+            error = new HttpError(
+                415,
+                'UNSUPPORTED_ENCODING',
+                'The request encoding is not supported.',
+            );
+        }
+    }
+
     if (error instanceof HttpError) {
         res.status(error.status).json({
             code: error.code,

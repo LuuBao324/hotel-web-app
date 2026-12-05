@@ -19,6 +19,13 @@ export async function searchAvailability(query: AvailabilityQuery) {
                     inventoryDays: {
                         where: { stayDate: dateRange },
                         orderBy: { stayDate: 'asc' },
+                        select: {
+                            stayDate: true,
+                            allotment: true,
+                            blocked: true,
+                            stopSell: true,
+                            _count: { select: { bookingNights: { where: { releasedAt: null } } } },
+                        },
                     },
                     dailyRates: {
                         where: { stayDate: dateRange },
@@ -32,7 +39,11 @@ export async function searchAvailability(query: AvailabilityQuery) {
     const data = rooms.flatMap((room) => {
         if (room.inventoryDays.length !== nights.length || room.dailyRates.length !== nights.length)
             return [];
-        if (room.inventoryDays.some((day) => day.stopSell || day.allotment - day.blocked < 1))
+        if (
+            room.inventoryDays.some(
+                (day) => day.stopSell || day.allotment - day.blocked - day._count.bookingNights < 1,
+            )
+        )
             return [];
 
         const nightlyRates = room.dailyRates.map((rate) => ({
@@ -49,7 +60,9 @@ export async function searchAvailability(query: AvailabilityQuery) {
                     maxGuests: room.maxGuests,
                 },
                 availableRooms: Math.min(
-                    ...room.inventoryDays.map((day) => day.allotment - day.blocked),
+                    ...room.inventoryDays.map(
+                        (day) => day.allotment - day.blocked - day._count.bookingNights,
+                    ),
                 ),
                 nightlyRates,
                 roomSubtotal: nightlyRates.reduce((total, rate) => total + rate.pricePerNight, 0),

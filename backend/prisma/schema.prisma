@@ -63,28 +63,29 @@ enum BookingEventType {
 }
 
 model Booking {
-  id                     String         @id @default(uuid()) @db.Uuid
-  reference              String         @unique @db.VarChar(32)
-  roomTypeId             Int            @map("room_type_id")
-  checkIn                DateTime       @map("check_in") @db.Date
-  checkOut               DateTime       @map("check_out") @db.Date
+  id                     String              @id @default(uuid()) @db.Uuid
+  reference              String              @unique @db.VarChar(32)
+  roomTypeId             Int                 @map("room_type_id")
+  checkIn                DateTime            @map("check_in") @db.Date
+  checkOut               DateTime            @map("check_out") @db.Date
   guests                 Int
-  guestName              String         @map("guest_name") @db.VarChar(120)
-  guestEmail             String         @map("guest_email") @db.VarChar(254)
-  guestPhone             String         @map("guest_phone") @db.VarChar(32)
-  status                 BookingStatus  @default(CONFIRMED)
-  roomNameSnapshot       String         @map("room_name_snapshot") @db.VarChar(120)
-  roomSubtotalVnd        BigInt         @map("room_subtotal_vnd")
-  totalVnd               BigInt         @map("total_vnd")
-  currency               String         @default("VND") @db.VarChar(3)
-  policySnapshot         Json           @map("policy_snapshot") @db.JsonB
-  cancellationDeadlineAt DateTime       @map("cancellation_deadline_at") @db.Timestamptz(3)
-  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  cancelledAt            DateTime?      @map("cancelled_at") @db.Timestamptz(3)
-  roomType               RoomType       @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "bookings_room_type_fkey")
+  guestName              String              @map("guest_name") @db.VarChar(120)
+  guestEmail             String              @map("guest_email") @db.VarChar(254)
+  guestPhone             String              @map("guest_phone") @db.VarChar(32)
+  status                 BookingStatus       @default(CONFIRMED)
+  roomNameSnapshot       String              @map("room_name_snapshot") @db.VarChar(120)
+  roomSubtotalVnd        BigInt              @map("room_subtotal_vnd")
+  totalVnd               BigInt              @map("total_vnd")
+  currency               String              @default("VND") @db.VarChar(3)
+  policySnapshot         Json                @map("policy_snapshot") @db.JsonB
+  cancellationDeadlineAt DateTime            @map("cancellation_deadline_at") @db.Timestamptz(3)
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  cancelledAt            DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  roomType               RoomType            @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "bookings_room_type_fkey")
   nights                 BookingNight[]
   events                 BookingEvent[]
+  idempotencyRequest     IdempotencyRequest?
 
   @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
   @@index([roomTypeId], map: "bookings_room_type_idx")
@@ -117,4 +118,18 @@ model BookingEvent {
 
   @@index([bookingId, createdAt, id], map: "booking_events_history_idx")
   @@map("booking_events")
+}
+
+model IdempotencyRequest {
+  id             String    @id @default(uuid()) @db.Uuid
+  operation      String    @db.VarChar(32)
+  idempotencyKey String    @map("idempotency_key") @db.VarChar(36)
+  requestDigest  String    @map("request_digest") @db.VarChar(64)
+  bookingId      String?   @unique @map("booking_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(3)
+  booking        Booking?  @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "idempotency_requests_booking_fkey")
+
+  @@unique([operation, idempotencyKey], map: "idempotency_requests_operation_key")
+  @@map("idempotency_requests")
 }

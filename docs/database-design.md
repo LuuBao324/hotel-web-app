@@ -2,11 +2,11 @@
 
 Updated: 4 December 2026. Status: design baseline for the next implementation increments.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. The schema and versioned migrations now include `room_types`, `room_inventory_days`, `room_daily_rates`, `bookings`, `booking_nights`, and `booking_events`. Booking services, authentication, guest access, idempotency, outbox delivery and the transaction protocols below remain planned. Having the tables does not make the booking flow operational.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. The schema and versioned migrations include `room_types`, `room_inventory_days`, `room_daily_rates`, `bookings`, `booking_nights`, `booking_events`, and `idempotency_requests`. Creation and idempotency are implemented and exposed through the local `POST /api/v1/bookings` endpoint. Authentication, guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
-The complete target ERD below includes all 11 tables in one diagram. Six tables have migrations; the remaining identity, access, idempotency and outbox tables are planned. `booking_events.staff_user_id` and its FK will be introduced together with staff identity; the current event table deliberately omits that field. Notification outbox implementation follows the core booking flow.
+The complete target ERD below includes all 11 tables in one diagram. Seven tables have migrations; the remaining identity, access and outbox tables are planned. `booking_events.staff_user_id` and its FK will be introduced together with staff identity; the current event table deliberately omits that field. Notification outbox implementation follows the core booking flow.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -189,7 +189,7 @@ Migration `20261204000100_add_booking_schema` adds these three tables without re
 
 The active-allocation partial index and row checks are maintained in SQL migrations. Prisma currently requires its `partialIndexes` preview feature to model that index in the schema; this project does not enable that preview. The database schema comparison used by integration checks ignores this SQL-managed partial index, so it is not a substitute for reviewing its definition. [Prisma index documentation](https://www.prisma.io/docs/orm/v7/prisma-schema/data-model/indexes#configuring-partial-indexes-with-where)
 
-The database constraints do not yet enforce a complete set of booking nights, their summed price, policy eligibility, append-only history, immutable snapshots, inventory capacity or lifecycle transitions over time. The forthcoming service transaction and its tests must enforce these rules. Event checks validate the shape of a row, not its agreement with current booking status. No booking endpoint or booking seed is added in this increment.
+Database constraints alone do not enforce a complete set of booking nights, their summed price, policy eligibility, append-only history, immutable snapshots, inventory capacity or lifecycle transitions over time. The creation service enforces allocation capacity and complete nightly price snapshots at creation. Cancellation/admin paths must enforce their own rules through the shared protocol when implemented. Event checks validate the shape of a row, not its agreement with current booking status. The local HTTP endpoint uses a fictional server-owned policy; no booking seed is added.
 
 | Table            | Planned fields                                                                                                                                                                                                                                                                                                                | Integrity                                                                                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -205,7 +205,7 @@ The service validates that nightly rows cover exactly `[check_in, check_out)`, m
 
 Status transitions are `CONFIRMED -> CANCELLED`. Creation commits directly as `CONFIRMED`; there is no pending hold or payment state. Staff check-in, checkout, no-show, date amendments, and partial cancellation are later increments. Neither public nor admin APIs accept arbitrary status patches.
 
-The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms; the precise fictional cancellation rule must be agreed before seeding bookable policies. Production taxes and commercial terms require a separate decision.
+The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms. Demo policy `demo-flexible-v1` sets the free-cancellation deadline to 18:00 Asia/Ho_Chi_Minh on the day before arrival; only calculation/snapshotting exists, not the cancellation action. Production taxes and commercial terms require a separate decision.
 
 ## 4 Inventory authority and indexes
 
@@ -232,6 +232,8 @@ The allocation query must include the partial-index predicate. A partial index c
 Primary and unique keys already create supporting indexes. Add indexes for other FK lookups or operational queries when those queries are implemented; PostgreSQL does not automatically index referencing FK columns. Avoid standalone boolean indexes, duplicate indexes, unbounded admin lists, and one allocation query per room card. Query allocations grouped by type/date and inspect `EXPLAIN (ANALYZE, BUFFERS)` on representative data.
 
 ## 5 Shared transaction protocol
+
+Creation is implemented internally in `bookings.service.ts` with a shared Prisma client and server-owned policy dependency. Cancellation and admin writers below describe their required future protocol. Tests currently coordinate two independent client pools, not two HTTP processes. Search now subtracts active nightly allocations in its consistent read snapshot.
 
 All supply-changing application paths must follow this lock hierarchy:
 
@@ -262,6 +264,8 @@ A repeated authorized cancellation returns the existing cancellation result with
 After locking inventory rows, count active allocations and reject any change where `allotment - blocked < allocated`. Stop-sell prevents new sales without cancelling accepted bookings. Rate edits take the same ordered inventory locks before rate locks. Existing booking prices and policies remain unchanged. Multi-day batch edits are atomic: one invalid day rejects the entire submitted batch.
 
 ## 6 Duplicate submission
+
+Migration `20261204000200_add_booking_idempotency` installs this table and its unique keys/FK. The internal service claims `CREATE_BOOKING` keys and completes them in the booking transaction. It validates a UUID key, hashes canonical normalized inputs and returns an acknowledgement without guest contact details. The service never deletes successful keys.
 
 `idempotency_requests` initially serves booking creation and has UUID PK, operation, random client key, canonical request digest, nullable unique booking FK, and creation/completion timestamps. Unique `(operation, key)` arbitrates concurrent creation requests. Retain successful booking keys for the booking's retention lifetime; expiry is not permission to recreate a booking from an old retry.
 
