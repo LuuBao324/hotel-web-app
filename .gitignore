@@ -32,3 +32,8 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 !.vscode/settings.example.json
+
+# Local API-client and data-tool configuration
+/.postman/
+/postman/
+/.bruin.yml
