@@ -140,4 +140,4 @@ Use real PostgreSQL concurrency tests and multi-instance checks before claiming 
 
 Before public operation, verify authorization, credential delivery and expiry, route throttling, HTTPS, private-response caching rules, redacted logs, backups and restoration, contact/policy content, and data-retention ownership. Public deployment and real guest messaging require a separate requested task.
 
-The catalogue and dated search backend are implemented; booking, authentication, cancellation and notification workflows are planned. Deliver them in small increments with relevant tests and documentation.
+The catalogue, dated search, local pay-at-hotel checkout/creation and backend staff identity foundation are implemented. Staff UI, protected management actions, guest verification, cancellation and notification workflows remain planned. Deliver them in small increments with relevant tests and documentation.

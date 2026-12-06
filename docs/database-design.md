@@ -1,12 +1,12 @@
 # Hotel Database Design
 
-Updated: 4 December 2026. Status: design baseline for the next implementation increments.
+Updated: 6 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. The schema and versioned migrations include `room_types`, `room_inventory_days`, `room_daily_rates`, `bookings`, `booking_nights`, `booking_events`, and `idempotency_requests`. Creation and idempotency are implemented and exposed through the local `POST /api/v1/bookings` endpoint. Authentication, guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints are implemented; staff UI, guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
-The complete target ERD below includes all 11 tables in one diagram. Seven tables have migrations; the remaining identity, access and outbox tables are planned. `booking_events.staff_user_id` and its FK will be introduced together with staff identity; the current event table deliberately omits that field. Notification outbox implementation follows the core booking flow.
+The target ERD below includes all 12 tables in one diagram. Ten tables have migrations, including nullable `booking_events.staff_user_id` and its FK. Booking access grants and notification outbox delivery remain planned. `auth_rate_limits` is an operational table for shared authentication throttling; it stores HMAC keys, not raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -83,6 +83,11 @@ erDiagram
         boolean is_active
         timestamptz created_at
         timestamptz updated_at
+    }
+    auth_rate_limits {
+        varchar(64) key PK
+        integer attempts
+        timestamptz window_start
     }
     refresh_sessions {
         uuid id PK
@@ -274,6 +279,10 @@ Claim a key with `INSERT ... ON CONFLICT DO NOTHING`, then read/lock its row in 
 The random key is a high-entropy retry capability and must be redacted. A public replay returns only the minimal confirmation acknowledgement, not guest contact details or reusable booking-access credentials. Sensitive retrieval still requires separate booking verification. Client retries must preserve the original key; deliberately using different keys is not deduplicated by this mechanism.
 
 ## 7 Staff and guest security records
+
+`staff_users`, `refresh_sessions` and `auth_rate_limits` are implemented by migration `20261206000100_add_staff_identity`; `booking_access_grants` below remains planned. `auth_rate_limits` has a 64-character HMAC PK, positive attempt count, window start timestamp and a window index. Atomic PostgreSQL upserts enforce shared 15-minute per-IP/account limits. Retention maintenance is release work.
+
+The root session ID equals its family UUID. Rotation and logout acquire a shared staff lock, then an exclusive family-root lock before reading/mutating session state. This serializes ancestor reuse against descendant rotation. Replacement creation and parent consumption commit together; reuse revokes all family rows and returns a failure only after commit. The family has a fixed 30-day expiry. Consumed ancestors must remain available through that expiry. Passwords use Argon2id; raw 256-bit refresh tokens are returned only as cookies and stored only as SHA-256 hashes.
 
 | Table                   | Planned fields and indexes                                                                                                                             | Behavior                                                                                                                                     |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |

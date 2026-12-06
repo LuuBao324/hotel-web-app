@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { nextTick } from 'vue';
 import HomeView from '../views/public/HomeView.vue';
 import RoomDetailView from '../views/public/RoomDetailView.vue';
+import BookingView from '../views/public/BookingView.vue';
 
 export const router = createRouter({
     history: createWebHistory(),
@@ -19,6 +20,7 @@ export const router = createRouter({
         return { top: 0 };
     },
     routes: [
+        { path: '/reserve/:id', name: 'booking', component: BookingView },
         {
             path: '/',
             name: 'home',

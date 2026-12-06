@@ -115,9 +115,62 @@ model BookingEvent {
   reason         String?          @db.VarChar(500)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   booking        Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict, map: "booking_events_booking_fkey")
+  staffUserId    String?          @map("staff_user_id") @db.Uuid
+  staffUser      StaffUser?       @relation(fields: [staffUserId], references: [id], onDelete: Restrict, map: "booking_events_staff_user_fkey")
 
   @@index([bookingId, createdAt, id], map: "booking_events_history_idx")
+  @@index([staffUserId], map: "booking_events_staff_user_idx")
   @@map("booking_events")
+}
+
+enum StaffRole {
+  ADMIN
+  RECEPTIONIST
+
+  @@map("staff_role")
+}
+
+model StaffUser {
+  id              String           @id @default(uuid()) @db.Uuid
+  normalizedEmail String           @unique @map("normalized_email") @db.VarChar(254)
+  passwordHash    String           @map("password_hash") @db.Text
+  role            StaffRole
+  isActive        Boolean          @default(true) @map("is_active")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  refreshSessions RefreshSession[]
+  bookingEvents   BookingEvent[]
+
+  @@map("staff_users")
+}
+
+model RefreshSession {
+  id                   String          @id @default(uuid()) @db.Uuid
+  staffUserId          String          @map("staff_user_id") @db.Uuid
+  tokenHash            String          @unique @map("token_hash") @db.VarChar(64)
+  familyId             String          @map("family_id") @db.Uuid
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt            DateTime        @map("expires_at") @db.Timestamptz(3)
+  consumedAt           DateTime?       @map("consumed_at") @db.Timestamptz(3)
+  revokedAt            DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  replacementSessionId String?         @unique @map("replacement_session_id") @db.Uuid
+  staffUser            StaffUser       @relation(fields: [staffUserId], references: [id], onDelete: Restrict, map: "refresh_sessions_staff_fkey")
+  replacementSession   RefreshSession? @relation("SessionRotation", fields: [replacementSessionId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "refresh_sessions_replacement_fkey")
+  previousSession      RefreshSession? @relation("SessionRotation")
+
+  @@index([familyId], map: "refresh_sessions_family_idx")
+  @@index([staffUserId], map: "refresh_sessions_staff_idx")
+  @@index([expiresAt], map: "refresh_sessions_expiry_idx")
+  @@map("refresh_sessions")
+}
+
+model AuthRateLimit {
+  key         String   @id @db.VarChar(64)
+  attempts    Int
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+
+  @@index([windowStart], map: "auth_rate_limits_window_idx")
+  @@map("auth_rate_limits")
 }
 
 model IdempotencyRequest {

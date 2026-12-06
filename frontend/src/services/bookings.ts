@@ -1,0 +1,119 @@
+import type { StayQuery } from '../types/availability';
+
+export interface BookingPolicy {
+    version: string;
+    terms: string;
+    cancellationDeadlineAt: string;
+}
+
+export interface BookingInput extends StayQuery {
+    roomTypeId: number;
+    guest: { name: string; email: string; phone: string };
+    reviewedTotalVnd: string;
+    reviewedPolicyVersion: string;
+}
+
+export interface BookingReceipt {
+    bookingId: string;
+    reference: string;
+    status: 'CONFIRMED';
+    totalVnd: string;
+    currency: 'VND';
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+export function isPolicy(value: unknown): value is BookingPolicy {
+    return (
+        isRecord(value) &&
+        typeof value.version === 'string' &&
+        value.version.length > 0 &&
+        typeof value.terms === 'string' &&
+        value.terms.length > 0 &&
+        typeof value.cancellationDeadlineAt === 'string' &&
+        Number.isFinite(Date.parse(value.cancellationDeadlineAt))
+    );
+}
+
+export function isReceipt(value: unknown): value is BookingReceipt {
+    return (
+        isRecord(value) &&
+        typeof value.bookingId === 'string' &&
+        typeof value.reference === 'string' &&
+        value.reference.length > 0 &&
+        value.status === 'CONFIRMED' &&
+        value.currency === 'VND' &&
+        typeof value.totalVnd === 'string' &&
+        /^(0|[1-9]\d{0,13})$/.test(value.totalVnd)
+    );
+}
+
+export class BookingRequestError extends Error {
+    readonly code: string;
+    readonly definitive: boolean;
+    constructor(code: string, message: string, definitive: boolean) {
+        super(message);
+        this.code = code;
+        this.definitive = definitive;
+    }
+}
+
+export async function fetchBookingPolicy(
+    checkIn: string,
+    signal: AbortSignal,
+): Promise<BookingPolicy> {
+    const response = await fetch(`/api/v1/bookings/policy?${new URLSearchParams({ checkIn })}`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        cache: 'no-store',
+    });
+    const body: unknown = await response.json();
+    if (!response.ok || !isRecord(body) || !isPolicy(body.data)) {
+        throw new Error('We could not load the booking terms. Please try again.');
+    }
+    return body.data;
+}
+
+const messages: Record<string, string> = {
+    ROOM_UNAVAILABLE:
+        'This room is no longer available for the full stay. Please choose another room or date.',
+    PRICE_CHANGED: 'The price has changed. Review the updated price and accept the terms again.',
+    POLICY_CHANGED: 'The booking terms have changed. Please review and accept them again.',
+    STAY_EXPIRED: 'Your arrival date has passed. Please choose new dates.',
+    VALIDATION_ERROR: 'Please check your contact details and stay dates.',
+    IDEMPOTENCY_CONFLICT:
+        'This request could not be matched safely. Please do not submit a new booking.',
+};
+
+export async function submitBooking(input: BookingInput, key: string): Promise<BookingReceipt> {
+    try {
+        const response = await fetch('/api/v1/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+            body: JSON.stringify(input),
+            signal: AbortSignal.timeout(60000),
+            cache: 'no-store',
+        });
+        const body: unknown = await response.json();
+        if (response.ok && isRecord(body) && isReceipt(body.data)) return body.data;
+        if (!response.ok && isRecord(body) && typeof body.code === 'string') {
+            const definitive =
+                response.status >= 400 &&
+                response.status < 500 &&
+                body.code !== 'IDEMPOTENCY_CONFLICT';
+            throw new BookingRequestError(
+                body.code,
+                messages[body.code] ?? 'We could not confirm this request. Please try again.',
+                definitive,
+            );
+        }
+    } catch (error: unknown) {
+        if (error instanceof BookingRequestError) throw error;
+    }
+    throw new BookingRequestError(
+        'RESULT_UNKNOWN',
+        'We have not received confirmation. Your booking may have been saved. Retry this same request to check safely.',
+        false,
+    );
+}

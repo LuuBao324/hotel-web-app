@@ -16,7 +16,8 @@
         "db:validate": "prisma validate",
         "db:migrate": "prisma migrate deploy",
         "db:seed": "prisma db seed",
-        "db:studio": "prisma studio"
+        "db:studio": "prisma studio",
+        "staff:create": "tsx scripts/create-staff.ts"
     },
     "keywords": [],
     "author": "",
@@ -26,10 +27,12 @@
     "dependencies": {
         "@prisma/adapter-pg": "7.10.1",
         "@prisma/client": "7.10.1",
+        "argon2": "0.45.2",
         "cors": "2.8.6",
         "dotenv": "18.0.10",
         "express": "5.3.0",
         "helmet": "8.3.0",
+        "jose": "6.3.0",
         "pg": "8.23.1",
         "zod": "4.6.7"
     },

@@ -1,12 +1,12 @@
 # Hotel Website System Design
 
-Updated: 4 December 2026. Status: MVP architecture baseline.
+Updated: 6 December 2026. Status: MVP architecture baseline.
 
 ## 1 Architecture and implementation status
 
 Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
 
-The catalogue list/detail API, corresponding Vue pages, dated availability API, local PostgreSQL and CI are implemented. Booking and idempotency tables have migrations; the local creation endpoint allocates nights atomically and availability subtracts active allocations. Independent-client PostgreSQL races and HTTP integration tests cover creation, retries and safe parser errors. Authentication, guest retrieval, cancellation, notification delivery and public deployment remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
+The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Staff UI, protected management operations, guest retrieval, cancellation, notification delivery and public deployment remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
 
 ## 2 Runtime topology
 
@@ -47,7 +47,7 @@ The booking service returns a changed-price conflict when the current authoritat
 
 Prefix application routes with `/api/v1`. Use plural resource names, bounded input, backend validation and consistent errors containing `code`, `message`, optional `fieldErrors`, and `requestId`.
 
-Implemented routes are `GET /health`, `GET /room-types`, `GET /room-types/:id`, `GET /availability`, and `POST /bookings`, beneath that prefix. [README](../README.md) describes current examples and response shapes, including the required idempotency header. Verification, cancellation and admin endpoints are not available. Known JSON-parser failures use structured 400/413/415 errors without returning raw request data.
+Implemented routes are `GET /health`, `GET /room-types`, `GET /room-types/:id`, `GET /availability`, `GET /bookings/policy`, `POST /bookings`, and staff identity endpoints `POST /staff/auth/login`, `POST /staff/auth/refresh`, `POST /staff/auth/logout`, `GET /staff/auth/me`, beneath that prefix. [README](../README.md) describes contracts, cookies, Origin requirements and idempotency. Guest verification, cancellation and admin management endpoints are not available. Known JSON-parser failures use structured 400/413/415 errors without returning raw request data.
 
 For new endpoints, use intentional status codes: validation 422, unauthenticated 401, forbidden 403, safe not-found 404, availability/price/state conflict 409, throttling 429, and unexpected failures 500. Do not disclose whether another guest's booking exists through lookup errors.
 
@@ -55,9 +55,11 @@ For new endpoints, use intentional status codes: validation 422, unauthenticated
 
 Use short-lived JWT access tokens and rotating opaque refresh tokens for staff. Store token hashes and token-family state in PostgreSQL. Browser access tokens stay in memory; refresh tokens use HttpOnly cookies with production HTTPS/Secure settings and appropriate SameSite, path, origin and CSRF controls.
 
+The backend foundation implements five-minute HS256 JWTs and 30-day fixed refresh families. POST identity actions require exact `WEB_ORIGIN` and JSON input. Refresh cookies are SameSite=Strict with path `/api/v1/staff/auth`; Secure is enabled in production. A PostgreSQL family-root lock serializes rotation, reuse and logout, and reuse revocation commits before 401. Logout/reuse leave already-issued JWTs valid until expiry for active staff. The future Vue session store must serialize refresh calls and coordinate tabs; a lost refresh response requires login again.
+
 Load the current staff status and role for every protected operation. PostgreSQL remains authoritative for disabled accounts and permission changes. Guest management requires a separate expiring booking-scoped credential after email verification; a public reference never authorizes access.
 
-Use narrow CORS rules, route-specific throttling, validated environment variables, redacted logs and bounded request sizes. Shared throttling is a release requirement when multiple instances expose sensitive endpoints; do not silently multiply an in-memory per-instance allowance.
+Use narrow CORS rules, validated environment variables, redacted logs and bounded request sizes. Identity throttling already uses atomic PostgreSQL counters shared across API instances. Counter/session retention maintenance and trusted ingress/IP configuration remain release work. The current web flow uses a same-origin proxy; native mobile refresh delivery and separate-origin CORS are not implemented.
 
 ## 7 Notifications, caching and media
 
@@ -69,7 +71,7 @@ Availability initially reads PostgreSQL. Any later cache is advisory and cannot 
 
 One Git repository contains `frontend/`, `backend/`, `infra/`, and `docs/`. Their package manifests and lockfiles are independent; npm workspaces are not configured. A GitHub Organization may own this repository. Multiple repositories inside one Organization would be multi-repo.
 
-Current GitHub Actions CI checks formatting, frontend type checking/build, Prisma validation, backend build/integration tests against PostgreSQL, and Compose configuration. There is no automatic deployment, ESLint job, or frontend test suite yet. Future release work adds controlled migration execution, compatible rollout, readiness checks and rollback procedures. Do not run migrations on every API replica's startup.
+Current GitHub Actions CI checks formatting, frontend type checking/build and checkout tests, Prisma validation, backend build/integration tests against PostgreSQL, and Compose configuration. There is no automatic deployment or ESLint job. Future release work adds controlled migration execution, compatible rollout, readiness checks and rollback procedures. Do not run migrations on every API replica's startup.
 
 ## 9 Scaling evidence and operations
 

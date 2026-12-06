@@ -1,12 +1,13 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import type { Server } from 'node:http';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { runBookingSchemaChecks } from './booking-schema.checks.js';
 import { runBookingTransactionChecks } from './booking-transaction.checks.js';
+import { runIdentityChecks } from './identity.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -15,6 +16,9 @@ import {
 } from '../../src/shared/utils/stay-dates.js';
 
 const configuredUrl = process.env.DATABASE_URL;
+process.env.NODE_ENV = 'test';
+process.env.STAFF_JWT_SECRET = randomBytes(48).toString('base64url');
+process.env.WEB_ORIGIN = 'http://127.0.0.1:5173';
 assert.ok(configuredUrl, 'Configure DATABASE_URL before running integration tests.');
 
 const testUrl = new URL(configuredUrl);
@@ -100,6 +104,24 @@ after(async () => {
         } finally {
             await admin.end();
         }
+    }
+});
+
+test('booking policy comes from the server and validates calendar dates', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/bookings/policy?checkIn=2027-01-02`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), {
+        data: {
+            version: 'demo-flexible-v1',
+            terms: 'Free cancellation before 18:00 (Asia/Ho_Chi_Minh) on the day before check-in',
+            cancellationDeadlineAt: '2027-01-01T11:00:00.000Z',
+        },
+    });
+    for (const query of ['', '?checkIn=2027-02-30', '?checkIn=2027-01-02&checkIn=2027-01-03']) {
+        const invalid = await fetch(`${baseUrl}/api/v1/bookings/policy${query}`);
+        assert.equal(invalid.status, 422);
+        assert.equal((await invalid.json()).code, 'VALIDATION_ERROR');
     }
 });
 
@@ -584,4 +606,8 @@ test('booking schema enforces agreement and nightly allocation constraints', asy
 
 test('booking transactions allocate atomically across independent clients', async (context) => {
     await runBookingTransactionChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+
+test('staff identity authenticates, rotates and revokes shared database sessions', async (context) => {
+    await runIdentityChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });
