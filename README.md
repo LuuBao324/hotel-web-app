@@ -4,7 +4,9 @@ A hotel booking portfolio project built incrementally with Vue 3, Express, TypeS
 
 ## Project status
 
-The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public list loads room types from the API and filters by guest count. The detail page loads the selected published room, with loading, retry, missing-room, and invalid-ID states. Its educational guest-information form validates locally and does not create a booking. The backend supports dated availability searches and a pay-at-hotel booking-creation endpoint for the local demo. The booking UI, authentication, guest retrieval and cancellation are not implemented.
+The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. The backend supports a pay-at-hotel booking-creation endpoint for the local demo; checkout UI, authentication, guest retrieval and cancellation are not implemented.
+
+Run the frontend and backend using the local setup below to preview the design. The search form calls `GET /api/v1/availability`; the detail page displays each occupied night's rate. Images are illustrative, not photographs of a real property. Generation briefs and asset paths are recorded in [image provenance](frontend/public/images/provenance.json). Original PNGs are used for the local design preview; image compression and responsive delivery remain deployment work.
 
 The current implementation baseline is defined in [AGENTS.md](AGENTS.md): Vue 3 with Vite, Vue Router, Pinia, Tailwind CSS, Express, Prisma, PostgreSQL, and npm. Authentication will use short-lived JWT access tokens and rotating opaque refresh tokens. Redis and BullMQ are deferred until a background email feature is implemented.
 
@@ -263,7 +265,7 @@ Commit a coherent change after reviewing its diff and running relevant checks. P
 
 ## First implementation milestone
 
-The database-backed list, room-detail page, dated availability, and local booking-creation API are implemented. The date-search/booking UI, authentication, secure retrieval and cancellation will follow in separate increments.
+The database-backed list, responsive hotel home and room-detail pages, dated availability UI, and local booking-creation API are implemented. Checkout UI, authentication, secure retrieval and cancellation will follow in separate increments.
 
 ## Planning documents
 

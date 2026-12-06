@@ -30,7 +30,7 @@ export async function fetchRoomTypes(
     });
 
     if (!response.ok) {
-        throw new Error(`Failed to fetch room types: ${response.status} ${response.statusText}`);
+        throw new Error('Our rooms are taking a little longer to load. Please try again.');
     }
 
     const result: unknown = await response.json();
@@ -42,7 +42,7 @@ export async function fetchRoomTypes(
         !Array.isArray(result.data) ||
         !result.data.every(isRoomType)
     ) {
-        throw new Error('Invalid room types data received from the server');
+        throw new Error('We could not load the room collection. Please try again.');
     }
 
     return result.data;

@@ -1,53 +1,73 @@
 <script setup lang="ts">
-import type { RoomType } from '../../types/room';
 import { RouterLink } from 'vue-router';
+import type { RoomType } from '../../types/room';
+import type { StayDetails } from '../../types/availability';
+import { formatVnd } from '../../utils/stay';
+import { roomImage, roomMood } from '../../content/hotel';
 
-const props = defineProps<{
-    room: RoomType;
-}>();
-
-const emit = defineEmits<{
-    select: [room: RoomType];
-}>();
-
-function selectRoom(): void {
-    emit('select', props.room);
-}
+defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableRooms?: number }>();
 </script>
 
 <template>
-    <article class="rounded-xl border border-stone-200 bg-white p-6">
-        <h2 class="text-xl font-semibold">{{ props.room.name }}</h2>
-
-        <p class="mt-2 text-stone-600">{{ props.room.description }}</p>
-
-        <p class="mt-4">
-            Price per night:
-            {{
-                props.room.pricePerNight.toLocaleString('vi-VN', {
-                    style: 'currency',
-                    currency: 'VND',
-                })
-            }}
-        </p>
-
-        <p>Maximum guests: {{ props.room.maxGuests }}</p>
-
-        <button
-            type="button"
-            class="mt-4 rounded bg-emerald-900 px-4 py-2 text-white"
-            @click="selectRoom"
-        >
-            Select room
-        </button>
+    <article class="room-card">
         <RouterLink
+            class="room-photo-link"
             :to="{
                 name: 'room-detail',
-                params: { id: props.room.id },
+                params: { id: room.id },
+                query: stay
+                    ? {
+                          checkIn: stay.checkIn,
+                          checkOut: stay.checkOut,
+                          guests: String(stay.guests),
+                      }
+                    : {},
             }"
-            class="mt-4 block text-emerald-800 underline"
+            :aria-label="`Explore ${room.name}`"
         >
-            View details
+            <img
+                :src="roomImage(room.name)"
+                :alt="`Illustrative interior for ${room.name}`"
+                width="1536"
+                height="1024"
+                loading="lazy"
+            />
+            <span class="room-photo-label"
+                >{{ room.maxGuests }} {{ room.maxGuests === 1 ? 'guest' : 'guests' }} maximum</span
+            >
         </RouterLink>
+        <div class="room-card-heading">
+            <h3>{{ room.name }}</h3>
+            <span class="room-availability" v-if="availableRooms !== undefined"
+                >{{ availableRooms }} available</span
+            >
+        </div>
+        <p class="room-mood">{{ roomMood(room.name) }}</p>
+        <div class="room-card-bottom">
+            <p class="room-price">
+                <span class="price-prefix">{{ stay ? 'Room subtotal' : 'From' }}</span><strong
+                    >{{ formatVnd(stayTotal ?? room.pricePerNight) }} <span>VND</span></strong
+                ><span class="price-period">{{
+                    stay
+                        ? `for ${stay.nights} ${stay.nights === 1 ? 'night' : 'nights'}`
+                        : 'per night · dates may vary'
+                }}</span>
+            </p>
+            <RouterLink
+                class="text-link"
+                :to="{
+                    name: 'room-detail',
+                    params: { id: room.id },
+                    query: stay
+                        ? {
+                              checkIn: stay.checkIn,
+                              checkOut: stay.checkOut,
+                              guests: String(stay.guests),
+                          }
+                        : {},
+                }"
+                >Explore room</RouterLink
+            >
+        </div>
     </article>
 </template>
