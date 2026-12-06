@@ -1,0 +1,23 @@
+{
+    "property": "Serein Saigon (fictional portfolio concept)",
+    "mode": "Original generation using the built-in image generation tool",
+    "usage": "Illustrative hotel interiors and architecture. No real property is represented.",
+    "assets": [
+        {
+            "path": "serein-courtyard.png",
+            "promptBrief": "Photorealistic editorial architectural photograph of a fictional tropical Saigon boutique hotel courtyard, warm limestone and dark timber verandas, jade pool and palms, afternoon light, dark space at left for headline overlay, no people, text or branding."
+        },
+        {
+            "path": "serein-room.png",
+            "promptBrief": "Editorial photograph of a calm boutique bedroom, ivory bed, walnut headboard, warm plaster, linen curtains, olive chair, oak floor and palms outside the right window, natural daylight, no people, text or branding."
+        },
+        {
+            "path": "serein-deluxe.png",
+            "promptBrief": "Editorial photograph of a tropical boutique deluxe bedroom viewed through open walnut screens, sunlit bed at right, olive lounge chair at left, palms, natural materials, no people, text or branding."
+        },
+        {
+            "path": "serein-suite.png",
+            "promptBrief": "Editorial photograph of a boutique suite living room, ivory sofa, walnut round coffee table and vase, olive wall, tropical window, king bed visible through timber partition at left, natural afternoon light, no people, text or branding."
+        }
+    ]
+}

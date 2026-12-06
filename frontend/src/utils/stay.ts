@@ -1,0 +1,63 @@
+import type { StayQuery } from '../types/availability';
+
+export function hotelToday(): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date());
+    const value = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find((part) => part.type === type)?.value;
+    return `${value('year')}-${value('month')}-${value('day')}`;
+}
+
+export function addDays(date: string, days: number): string {
+    const result = new Date(`${date}T00:00:00Z`);
+    result.setUTCDate(result.getUTCDate() + days);
+    return result.toISOString().slice(0, 10);
+}
+
+export function defaultStay(): StayQuery {
+    const checkIn = addDays(hotelToday(), 7);
+    return { checkIn, checkOut: addDays(checkIn, 2), guests: 2 };
+}
+
+export function formatDate(date: string): string {
+    return new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+    }).format(new Date(`${date}T00:00:00Z`));
+}
+
+export function formatVnd(amount: number): string {
+    return new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(amount);
+}
+
+export function stayFromQuery(query: Record<string, unknown>): StayQuery | null {
+    const { checkIn, checkOut, guests } = query;
+    if (typeof checkIn !== 'string' || typeof checkOut !== 'string' || typeof guests !== 'string')
+        return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut)) return null;
+    const arrival = new Date(`${checkIn}T00:00:00Z`);
+    const departure = new Date(`${checkOut}T00:00:00Z`);
+    if (!Number.isFinite(arrival.getTime()) || !Number.isFinite(departure.getTime())) return null;
+    if (
+        arrival.toISOString().slice(0, 10) !== checkIn ||
+        departure.toISOString().slice(0, 10) !== checkOut
+    )
+        return null;
+    const nights = (departure.getTime() - arrival.getTime()) / 86400000;
+    const count = Number(guests);
+    if (
+        checkIn < hotelToday() ||
+        nights < 1 ||
+        nights > 30 ||
+        !Number.isInteger(count) ||
+        count < 1 ||
+        count > 20
+    )
+        return null;
+    return { checkIn, checkOut, guests: count };
+}

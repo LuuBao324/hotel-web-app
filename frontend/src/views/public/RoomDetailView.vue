@@ -1,181 +1,232 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { computed, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useRoomType } from '../../composables/useRoomType';
+import { useAvailability } from '../../composables/useAvailability';
+import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
+import { roomImage, roomMood } from '../../content/hotel';
+import { defaultStay, formatDate, formatVnd, stayFromQuery } from '../../utils/stay';
+import type { StayQuery } from '../../types/availability';
 
 const route = useRoute();
-
+const router = useRouter();
 const roomId = computed(() => {
     const value = route.params.id;
-
-    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) {
-        return null;
-    }
-
+    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
     const id = Number(value);
-
     return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
 });
-
 const { room, isLoading, isNotFound, errorMessage, loadRoom } = useRoomType();
-
-interface GuestForm {
-    fullName: string;
-    email: string;
-}
-
-const form = reactive<GuestForm>({
-    fullName: '',
-    email: '',
-});
-
-const errors = reactive({
-    fullName: '',
-    email: '',
-});
-
-const submitted = ref(false);
+const { result, isSearching, searchError, hasSearched, search, clear } = useAvailability();
+const initialStay = computed(() => stayFromQuery(route.query) ?? defaultStay());
+const selectedAvailability = computed(() =>
+    result.value?.data.find((entry) => entry.roomType.id === roomId.value),
+);
+const compareLink = computed(() => ({
+    name: 'home',
+    hash: '#rooms',
+    query: result.value
+        ? {
+              checkIn: result.value.stay.checkIn,
+              checkOut: result.value.stay.checkOut,
+              guests: String(result.value.stay.guests),
+          }
+        : {},
+}));
 
 watch(
     roomId,
     (id) => {
-        submitted.value = false;
-        form.fullName = '';
-        form.email = '';
-        errors.fullName = '';
-        errors.email = '';
+        clear();
         void loadRoom(id);
     },
     { immediate: true },
 );
 
-async function retryLoad(): Promise<void> {
-    submitted.value = false;
-    await loadRoom(roomId.value);
-}
+watch(
+    () => [roomId.value, route.query.checkIn, route.query.checkOut, route.query.guests],
+    () => {
+        const stay = stayFromQuery(route.query);
+        if (roomId.value !== null && stay) void search(stay);
+        else clear();
+    },
+    { immediate: true },
+);
 
-function submitForm(): void {
-    submitted.value = false;
-
-    errors.fullName = '';
-    errors.email = '';
-
-    if (!room.value || isLoading.value || errorMessage.value) {
+async function checkStay(query: StayQuery): Promise<void> {
+    const current = stayFromQuery(route.query);
+    if (current && JSON.stringify(current) === JSON.stringify(query)) {
+        await search(query);
         return;
     }
-
-    if (form.fullName.trim().length < 2) {
-        errors.fullName = 'Please enter at least 2 characters.';
-    }
-
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!emailPattern.test(form.email)) {
-        errors.email = 'Please enter a valid email address.';
-    }
-
-    if (errors.fullName || errors.email) {
-        return;
-    }
-
-    submitted.value = true;
+    await router.replace({
+        name: 'room-detail',
+        params: { id: route.params.id },
+        query: { checkIn: query.checkIn, checkOut: query.checkOut, guests: String(query.guests) },
+    });
 }
 </script>
+
 <template>
-    <main class="mx-auto max-w-3xl p-6">
-        <RouterLink :to="{ name: 'home' }" class="text-emerald-800 underline">
-            Back to rooms
-        </RouterLink>
-
-        <h1 class="mt-6 text-3xl font-semibold">{{ room?.name ?? 'Room details' }}</h1>
-
-        <p v-if="roomId === null" role="alert" class="mt-4 text-red-700">Invalid room ID.</p>
-        <p v-else-if="isLoading" role="status" class="mt-4 text-stone-600">Loading room…</p>
-        <div v-else-if="errorMessage" class="mt-4">
-            <p role="alert" class="text-red-700">{{ errorMessage }}</p>
-            <button type="button" class="mt-3 rounded border px-4 py-2" @click="retryLoad">
+    <main id="main-content" class="detail-page page-width">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+            <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
+            ><RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink
+            ><span v-if="room" aria-hidden="true">/</span
+            ><span v-if="room" aria-current="page">{{ room.name }}</span>
+        </nav>
+        <div v-if="roomId === null" class="empty-state" role="alert">
+            <span class="eyebrow">LET’S FIND YOUR ROOM</span>
+            <h1>Something is out of place.</h1>
+            <p>This room address is not valid.</p>
+            <RouterLink class="button button-dark" :to="{ name: 'home', hash: '#rooms' }"
+                >Explore our rooms</RouterLink
+            >
+        </div>
+        <div v-else-if="isLoading" class="detail-loading" role="status">
+            <span class="loading-spinner"></span>
+            <p>Preparing your quiet corner…</p>
+        </div>
+        <div v-else-if="errorMessage" class="empty-state" role="alert">
+            <h1>A small pause.</h1>
+            <p>{{ errorMessage }}</p>
+            <button type="button" class="button button-dark" @click="loadRoom(roomId)">
                 Try again
             </button>
         </div>
-        <p v-else-if="isNotFound" role="alert" class="mt-4 text-stone-600">
-            This room could not be found. Please choose another room from the catalogue.
-        </p>
-        <section v-else-if="room" class="mt-6 rounded-xl border border-stone-200 bg-white p-6">
-            <p class="leading-relaxed text-stone-600">{{ room.description }}</p>
-            <dl class="mt-5 grid grid-cols-2 gap-3">
-                <dt class="text-stone-500">Starting price per night</dt>
-                <dd class="text-right font-medium">
-                    {{
-                        room.pricePerNight.toLocaleString('vi-VN', {
-                            style: 'currency',
-                            currency: 'VND',
-                        })
-                    }}
-                </dd>
-                <dt class="text-stone-500">Maximum guests</dt>
-                <dd class="text-right">{{ room.maxGuests }}</dd>
-            </dl>
-            <p class="mt-4 text-sm text-stone-500">
-                Availability and the final stay price depend on your dates.
-            </p>
-        </section>
-
-        <form
-            v-if="room && !isLoading && !errorMessage"
-            class="mt-8 space-y-5"
-            novalidate
-            @submit.prevent="submitForm"
-            @input="submitted = false"
-        >
-            <h2 class="text-xl font-semibold">Guest information</h2>
-
-            <div>
-                <label for="full-name" class="block font-medium"> Full name </label>
-
-                <input
-                    id="full-name"
-                    v-model.trim="form.fullName"
-                    name="fullName"
-                    type="text"
-                    autocomplete="name"
-                    required
-                    :aria-invalid="Boolean(errors.fullName)"
-                    aria-describedby="full-name-error"
-                    class="mt-2 w-full rounded border bg-white px-4 py-2"
-                />
-
-                <p id="full-name-error" class="mt-1 text-sm text-red-700">
-                    {{ errors.fullName }}
-                </p>
+        <div v-else-if="isNotFound" class="empty-state">
+            <span class="eyebrow">ANOTHER CORNER AWAITS</span>
+            <h1>This room is not here.</h1>
+            <p>Explore the collection to find a room that feels like you.</p>
+            <RouterLink class="button button-dark" :to="{ name: 'home', hash: '#rooms' }"
+                >Explore our rooms</RouterLink
+            >
+        </div>
+        <template v-else-if="room">
+            <header class="detail-heading">
+                <div>
+                    <p class="eyebrow">YOUR OWN LITTLE SEREIN</p>
+                    <h1>{{ room.name }}</h1>
+                    <p>{{ roomMood(room.name) }}</p>
+                </div>
+                <span class="detail-capacity"
+                    >A quiet stay for up to<br /><strong
+                        >{{ room.maxGuests }}
+                        {{ room.maxGuests === 1 ? 'guest' : 'guests' }}</strong
+                    ></span
+                >
+            </header>
+            <div class="detail-layout">
+                <div class="detail-editorial">
+                    <figure class="detail-gallery">
+                        <img
+                            :src="roomImage(room.name)"
+                            :alt="`Illustrative ${room.name} with warm materials and natural light`"
+                            width="1536"
+                            height="1024"
+                            fetchpriority="high"
+                        />
+                        <figcaption>
+                            A feeling of home, a little further from everyday. Room imagery is
+                            illustrative.
+                        </figcaption>
+                    </figure>
+                    <section class="detail-description">
+                        <p class="eyebrow">MAKE YOURSELF AT HOME</p>
+                        <h2>Nothing to rush.<br /><em>Nowhere else to be.</em></h2>
+                        <p>{{ room.description }}</p>
+                        <p>
+                            A space to set down your bags and settle into a different rhythm. Stay
+                            in a little longer, head out a little later, and make the city your own.
+                        </p>
+                        <dl class="room-facts">
+                            <div>
+                                <dt>Your company</dt>
+                                <dd>Up to {{ room.maxGuests }} guests</dd>
+                            </div>
+                            <div>
+                                <dt>Payment</dt>
+                                <dd>At the hotel</dd>
+                            </div>
+                            <div>
+                                <dt>Your stay</dt>
+                                <dd>One room, 1–30 nights</dd>
+                            </div>
+                        </dl>
+                    </section>
+                </div>
+                <aside class="stay-panel" aria-labelledby="stay-panel-title">
+                    <p class="eyebrow">A LITTLE TIME FOR YOURSELF</p>
+                    <h2 id="stay-panel-title">Make it <em>your stay.</em></h2>
+                    <p class="stay-starting">
+                        From <strong>{{ formatVnd(room.pricePerNight) }} VND</strong> / night
+                    </p>
+                    <StaySearchForm
+                        :initial="initialStay"
+                        :loading="isSearching"
+                        compact
+                        @search="checkStay"
+                    />
+                    <p v-if="isSearching" class="stay-feedback" role="status">
+                        Checking every night of your stay…
+                    </p>
+                    <p
+                        v-else-if="searchError"
+                        class="stay-feedback stay-feedback-error"
+                        role="alert"
+                    >
+                        {{ searchError }}
+                    </p>
+                    <div
+                        v-else-if="selectedAvailability && result"
+                        class="stay-result"
+                        aria-live="polite"
+                    >
+                        <p class="availability-label">
+                            <span aria-hidden="true">✓</span> A little room for you
+                        </p>
+                        <p class="stay-result-dates">
+                            {{ formatDate(result.stay.checkIn) }} —
+                            {{ formatDate(result.stay.checkOut) }} · {{ result.stay.guests }} guests
+                        </p>
+                        <dl class="nightly-breakdown">
+                            <div
+                                v-for="night in selectedAvailability.nightlyRates"
+                                :key="night.date"
+                            >
+                                <dt>{{ formatDate(night.date) }}</dt>
+                                <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
+                            </div>
+                        </dl>
+                        <div class="stay-total">
+                            <span
+                                >{{ result.stay.nights }}
+                                {{ result.stay.nights === 1 ? 'night' : 'nights' }} total</span
+                            ><strong
+                                >{{ formatVnd(selectedAvailability.roomSubtotal) }}
+                                <small>VND</small></strong
+                            >
+                        </div>
+                        <p class="stay-result-note">
+                            {{ selectedAvailability.availableRooms }}
+                            {{ selectedAvailability.availableRooms === 1 ? 'room' : 'rooms' }}
+                            available for these dates. Availability may change before confirmation.
+                        </p>
+                    </div>
+                    <div v-else-if="hasSearched" class="stay-feedback">
+                        <p>
+                            This room is not available for your selected stay. Try another date or
+                            explore the other rooms.
+                        </p>
+                    </div>
+                    <RouterLink :to="compareLink" class="text-link compare-link"
+                        >Compare all rooms</RouterLink
+                    >
+                    <p class="stay-panel-note">
+                        Prices are in VND. Final terms are confirmed when you book.
+                    </p>
+                </aside>
             </div>
-
-            <div>
-                <label for="email" class="block font-medium"> Email address </label>
-
-                <input
-                    id="email"
-                    v-model.trim="form.email"
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    required
-                    :aria-invalid="Boolean(errors.email)"
-                    aria-describedby="email-error"
-                    class="mt-2 w-full rounded border bg-white px-4 py-2"
-                />
-
-                <p id="email-error" class="mt-1 text-sm text-red-700">
-                    {{ errors.email }}
-                </p>
-            </div>
-
-            <button type="submit" class="rounded bg-emerald-900 px-5 py-3 text-white">
-                Validate information
-            </button>
-
-            <p v-if="submitted" role="status" class="text-emerald-800">
-                Form validation passed. No booking has been created.
-            </p>
-        </form>
+        </template>
     </main>
 </template>
