@@ -4,11 +4,11 @@ A hotel booking portfolio project built incrementally with Vue 3, Express, TypeS
 
 ## Project status
 
-The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. The backend supports a pay-at-hotel booking-creation endpoint for the local demo; checkout UI, authentication, guest retrieval and cancellation are not implemented.
+The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Backend staff identity is implemented; staff UI, guest retrieval and cancellation remain planned.
 
 Run the frontend and backend using the local setup below to preview the design. The search form calls `GET /api/v1/availability`; the detail page displays each occupied night's rate. Images are illustrative, not photographs of a real property. Generation briefs and asset paths are recorded in [image provenance](frontend/public/images/provenance.json). Original PNGs are used for the local design preview; image compression and responsive delivery remain deployment work.
 
-The current implementation baseline is defined in [AGENTS.md](AGENTS.md): Vue 3 with Vite, Vue Router, Pinia, Tailwind CSS, Express, Prisma, PostgreSQL, and npm. Authentication will use short-lived JWT access tokens and rotating opaque refresh tokens. Redis and BullMQ are deferred until a background email feature is implemented.
+The current implementation baseline is defined in [AGENTS.md](AGENTS.md): Vue 3 with Vite, Vue Router, Pinia, Tailwind CSS, Express, Prisma, PostgreSQL, and npm. Staff authentication uses short-lived JWT access tokens and rotating opaque refresh tokens. Redis and BullMQ are deferred until a background email feature is implemented.
 
 ## Directory structure
 
@@ -40,7 +40,7 @@ HotelWebApp/
       config/                 Validated environment configuration
       middleware/             Authentication, authorization, errors, validation
       modules/
-        auth/                 Login, refresh rotation, logout, token verification
+        identity/             Staff login, refresh rotation, logout and authorization
         room-types/           Accommodation catalogue
         inventory/            Daily room allotments and availability
         rates/                Daily prices and commercial policies
@@ -108,6 +108,8 @@ if (-not (Test-Path infra/compose/.env)) {
 
 Choose a local password in `infra/compose/.env`. Copy `backend/.env.example` to `backend/.env` only if it does not exist, and set `DATABASE_URL` to the same user, password, port, and database. Encode special characters in URL credentials. Both real environment files are ignored by Git. Keep existing local settings when updating them. The initial setup in this workspace has already created a random local password and matching URL.
 
+Set `STAFF_JWT_SECRET` to a cryptographically random value of at least 64 characters in `backend/.env`. Generate 48 random bytes with Node's `crypto.randomBytes(48).toString('base64url')`; never commit or share the result. This workspace already has a generated local secret. Set `WEB_ORIGIN=http://127.0.0.1:5173` for the Vite proxy and use that exact origin in the browser. Production requires `NODE_ENV=production`, HTTPS and a matching HTTPS `WEB_ORIGIN`. All API replicas must share the signing secret. Startup rejects missing/invalid configuration.
+
 ```powershell
 docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml up -d --wait
 cd backend
@@ -151,7 +153,7 @@ Open `http://127.0.0.1:5173`. The room catalogue calls `/api/v1/room-types`; Vit
 
 The Vite proxy applies only to development. A deployed frontend will require the hosting ingress to route `/api` to Express, or an explicitly configured API origin and matching CORS policy. `vite preview` serves the built frontend for inspection; it is not the production deployment plan.
 
-Both applications provide `npm run typecheck` and `npm run build`. Backend builds generate Prisma Client before compilation. The backend also provides `npm start` to run its compiled `dist/server.js`; the frontend provides `npm run preview` to inspect its build. The frontend placeholder `test` script is not configured as a test suite.
+Both applications provide `npm run typecheck` and `npm run build`. Backend builds generate Prisma Client before compilation. The backend also provides `npm start` to run its compiled `dist/server.js`; the frontend provides `npm run preview` to inspect its build. Each application has an `npm test` command.
 
 ## Room catalogue implementation
 
@@ -162,13 +164,13 @@ HomeView -> useRoomTypes -> frontend service -> Express route
 
 `GET /api/v1/room-types?guests=3` returns `{ "data": [...] }`, containing only published rooms with capacity for at least the requested number of guests. The optional `guests` parameter defaults to 1 and accepts decimal integers from 1 to 20. Empty, fractional, negative, repeated, and out-of-range guest values return a structured 422 `VALIDATION_ERROR` with `fieldErrors.guests` and a request ID. A valid search with no matching capacity returns HTTP 200 and an empty array.
 
-Results are sorted by ascending price, then ascending ID to make ties deterministic. Each public item contains `id`, `name`, `description`, `pricePerNight`, and `maxGuests`, preserving the frontend contract. Slug, publication state, and database timestamps remain internal. Catalogue `pricePerNight` is an indicative whole-VND starting price stored as an integer, not a date-based quote or a payment total. This endpoint filters room-type capacity, not availability for specific dates. Booking pricing will require nightly rates and server-side calculations in a later increment.
+Results are sorted by ascending price, then ascending ID to make ties deterministic. Each public item contains `id`, `name`, `description`, `pricePerNight`, and `maxGuests`, preserving the frontend contract. Slug, publication state, and database timestamps remain internal. Catalogue `pricePerNight` is an indicative whole-VND starting price stored as an integer, not a date-based quote or a payment total. This endpoint filters room-type capacity, not availability for specific dates. Dated searches and booking creation use nightly rates and server-side calculations.
 
-The guest selector on the home page sends its value to the API. The composable cancels a superseded request, accepts results only from its latest request, and cancels active work when its component scope is disposed. Selection is cleared when reloading. Filtering is performed by PostgreSQL rather than duplicated in the view.
+The home page initially loads the catalogue. Its date and guest form calls the availability API and retains the selected stay in the URL. Composables cancel superseded requests and accept only their latest results. Filtering is performed by PostgreSQL.
 
 `GET /api/v1/room-types/:id` returns `{ "data": { ... } }` with the same public room fields as the catalogue. Missing and unpublished rooms both return HTTP 404 with `ROOM_NOT_FOUND`. The ID must be a positive decimal integer without leading zeros, up to PostgreSQL's integer limit of 2147483647; malformed or larger values return HTTP 422 with `fieldErrors.id`.
 
-The frontend `/rooms/:id` route validates its parameter, then loads that room through `useRoomType`. Parameter changes cancel previous work and clear the educational form. Responses from older requests cannot replace the current room. Missing or unpublished rooms show a not-found message; connection and server failures provide a retry action. Guest fields are shown only after a room has loaded successfully. Frontend checks supplement backend validation and do not replace it.
+The frontend `/rooms/:id` route validates its parameter, then loads that room through `useRoomType`. Responses from older requests cannot replace the current room. Missing or unpublished rooms show a not-found message; connection and server failures provide a retry action. An eligible dated result exposes a reservation link to `/reserve/:id`. Frontend checks supplement backend validation and do not replace it.
 
 The migration enforces a unique slug, nonnegative integer price, positive occupancy, and a nonblank name. One shared Prisma client per backend process uses the PostgreSQL adapter with a bounded connection pool. Asynchronous query errors reach the central Express error handler, which returns a generic JSON error with a request ID rather than SQL, stack traces, or connection credentials. A missing endpoint returns a structured 404. Health remains a liveness check, not database readiness.
 
@@ -253,11 +255,67 @@ Success and matching replay both return HTTP 201 with `{ "data": { "bookingId", 
 
 Errors use the shared `code`, `message`, optional `fieldErrors`, and `requestId` shape. Parser errors do not echo raw input or internal exception details.
 
+## Local checkout flow
+
+From a room detail page, check availability and select **Reserve this room**. `/reserve/:id?checkIn=YYYY-MM-DD&checkOut=YYYY-MM-DD&guests=2` refreshes availability and retrieves `GET /api/v1/bookings/policy?checkIn=YYYY-MM-DD`. The policy endpoint returns `{ data: { version, terms, cancellationDeadlineAt } }` from the same server policy used by creation, with `Cache-Control: no-store`. Missing, repeated or invalid calendar dates return 422. The deadline is displayed in hotel time; this endpoint does not authorize cancellation.
+
+The guest reviews nightly prices, the whole-VND total and fictional cancellation terms, then supplies name, email and phone. In this local demo the booking total equals the sum of nightly room rates; no additional taxes, fees or extras are calculated. Confirmation submits the reviewed total and policy version. The backend recalculates and locks inventory before confirming. Changed prices or terms require a refreshed review and fresh acceptance; unavailable rooms return the guest to room/date selection.
+
+Before the first POST, the browser creates a UUID and saves the exact request in tab-scoped `sessionStorage`. An uncertain network/server result freezes that request; retry and reload recovery use the same body and key. A confirmed response replaces the saved request with a minimal receipt and stay summary, removing guest contact data. A definitive rejection clears the attempt. Corrupt or unavailable storage blocks submission rather than silently replacing an unresolved request. This storage is not authentication or authoritative booking lookup. Closing the tab, clearing storage or starting an independent browser session loses recovery; secure retrieval remains future work. Use fictional guest details only in this local demo.
+
+The confirmation view displays the booking reference, stay and total, and survives a reload of that checkout URL. It does not send email or expose a booking-management action. A reference alone grants no guest access. A new reservation requires an explicit new submission; no online payment is collected.
+
+Run `npm test` from `frontend` with Node.js 22.21.0 or newer for request-recovery, conflict and malformed-response checks. These use Node's built-in test runner and TypeScript stripping without an additional test dependency. Browser verification covers the real local create flow, confirmation reload, changed inventory, unavailable rooms, invalid stay links and responsive checkout. Backend tests use isolated PostgreSQL for transactional behavior.
+
+## Staff authentication API
+
+The backend identity foundation is implemented; the staff login page, Pinia session store and admin management screens are not. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
+
+Provision a staff account out of band from `backend`, after migration. This PowerShell example prompts for a password without displaying it or putting it in command history:
+
+```powershell
+$env:STAFF_CREATE_EMAIL = Read-Host 'Staff email'
+$taskStaffPassword = Read-Host 'Staff password (12-128 characters)' -AsSecureString
+$env:STAFF_CREATE_PASSWORD = [Net.NetworkCredential]::new('', $taskStaffPassword).Password
+$env:STAFF_CREATE_ROLE = 'ADMIN'
+try {
+    npm run staff:create
+} finally {
+    Remove-Item Env:STAFF_CREATE_PASSWORD
+    Remove-Item Env:STAFF_CREATE_EMAIL
+    Remove-Item Env:STAFF_CREATE_ROLE
+    Remove-Variable taskStaffPassword
+}
+```
+
+The CLI hashes passwords using [node-argon2](https://github.com/ranisalt/node-argon2) with Argon2id. It never prints passwords or overwrites an existing email. Roles are `ADMIN` and `RECEPTIONIST`; omission defaults to `RECEPTIONIST`. Only use fictional staff identities for the local demo.
+
+All paths below start with `/api/v1/staff/auth`:
+
+| Method | Path       | Input and result                                                                                                                                           |
+| ------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/login`   | JSON `{ "email": "admin@example.test", "password": "your-local-password" }`; returns an access token and public staff identity, and sets a refresh cookie. |
+| POST   | `/refresh` | JSON `{}` and the refresh cookie; atomically consumes it and sets its replacement. Returns a fresh access token and identity.                              |
+| POST   | `/logout`  | JSON `{}` and the refresh cookie; revokes the current family and clears the cookie. Returns 204, including for an absent or unknown cookie.                |
+| GET    | `/me`      | Requires `Authorization: Bearer <accessToken>`; returns current staff ID, normalized email and role. Cookies alone cannot authorize it.                    |
+
+Every POST requires `Content-Type: application/json` and an `Origin` exactly matching `WEB_ORIGIN`, including when testing with Postman or another HTTP client. Unsupported origins return 403; missing JSON content type returns 415; malformed/extra login fields and extra refresh/logout body fields return 422. This increment supports the same-origin web/proxy flow. Native mobile token delivery and separate-origin CORS configuration remain future work; do not bypass web Origin checks to emulate them.
+
+Successful login/refresh returns `{ data: { accessToken, tokenType: "Bearer", expiresIn: 300, staff: { id, normalizedEmail, role } } }`. Raw refresh tokens and password hashes never appear in JSON. Auth responses use `Cache-Control: no-store`. The opaque 256-bit refresh token is carried by `hotel_staff_refresh`, with HttpOnly, SameSite=Strict, path `/api/v1/staff/auth`, and Secure in production. Do not log tokens or cookies. Future Vue integration must keep access tokens only in memory.
+
+[JOSE](https://github.com/panva/jose) signs and verifies HS256 access JWTs with explicit issuer `hotel-api`, audience `hotel-staff`, token use, type and required expiry claims. Tokens last five minutes. `requireStaff(service, roles)` loads current active status and role from PostgreSQL for every protected operation. Disabled accounts are rejected, and role changes affect the next request. The middleware is ready for future admin routes; no inventory, rate or catalogue write endpoint is added by this increment.
+
+Each login creates a refresh family with a fixed 30-day expiry; rotation does not extend that deadline. The root refresh row has `id = family_id`. Login locks staff first; refresh/logout lock staff, then the family root, serializing every descendant's mutation. Parent consumption and replacement creation commit together. Reusing a consumed token revokes the whole family and commits that revocation before returning 401. Two simultaneous refreshes deliberately trigger reuse detection; the future frontend must serialize refresh calls and coordinate tabs. A lost refresh response requires signing in again. Logout/reuse revoke refresh access; issued access JWTs remain usable until expiry for active staff. This is not immediate session-level access-token revocation.
+
+`auth_rate_limits` stores atomic PostgreSQL counters keyed by an HMAC of scope plus IP/account, shared across API processes. The 15-minute limits are 30 login attempts per IP, 10 per normalized email, and 90 refresh or logout attempts per IP per action. Exceeded limits return 429 and `Retry-After: 900`. Invalid credentials have a generic 401. Express does not trust proxy headers; select the exact trusted ingress topology before deployment rather than enabling arbitrary `X-Forwarded-For`. Old rate counters and expired session families need bounded retention maintenance before public operation; consumed ancestors must be retained through family expiry so reuse remains detectable. Cleanup scheduling, real TLS/browser-cookie deployment verification and load testing remain release work.
+
+Integration tests provision staff in their isolated database, verify login and cookie flags, JWT rejection, role/status changes, shared throttling, refresh rotation/reuse, concurrent family mutations and logout. These are real PostgreSQL/HTTP tests; no production security or throughput guarantee is claimed. The dependency audit still reports the existing Prisma configuration/Effect advisory chain; the new cross-spawn critical warning was resolved with a compatible lockfile update.
+
 ## Continuous integration
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes to any branch, pull requests targeting `main`, and manual dispatch. It uses Node.js 22.21.0 and installs dependencies with `npm ci` from the three committed lockfiles. The applications keep separate package installations; npm workspaces are not required for this workflow.
 
-Four independent jobs check shared Prettier formatting, type-check and build Vue, validate the Prisma schema and build/test the backend, and validate Docker Compose with the example environment file. Backend integration tests use a disposable PostgreSQL 18.7 service and apply migrations to their own temporary database. CI does not read development credentials or modify the local database. The existing frontend build includes its type check; frontend tests and ESLint are not configured yet.
+Four independent jobs check shared Prettier formatting, type-check/build Vue and test checkout recovery, validate the Prisma schema and build/test the backend, and validate Docker Compose with the example environment file. Backend integration tests use a disposable PostgreSQL 18.7 service and apply migrations to their own temporary database. CI does not read development credentials or modify the local database. The frontend build includes its type check; ESLint is not configured yet.
 
 The workflow does not deploy anything. Its hosted execution must be verified after committing and pushing it to GitHub. Open the repository's **Actions** tab, select **CI**, then open a job and step to inspect its output. A local commit alone does not trigger GitHub Actions. If a pull request branch is pushed, both push and pull-request runs may appear.
 
@@ -265,7 +323,7 @@ Commit a coherent change after reviewing its diff and running relevant checks. P
 
 ## First implementation milestone
 
-The database-backed list, responsive hotel home and room-detail pages, dated availability UI, and local booking-creation API are implemented. Checkout UI, authentication, secure retrieval and cancellation will follow in separate increments.
+The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. Staff UI, protected management operations, secure guest retrieval and cancellation will follow in separate increments. The complete booking feature is not release-ready.
 
 ## Planning documents
 

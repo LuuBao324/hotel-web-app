@@ -210,6 +210,16 @@ export function createBookingService(database: PrismaClient, policy: BookingPoli
     }
 
     return {
+        getPolicy(rawCheckIn: unknown) {
+            const checkIn = z.iso.date().safeParse(rawCheckIn);
+            if (!checkIn.success) {
+                throw new HttpError(422, 'VALIDATION_ERROR', 'Provide a valid check-in date.');
+            }
+            return {
+                ...policySnapshot,
+                cancellationDeadlineAt: policy.getCancellationDeadline(checkIn.data).toISOString(),
+            };
+        },
         async createBooking(rawInput: unknown, rawKey: unknown) {
             const parsed = bookingInputSchema.safeParse(rawInput);
             const key = idempotencyKeySchema.safeParse(rawKey);

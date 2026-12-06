@@ -1,0 +1,111 @@
+import {
+    isPolicy,
+    isReceipt,
+    isRecord,
+    type BookingInput,
+    type BookingPolicy,
+    type BookingReceipt,
+} from './bookings.ts';
+
+export interface BookingAttempt {
+    key: string;
+    input: BookingInput;
+    policy: BookingPolicy;
+    roomName: string;
+}
+
+export interface BookingSummary {
+    roomTypeId: number;
+    roomName: string;
+    checkIn: string;
+    checkOut: string;
+    guests: number;
+}
+
+function calendarDate(value: unknown): value is string {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isSummary(value: unknown): value is BookingSummary {
+    return (
+        isRecord(value) &&
+        Number.isInteger(value.roomTypeId) &&
+        Number(value.roomTypeId) > 0 &&
+        Number(value.roomTypeId) <= 2147483647 &&
+        typeof value.roomName === 'string' &&
+        calendarDate(value.checkIn) &&
+        calendarDate(value.checkOut) &&
+        Number.isInteger(value.guests) &&
+        Date.parse(value.checkOut) > Date.parse(value.checkIn) &&
+        (Date.parse(value.checkOut) - Date.parse(value.checkIn)) / 86400000 <= 30 &&
+        Number(value.guests) >= 1 &&
+        Number(value.guests) <= 20
+    );
+}
+
+export type SavedBooking =
+    | { status: 'pending'; attempt: BookingAttempt }
+    | { status: 'confirmed'; receipt: BookingReceipt; summary: BookingSummary };
+
+const storageKey = 'serein.booking-attempt.v1';
+
+function isAttempt(value: unknown): value is BookingAttempt {
+    if (
+        !isRecord(value) ||
+        typeof value.key !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.key) ||
+        typeof value.roomName !== 'string' ||
+        !isPolicy(value.policy) ||
+        !isRecord(value.input)
+    )
+        return false;
+    const input = value.input;
+    return (
+        isSummary({ ...input, roomName: value.roomName }) &&
+        Number.isInteger(input.roomTypeId) &&
+        Number(input.roomTypeId) > 0 &&
+        Number.isInteger(input.guests) &&
+        Number(input.guests) >= 1 &&
+        Number(input.guests) <= 20 &&
+        typeof input.checkIn === 'string' &&
+        typeof input.checkOut === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(input.checkIn) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(input.checkOut) &&
+        isRecord(input.guest) &&
+        typeof input.guest.name === 'string' &&
+        typeof input.guest.email === 'string' &&
+        typeof input.guest.phone === 'string' &&
+        typeof input.reviewedTotalVnd === 'string' &&
+        /^(0|[1-9]\d{0,13})$/.test(input.reviewedTotalVnd) &&
+        input.reviewedPolicyVersion === value.policy.version
+    );
+}
+
+export function readSavedBooking(): SavedBooking | null {
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (isRecord(value) && value.status === 'pending' && isAttempt(value.attempt)) {
+        // A pending request may have succeeded before arrival passed; it must still be replayable.
+        return { status: 'pending', attempt: value.attempt };
+    }
+    if (
+        isRecord(value) &&
+        value.status === 'confirmed' &&
+        isReceipt(value.receipt) &&
+        isSummary(value.summary)
+    ) {
+        return { status: 'confirmed', receipt: value.receipt, summary: value.summary };
+    }
+    throw new Error('The saved request could not be read safely.');
+}
+
+export function saveBooking(value: SavedBooking): void {
+    sessionStorage.setItem(storageKey, JSON.stringify(value));
+}
+
+export function clearSavedBooking(): void {
+    sessionStorage.removeItem(storageKey);
+}

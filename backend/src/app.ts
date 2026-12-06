@@ -9,6 +9,9 @@ import { bookingPolicy } from './modules/bookings/booking-policy.js';
 import { createBookingService } from './modules/bookings/bookings.service.js';
 import { createBookingController } from './modules/bookings/bookings.controller.js';
 import { createBookingRoute } from './modules/bookings/booking.routes.js';
+import { env } from './config/env.js';
+import { createIdentityService } from './modules/identity/identity.service.js';
+import { createIdentityRouter } from './modules/identity/identity.routes.js';
 
 export const app = express();
 
@@ -28,6 +31,14 @@ app.use(express.json({ limit: '8kb' }));
 app.use('/api/v1/room-types', roomTypesRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/bookings', bookingRouter);
+app.use(
+    '/api/v1/staff/auth',
+    createIdentityRouter(
+        createIdentityService(prisma, env.STAFF_JWT_SECRET),
+        env.WEB_ORIGIN,
+        env.NODE_ENV === 'production',
+    ),
+);
 
 app.get('/api/v1/health', (_req, res) => {
     res.status(200).json({

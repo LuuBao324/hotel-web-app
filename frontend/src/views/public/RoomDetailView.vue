@@ -212,6 +212,19 @@ async function checkStay(query: StayQuery): Promise<void> {
                             {{ selectedAvailability.availableRooms === 1 ? 'room' : 'rooms' }}
                             available for these dates. Availability may change before confirmation.
                         </p>
+                        <RouterLink
+                            class="button button-dark checkout-submit"
+                            :to="{
+                                name: 'booking',
+                                params: { id: room.id },
+                                query: {
+                                    checkIn: result.stay.checkIn,
+                                    checkOut: result.stay.checkOut,
+                                    guests: String(result.stay.guests),
+                                },
+                            }"
+                            >Reserve this room</RouterLink
+                        >
                     </div>
                     <div v-else-if="hasSearched" class="stay-feedback">
                         <p>

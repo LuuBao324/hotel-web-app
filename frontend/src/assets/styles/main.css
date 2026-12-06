@@ -1452,6 +1452,208 @@ em {
         padding-left: 10px;
     }
 }
+.checkout-page {
+    padding-block: 35px 100px;
+}
+.checkout-heading {
+    padding-block: 55px;
+}
+.checkout-heading h1,
+.confirmation-panel h1 {
+    font: 400 clamp(3rem, 5vw, 5rem)/1.08 var(--serif);
+    margin: 20px 0;
+    letter-spacing: -0.04em;
+}
+.checkout-heading h1 em,
+.confirmation-panel h1 em {
+    color: #7a806b;
+}
+.checkout-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 85px;
+    align-items: start;
+}
+.checkout-form-section {
+    min-width: 0;
+}
+.checkout-form-section h2,
+.checkout-summary h2 {
+    font: 400 2.5rem/1.2 var(--serif);
+    margin: 14px 0 20px;
+}
+.checkout-form-section > p,
+.checkout-form-section form > p {
+    color: var(--muted);
+}
+.guest-fields {
+    display: grid;
+    gap: 22px;
+    margin-block: 30px 38px;
+}
+.guest-fields label {
+    display: grid;
+    gap: 8px;
+    font-size: 0.875rem;
+}
+.guest-fields input {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    font-size: 1rem;
+}
+.checkout-policy {
+    padding-block: 24px;
+    border-block: 1px solid var(--line);
+    margin-bottom: 28px;
+}
+.checkout-policy h3 {
+    font: 400 1.6rem var(--serif);
+    margin: 0 0 18px;
+}
+.checkout-policy p {
+    margin-block: 12px;
+    color: var(--muted);
+}
+.terms-checkbox {
+    display: flex;
+    gap: 13px;
+    align-items: flex-start;
+    cursor: pointer;
+}
+.terms-checkbox input {
+    flex: 0 0 auto;
+    width: 19px;
+    height: 19px;
+    margin-top: 4px;
+    accent-color: var(--olive);
+}
+.checkout-submit {
+    width: 100%;
+    margin-block: 24px 10px;
+    text-align: center;
+}
+.checkout-note {
+    font-size: 0.875rem;
+    line-height: 1.8;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+.checkout-error {
+    padding: 16px;
+    background: #f4e9e1;
+    color: #783c27;
+    margin-top: 24px;
+}
+.checkout-summary {
+    background: #eff0e9;
+    border: 1px solid var(--line);
+    min-width: 0;
+}
+.checkout-summary > img {
+    width: 100%;
+    aspect-ratio: 1.7;
+    object-fit: cover;
+}
+.checkout-summary-content {
+    padding: 30px;
+}
+.checkout-summary .room-facts {
+    margin-block: 22px;
+}
+.checkout-summary .stay-total {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.checkout-summary .stay-total strong {
+    white-space: nowrap;
+}
+.confirmation-panel {
+    max-width: 780px;
+    margin: 45px auto;
+    text-align: center;
+}
+.confirmation-mark {
+    display: grid;
+    place-items: center;
+    width: 65px;
+    height: 65px;
+    border: 1px solid #a5ad99;
+    border-radius: 50%;
+    margin: 0 auto 28px;
+    font-size: 1.5rem;
+}
+.confirmation-facts {
+    text-align: left;
+    margin-block: 35px;
+    border-block: 1px solid var(--line);
+}
+.confirmation-facts > div {
+    padding-block: 20px;
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    border-bottom: 1px solid var(--line);
+}
+.confirmation-facts > div:last-child {
+    border: 0;
+}
+.confirmation-facts dt {
+    color: var(--muted);
+}
+.confirmation-facts dd {
+    margin: 0;
+}
+.booking-reference {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+.confirmation-panel > .button {
+    margin-top: 25px;
+}
+@media (max-width: 900px) {
+    .checkout-layout {
+        grid-template-columns: 1fr 1fr;
+        gap: 35px;
+    }
+    .checkout-summary-content {
+        padding: 23px;
+    }
+}
+@media (max-width: 700px) {
+    .checkout-page {
+        padding-bottom: 60px;
+    }
+    .checkout-heading {
+        padding-block: 30px;
+    }
+    .checkout-layout {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 40px;
+    }
+    .checkout-summary,
+    .checkout-form-section {
+        width: 100%;
+    }
+    .checkout-summary > img {
+        aspect-ratio: 2;
+    }
+    .checkout-form-section h2,
+    .checkout-summary h2 {
+        font-size: 2rem;
+    }
+    .confirmation-facts > div {
+        display: block;
+    }
+    .confirmation-facts dd {
+        margin-top: 8px;
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;

@@ -1,6 +1,6 @@
 # Hotel Website Technology Stack
 
-Updated: 4 December 2026. Status: current project baseline.
+Updated: 6 December 2026. Status: current project baseline.
 
 ## 1 Selected technologies
 
@@ -31,9 +31,9 @@ PostgreSQL handles multi-night atomic allocation and relational constraints. Pri
 
 ## 3 Tests and existing tooling
 
-The current backend integration suite uses Node's built-in test runner and tsx, with real temporary PostgreSQL databases and actual migrations. Preserve this working suite during the documentation increment.
+The current backend integration suite uses Node's built-in test runner and tsx, with real temporary PostgreSQL databases and actual migrations. It covers catalogue, booking and staff identity behavior. Frontend checkout recovery tests use the same Node test runner with native TypeScript stripping.
 
-The agreed target test tools are Vitest and Supertest. Moving to them is a separate test-tooling increment; neither is currently installed, and no frontend test suite exists. Do not claim future test tooling is already configured.
+The agreed target test tools are Vitest and Supertest. Moving to them is a separate test-tooling increment; neither is currently installed. Preserve existing behavior checks during that transition.
 
 The current frontend build includes vue-tsc. The backend build generates Prisma and runs TypeScript. CI executes only existing scripts; see [README](../README.md#continuous-integration). Linting, browser automation, structured logging libraries and load-test tools must be introduced with a concrete implementation need.
 
@@ -58,6 +58,8 @@ package-lock.json        Root tooling dependency lock
 This is a monorepo with independent package installations, not an npm workspace setup. Database migrations belong to the backend; infra owns service/deployment configuration. Do not create additional repositories or move directories to implement these documents.
 
 ## 5 Deferred services
+
+Staff password hashing uses `argon2@0.45.2` (Argon2id), and JWT signing/verification uses `jose@6.3.0`. Versions and transitive updates are pinned in the backend lockfile. Refresh sessions and shared authentication rate counters use PostgreSQL; no Redis or external identity service is introduced. Staff UI and native mobile authentication transport remain separate increments.
 
 Redis/BullMQ enter with asynchronous email delivery after the core booking flow. PostgreSQL stores durable outbox intent, inventory and refresh-session state. A CDN and object storage enter during deployment/media delivery; provider choice remains open.
 

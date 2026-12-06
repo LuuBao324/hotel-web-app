@@ -31,7 +31,7 @@ jobs:
             - run: npm run format:check
 
     frontend:
-        name: Frontend build
+        name: Frontend build and checkout tests
         runs-on: ubuntu-latest
         timeout-minutes: 10
         defaults:
@@ -49,6 +49,8 @@ jobs:
             - run: npm ci
             - name: Type-check and build Vue
               run: npm run build
+            - name: Test checkout request recovery
+              run: npm test
 
     backend:
         name: Backend build and integration tests

@@ -39,6 +39,8 @@ export function errorHandler(
     }
 
     if (error instanceof HttpError) {
+        res.setHeader('Cache-Control', 'no-store');
+        if (error.status === 429) res.setHeader('Retry-After', '900');
         res.status(error.status).json({
             code: error.code,
             message: error.message,
