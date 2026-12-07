@@ -4,7 +4,7 @@ A hotel booking portfolio project built incrementally with Vue 3, Express, TypeS
 
 ## Project status
 
-The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; protected management, guest retrieval and cancellation remain planned.
+The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; ADMIN room-type management is implemented; daily-rate/inventory management, guest retrieval and cancellation remain planned.
 
 Run the frontend and backend using the local setup below to preview the design. The search form calls `GET /api/v1/availability`; the detail page displays each occupied night's rate. Images are illustrative, not photographs of a real property. Generation briefs and asset paths are recorded in [image provenance](frontend/public/images/provenance.json). Original PNGs are used for the local design preview; image compression and responsive delivery remain deployment work.
 
@@ -269,7 +269,7 @@ Run `npm test` from `frontend` with Node.js 22.21.0 or newer for request-recover
 
 ## Staff authentication API
 
-The backend identity foundation, Vue staff sign-in page and Pinia session integration are implemented. Protected catalogue/rate/inventory/booking management screens remain planned. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
+The backend identity foundation, Vue staff sign-in page and Pinia session integration are implemented. ADMIN room-type management is implemented; rate/inventory/booking management remains planned. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
 
 Provision a staff account out of band from `backend`, after migration. This PowerShell example prompts for a password without displaying it or putting it in command history:
 
@@ -303,7 +303,7 @@ Every POST requires `Content-Type: application/json` and an `Origin` exactly mat
 
 Successful login/refresh returns `{ data: { accessToken, tokenType: "Bearer", expiresIn: 300, staff: { id, normalizedEmail, role } } }`. Raw refresh tokens and password hashes never appear in JSON. Auth responses use `Cache-Control: no-store`. The opaque 256-bit refresh token is carried by `hotel_staff_refresh`, with HttpOnly, SameSite=Strict, path `/api/v1/staff/auth`, and Secure in production. Do not log tokens or cookies. Future Vue integration must keep access tokens only in memory.
 
-[JOSE](https://github.com/panva/jose) signs and verifies HS256 access JWTs with explicit issuer `hotel-api`, audience `hotel-staff`, token use, type and required expiry claims. Tokens last five minutes. `requireStaff(service, roles)` loads current active status and role from PostgreSQL for every protected operation. Disabled accounts are rejected, and role changes affect the next request. The middleware is ready for future admin routes; no inventory, rate or catalogue write endpoint is added by this increment.
+[JOSE](https://github.com/panva/jose) signs and verifies HS256 access JWTs with explicit issuer `hotel-api`, audience `hotel-staff`, token use, type and required expiry claims. Tokens last five minutes. `requireStaff(service, roles)` loads current active status and role from PostgreSQL for every protected operation. Disabled accounts are rejected, and role changes affect the next request. The middleware protects ADMIN catalogue management; daily-rate and inventory writes remain planned.
 
 Each login creates a refresh family with a fixed 30-day expiry; rotation does not extend that deadline. The root refresh row has `id = family_id`. Login locks staff first; refresh/logout lock staff, then the family root, serializing every descendant's mutation. Parent consumption and replacement creation commit together. Reusing a consumed token revokes the whole family and commits that revocation before returning 401. The frontend serializes cookie mutations across tabs as described below. A lost refresh response requires signing in again. Logout/reuse revoke refresh access; issued access JWTs remain usable until expiry for active staff. This is not immediate session-level access-token revocation.
 
@@ -311,13 +311,39 @@ Each login creates a refresh family with a fixed 30-day expiry; rotation does no
 
 Integration tests provision staff in their isolated database, verify login and cookie flags, JWT rejection, role/status changes, shared throttling, refresh rotation/reuse, concurrent family mutations and logout. These are real PostgreSQL/HTTP tests; no production security or throughput guarantee is claimed. The dependency audit still reports the existing Prisma configuration/Effect advisory chain; the new cross-spawn critical warning was resolved with a compatible lockfile update.
 
+## Administrator room types
+
+An ADMIN can open **Manage room types** from `/staff`, or visit `/staff/room-types`. The page lists published and draft types, creates drafts, edits catalogue fields and publishes/unpublishes records. Receptionists cannot use these operations; server middleware checks the current role and status. No deletion or room-number assignment is implemented.
+
+All API paths below start with `/api/v1/staff/room-types`. Every request needs a staff Bearer token, and write requests also require the exact configured Origin and JSON input. Responses are `Cache-Control: no-store`.
+
+| Method | Path               | Contract                                                                                                                                                                |
+| ------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/`                | Returns `{ data, pagination: { nextCursor } }`, newest ID first. `limit` defaults to 20, maximum 50. Send the last returned `nextCursor` as `cursor` for the next page. |
+| GET    | `/:id`             | Returns one room type, including drafts, or 404.                                                                                                                        |
+| POST   | `/`                | Accepts `slug`, `name`, `description`, `pricePerNight`, `maxGuests`. Creates a draft and returns 201. Publication cannot be set through this body.                      |
+| PUT    | `/:id`             | Accepts all five editable fields and `expectedVersion`. Returns the updated record with an incremented version.                                                         |
+| PATCH  | `/:id/publication` | Accepts `{ isPublished, expectedVersion }`. Preserves existing bookings when hiding the room type.                                                                      |
+
+Admin records contain `id`, `slug`, `name`, `description`, `pricePerNight`, `maxGuests`, `isPublished`, `version` and `updatedAt`. Slugs are unique lowercase alphanumeric words separated by hyphens, maximum 100 characters. Names and descriptions are trimmed and limited to 120 and 2000 characters. Starting prices are exact whole VND from 0 to 2147483647; maximum guests is 1–20. Extra fields, malformed IDs, invalid queries and unsupported values return 422. Duplicate slugs return 409 `SLUG_CONFLICT`. Public room routes still use numeric IDs; their response shape does not expose slug/version/publication fields.
+
+Migration `20261207000100_add_room_type_version` adds a positive integer `version` to existing rows with initial value 1. Two editors may read version 2; after one saves version 3, a save using expected version 2 returns 409 `ROOM_TYPE_CHANGED`. The UI preserves unsaved inputs and offers an explicit reload. It does not merge or silently overwrite another administrator's changes.
+
+All writes acquire a shared staff lock and recheck ADMIN permission. Updates then lock the existing room-type row exclusively before checking its version and changing it; creation inserts a new draft under the unique slug constraint. Booking creation already takes the parent room-type lock in shared mode before nightly locks. This orders publication/capacity edits against booking creation. Capacity reductions are rejected with 409 `CAPACITY_IN_USE` if a CONFIRMED booking whose departure is after the current hotel-local date requires more guests. No inventory, nightly prices or accepted booking snapshots are changed by catalogue editing. Future catalogue writers must use this version/locking protocol.
+
+Starting price is a catalogue display amount, not a replacement for daily rates. Publishing a newly created room type does not create daily prices or inventory; it will not appear in dated availability until those records exist. Daily-rate and inventory management are separate increments. Existing agreements keep their accepted room name and nightly prices when catalogue fields change.
+
+Protected API calls use the session client's `authorized` helper. A 401 can trigger one coordinated refresh/retry because the backend rejects unauthorized catalogue writes before performing them. Network failures, 5xx and business conflicts are not retried automatically. If a save result is unknown, inspect the catalogue before retrying; a repeated create with the same slug cannot create another row, and an already-applied update invalidates its old expected version. An account switch/logout cancels replay under another session. A late identity read cannot overwrite a role obtained by a newer refresh.
+
+PostgreSQL tests cover ADMIN-only access, strict validation, unique slugs, pagination, stale editor races across independent clients, publication versus booking creation, capacity protection and unchanged accepted prices. Browser checks use fictional local data to exercise create/edit/publication, public visibility, two-tab conflicts, responsive layout and permission revocation. No load-test or public deployment claim is made.
+
 ## Staff web session
 
 Open `/staff/login`, or select **Staff sign in** in the public footer. `/staff` is the protected staff landing page. It displays the current email and role from `GET /api/v1/staff/auth/me`, a server-access check action and sign out. It contains no management CRUD or fabricated operational statistics. Both ADMIN and RECEPTIONIST can use it. Navigation guards improve the web flow; server middleware remains the authorization boundary.
 
 The flow is `Vue view -> Pinia -> staff session client -> staff API -> Express`. The session client's closure keeps the JWT only in memory; even the Pinia public snapshot excludes it. Staff email/role are held in memory for display. Passwords are cleared after submission. Refresh tokens stay in HttpOnly cookies and are never read by Vue.
 
-On a staff route's first visit, the client attempts cookie refresh once. Concurrent requests within a tab share that refresh promise. Before expiry, or after the identity endpoint rejects an access token with 401, it refreshes and retries the identity read at most once. Tokens renew on demand rather than by a background timer. Identity reads have an epoch guard so a late response cannot restore a signed-out account or overwrite a newer identity. Future management API clients must use the same session protocol when those endpoints are introduced.
+On a staff route's first visit, the client attempts cookie refresh once. Concurrent requests within a tab share that refresh promise. Before expiry, or after the identity endpoint rejects an access token with 401, it refreshes and retries the identity read at most once. Tokens renew on demand rather than by a background timer. Identity reads have an epoch guard so a late response cannot restore a signed-out account or overwrite a newer identity. Catalogue API calls use the same session protocol; future rate/inventory/booking clients must do so when introduced.
 
 The [Web Locks API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) serializes login, refresh and logout across same-origin tabs. Each tab reads the shared cookie only through the browser's next request after acquiring that lock. A small localStorage marker contains only phase, action, an instance ID and a revision; it carries no password, token, email, role or authorization capability. [Storage events](https://developer.mozilla.org/en-US/docs/Web/API/Window/storage_event) synchronize account switches and sign-out. Event handlers read the latest marker rather than trusting an older queued event. Tabs obtain their own JWTs; JWTs are not broadcast or persisted.
 
@@ -339,7 +365,7 @@ Commit a coherent change after reviewing its diff and running relevant checks. P
 
 ## First implementation milestone
 
-The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. Protected management operations, secure guest retrieval and cancellation will follow in separate increments. The complete booking feature is not release-ready.
+The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. ADMIN room-type management is also implemented. Daily-rate/inventory management, staff booking operations, secure guest retrieval and cancellation will follow in separate increments. The complete booking feature is not release-ready.
 
 ## Planning documents
 

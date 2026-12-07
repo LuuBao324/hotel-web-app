@@ -16,6 +16,7 @@ export function createStaffSession(
     let accessToken = '';
     let expiresAt = 0;
     let epoch = 0;
+    let identityEpoch = 0;
     let initialized = false;
     let refreshFlight: Promise<boolean> | null = null;
     let loginFlight: Promise<boolean> | null = null;
@@ -171,6 +172,7 @@ export function createStaffSession(
 
     function login(email: string, password: string): Promise<boolean> {
         if (loginFlight) return loginFlight;
+        identityEpoch++;
         clear('checking');
         loginFlight = mutate('login', { email, password }).finally(() => {
             loginFlight = null;
@@ -180,6 +182,7 @@ export function createStaffSession(
 
     function logout(): Promise<boolean> {
         if (logoutFlight) return logoutFlight;
+        identityEpoch++;
         // Invalidate in-flight identity reads immediately, before waiting for another tab's lock.
         clear('checking');
         logoutFlight = mutate('logout').finally(() => {
@@ -188,41 +191,77 @@ export function createStaffSession(
         return logoutFlight;
     }
 
-    async function profile(): Promise<StaffIdentity | null> {
-        if (!(await ensure())) return null;
+    async function authorized<T>(operation: (token: string) => Promise<T>): Promise<T> {
+        const requestedActor = identityEpoch;
+        if (!(await ensure()))
+            throw new StaffApiError(401, state.message || 'Sign in to continue.');
+        if (identityEpoch !== requestedActor)
+            throw new StaffApiError(
+                409,
+                'The staff session changed. Reload the page before making another change.',
+            );
+        const actorEpoch = identityEpoch;
         for (let attempt = 0; attempt < 2; attempt++) {
             const usedToken = accessToken;
-            const usedEpoch = epoch;
             try {
-                const staff = await api.me(usedToken);
-                if (epoch !== usedEpoch || accessToken !== usedToken) return null;
-                state = { ...state, staff };
-                notify();
-                return staff;
+                const result = await operation(usedToken);
+                if (identityEpoch !== actorEpoch)
+                    throw new StaffApiError(
+                        409,
+                        'The staff session changed. Reload the page before making another change.',
+                    );
+                return result;
             } catch (failure: unknown) {
-                if (epoch !== usedEpoch) {
-                    if (attempt === 0 && refreshFlight && (await refreshFlight)) continue;
-                    if (
-                        attempt === 0 &&
-                        state.status === 'authenticated' &&
-                        accessToken !== usedToken
-                    )
-                        continue;
-                    return null;
-                }
+                if (identityEpoch !== actorEpoch)
+                    throw new StaffApiError(
+                        409,
+                        'The staff session changed. Reload the page before making another change.',
+                    );
                 if (!(failure instanceof StaffApiError) || failure.status !== 401) throw failure;
                 if (attempt === 1) {
                     clear('anonymous', 'Your staff access is unavailable. Please sign in again.');
-                    return null;
+                    throw failure;
                 }
-                if (accessToken === usedToken) {
-                    accessToken = '';
-                    expiresAt = 0;
+                if (refreshFlight) {
+                    if (!(await refreshFlight)) throw new StaffApiError(401, state.message);
+                } else if (accessToken !== usedToken && accessToken) continue;
+                else {
+                    if (accessToken === usedToken) {
+                        accessToken = '';
+                        expiresAt = 0;
+                    }
+                    if (!(await refresh())) throw new StaffApiError(401, state.message);
                 }
-                if (!(await refresh())) return null;
+                if (identityEpoch !== actorEpoch)
+                    throw new StaffApiError(
+                        409,
+                        'The staff session changed. Reload the page before making another change.',
+                    );
             }
         }
-        return null;
+        throw new StaffApiError(401, 'Sign in to continue.');
+    }
+
+    async function profile(): Promise<StaffIdentity | null> {
+        const actorEpoch = identityEpoch;
+        let checkedEpoch = epoch;
+        try {
+            const staff = await authorized((token) => {
+                checkedEpoch = epoch;
+                return api.me(token);
+            });
+            if (identityEpoch !== actorEpoch || epoch !== checkedEpoch || !accessToken) return null;
+            state = { ...state, staff };
+            notify();
+            return staff;
+        } catch (failure) {
+            if (
+                identityEpoch !== actorEpoch ||
+                (failure instanceof StaffApiError && failure.status === 401)
+            )
+                return null;
+            throw failure;
+        }
     }
 
     const stopListening = coordinator.listen(() => {
@@ -231,6 +270,7 @@ export function createStaffSession(
             const marker = coordinator.read();
             if (marker?.owner === coordinator.owner) return;
             if (!marker || marker.phase === 'signed-out' || marker.phase === 'uncertain') {
+                identityEpoch++;
                 initialized = true;
                 clear(
                     marker?.phase === 'uncertain' ? 'uncertain' : 'anonymous',
@@ -240,9 +280,11 @@ export function createStaffSession(
                     marker?.phase === 'uncertain' && marker.action === 'logout',
                 );
             } else if (marker.phase === 'changing' && marker.action !== 'refresh') {
+                identityEpoch++;
                 initialized = false;
                 clear('checking');
             } else if (marker.phase === 'active' && (marker.action === 'login' || !accessToken)) {
+                if (marker.action === 'login') identityEpoch++;
                 initialized = false;
                 clear('initial');
                 void ensure();
@@ -266,6 +308,7 @@ export function createStaffSession(
         login,
         logout,
         profile,
+        authorized,
         dispose() {
             stopListening();
             listeners.clear();

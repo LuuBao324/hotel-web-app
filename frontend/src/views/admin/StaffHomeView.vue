@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import type { StaffIdentity } from '../../services/staff-api';
@@ -91,9 +91,24 @@ watch(
                     }}
                 </p>
                 <div class="staff-next-step">
-                    <p class="eyebrow">COMING NEXT</p>
-                    <h3>A place for the day-to-day.</h3>
-                    <p>Room and booking management tools will be added in the next increments.</p>
+                    <template v-if="identity.role === 'ADMIN'"
+                        ><p class="eyebrow">YOUR CATALOGUE</p>
+                        <h3>Every room, thoughtfully kept.</h3>
+                        <p>
+                            Create, edit and publish room types. Daily rates and inventory are
+                            managed separately.
+                        </p>
+                        <RouterLink class="button button-dark" :to="{ name: 'staff-room-types' }"
+                            >Manage room types</RouterLink
+                        ></template
+                    >
+                    <template v-else
+                        ><p class="eyebrow">COMING NEXT</p>
+                        <h3>A place for the day-to-day.</h3>
+                        <p>
+                            Booking management tools will be added in the next increments.
+                        </p></template
+                    >
                 </div>
                 <button
                     class="text-link"

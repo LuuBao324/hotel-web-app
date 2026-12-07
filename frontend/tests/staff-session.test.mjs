@@ -330,6 +330,123 @@ test('even a rejected logout cannot be presented as confirmed server sign-out', 
     client.dispose();
 });
 
+test('authorized writes retry only a rejected bearer token, never an uncertain network result', async () => {
+    const h = harness();
+    const client = h.client('a');
+    await client.ensure();
+    let calls = 0;
+    assert.equal(
+        await client.authorized(async () => {
+            calls++;
+            if (calls === 1) throw new StaffApiError(401, 'Expired before write.');
+            return 'saved';
+        }),
+        'saved',
+    );
+    assert.equal(calls, 2);
+    assert.equal(h.counts.refresh, 2);
+    calls = 0;
+    await assert.rejects(
+        client.authorized(async () => {
+            calls++;
+            throw new StaffApiError(0, 'Write result unknown.');
+        }),
+        { status: 0 },
+    );
+    assert.equal(calls, 1);
+    client.dispose();
+});
+
+test('a rejected operation cannot be retried under a newly signed-in account', async () => {
+    const h = harness();
+    const client = h.client('a');
+    await client.ensure();
+    const started = deferred();
+    const gate = deferred();
+    let calls = 0;
+    const operation = client.authorized(async () => {
+        calls++;
+        started.resolve();
+        await gate.promise;
+        throw new StaffApiError(401, 'Old access rejected.');
+    });
+    const outcome = assert.rejects(operation, { status: 409 });
+    await started.promise;
+    await client.login('different@example.test', 'fictional-password');
+    gate.resolve();
+    await outcome;
+    assert.equal(calls, 1);
+    client.dispose();
+});
+
+test('repeated bearer rejection ends locally after one refresh instead of looping writes', async () => {
+    const h = harness();
+    const client = h.client('a');
+    await client.ensure();
+    let calls = 0;
+    await assert.rejects(
+        client.authorized(async () => {
+            calls++;
+            throw new StaffApiError(401, 'No access.');
+        }),
+        { status: 401 },
+    );
+    assert.equal(calls, 2);
+    assert.equal(h.counts.refresh, 2);
+    assert.equal(client.snapshot().status, 'anonymous');
+    client.dispose();
+});
+
+test('an operation waiting for refresh is cancelled when another login starts', async () => {
+    const h = harness();
+    const client = h.client('a');
+    await client.ensure();
+    h.advance(290000);
+    h.controls.refreshGate = deferred();
+    h.controls.refreshStarted = deferred();
+    let calls = 0;
+    const operation = client.authorized(async () => {
+        calls++;
+        return 'saved';
+    });
+    const outcome = assert.rejects(
+        operation,
+        (error) => error.status === 401 || error.status === 409,
+    );
+    await h.controls.refreshStarted.promise;
+    const switched = client.login('different@example.test', 'fictional-password');
+    h.controls.refreshGate.resolve();
+    await switched;
+    await outcome;
+    assert.equal(calls, 0);
+    client.dispose();
+});
+
+test('a late identity read cannot overwrite a role obtained by a newer refresh', async () => {
+    const h = harness();
+    const client = h.client('a');
+    await client.ensure();
+    h.controls.meGate = deferred();
+    h.controls.meStarted = deferred();
+    const oldProfile = client.profile();
+    await h.controls.meStarted.promise;
+    const refresh = h.api.refresh;
+    h.api.refresh = async () => {
+        const result = await refresh();
+        return { ...result, staff: { ...result.staff, role: 'RECEPTIONIST' } };
+    };
+    let calls = 0;
+    await client.authorized(async () => {
+        calls++;
+        if (calls === 1) throw new StaffApiError(401, 'Expired.');
+        return 'read';
+    });
+    h.controls.meGate.resolve();
+    assert.equal(await oldProfile, null);
+    assert.equal(client.snapshot().staff.role, 'RECEPTIONIST');
+    client.dispose();
+});
+
 test('the HTTP client validates runtime identities and uses cookies without storing tokens', async () => {
     const original = globalThis.fetch;
     const calls = [];

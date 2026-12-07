@@ -16,6 +16,7 @@ model RoomType {
   pricePerNight Int                @map("price_per_night")
   maxGuests     Int                @map("max_guests")
   isPublished   Boolean            @default(false) @map("is_published")
+  version       Int                @default(1)
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   inventoryDays RoomInventoryDay[]

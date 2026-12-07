@@ -2,7 +2,7 @@
 
 Updated: 7 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type management is implemented; guest access, cancellation, daily-rate/inventory writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
@@ -21,6 +21,7 @@ erDiagram
         varchar(2000) description
         integer price_per_night
         integer max_guests
+        integer version
         boolean is_published
         timestamptz created_at
         timestamptz updated_at
@@ -279,6 +280,8 @@ Claim a key with `INSERT ... ON CONFLICT DO NOTHING`, then read/lock its row in 
 The random key is a high-entropy retry capability and must be redacted. A public replay returns only the minimal confirmation acknowledgement, not guest contact details or reusable booking-access credentials. Sensitive retrieval still requires separate booking verification. Client retries must preserve the original key; deliberately using different keys is not deduplicated by this mechanism.
 
 ## 7 Staff and guest security records
+
+Catalogue management adds a positive integer `room_types.version` through migration `20261207000100_add_room_type_version`. Protected writes recheck current ADMIN permission under a shared staff lock, then take the room-type row's exclusive lock before comparing `expectedVersion` and incrementing it. Booking creation's shared parent lock orders publication/capacity changes against allocations. Capacity reductions cannot exclude guests in active/upcoming confirmed stays. Catalogue edits never rewrite accepted room-name or price snapshots, and never modify daily rates or nightly inventory. The staff list uses bounded descending-ID cursor pagination over the existing PK; performance targets still require measurement.
 
 `staff_users`, `refresh_sessions` and `auth_rate_limits` are implemented by migration `20261206000100_add_staff_identity`; `booking_access_grants` below remains planned. `auth_rate_limits` has a 64-character HMAC PK, positive attempt count, window start timestamp and a window index. Atomic PostgreSQL upserts enforce shared 15-minute per-IP/account limits. Retention maintenance is release work.
 

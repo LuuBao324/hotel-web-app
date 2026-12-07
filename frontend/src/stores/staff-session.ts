@@ -22,5 +22,6 @@ export const useStaffSession = defineStore('staff-session', () => {
         login: client.login,
         logout: client.logout,
         profile: client.profile,
+        authorized: client.authorized,
     };
 });

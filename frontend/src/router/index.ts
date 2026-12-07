@@ -23,6 +23,12 @@ export const router = createRouter({
     },
     routes: [
         {
+            path: '/staff/room-types',
+            name: 'staff-room-types',
+            component: () => import('../views/admin/StaffRoomTypesView.vue'),
+            meta: { staffArea: true, requiresStaff: true, requiresAdmin: true },
+        },
+        {
             path: '/staff/login',
             name: 'staff-login',
             component: () => import('../views/admin/StaffLoginView.vue'),
@@ -53,6 +59,8 @@ router.beforeEach(async (to) => {
     const session = useStaffSession(pinia);
     const authenticated = await session.ensure();
     if (to.meta.requiresStaff && !authenticated) return { name: 'staff-login' };
+    if (to.meta.requiresAdmin && session.state.staff?.role !== 'ADMIN')
+        return { name: 'staff-home' };
     if (to.name === 'staff-login' && authenticated) return { name: 'staff-home' };
     return true;
 });
