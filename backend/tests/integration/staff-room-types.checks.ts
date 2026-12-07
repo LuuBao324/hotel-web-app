@@ -1,3 +1,4 @@
+import { runStaffCalendarChecks } from './staff-calendar.checks.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
@@ -418,6 +419,7 @@ export async function runStaffRoomTypesChecks(
                 }
             },
         );
+        await runStaffCalendarChecks(context, database, url, request, admin.id, receptionistToken);
         await context.test(
             'role/status changes are enforced by middleware and again inside writes',
             async () => {

@@ -48,7 +48,7 @@ export class RoomTypeApiError extends StaffApiError {
     }
 }
 
-async function request(
+export async function request(
     token: string,
     path: string,
     method = 'GET',
@@ -93,6 +93,9 @@ async function request(
         const code =
             record(result) && typeof result.code === 'string' ? result.code : 'REQUEST_FAILED';
         const messages: Record<string, string> = {
+            INVENTORY_IN_USE:
+                'Existing bookings exceed the proposed sellable rooms. No days were changed.',
+            PAST_DATE: 'Past hotel nights cannot be edited.',
             SLUG_CONFLICT:
                 'This slug is already in use. Choose another slug or check the existing room.',
             ROOM_TYPE_CHANGED:

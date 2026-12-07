@@ -2,7 +2,7 @@
 
 Updated: 7 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type management is implemented; guest access, cancellation, daily-rate/inventory writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; guest access, cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
@@ -184,6 +184,8 @@ The outbox is introduced with email delivery after the core booking transaction 
 | `room_types`          | Existing integer PK `id`; unique `slug`; name, description, `max_guests`, `is_published`, timestamps | Nonblank name; positive capacity; retain rows referenced by bookings. Unpublish rather than delete sold types.          |
 | `room_daily_rates`    | Existing PK `(room_type_id, stay_date)`; `price_per_night`                                           | Nonnegative whole VND; FK to room type; a missing rate makes that night unavailable. One rate per type/date in the MVP. |
 | `room_inventory_days` | Existing PK `(room_type_id, stay_date)`; `allotment`, `blocked`, `stop_sell`                         | `allotment >= 0`; `0 <= blocked <= allotment`; missing rows mean unavailable.                                           |
+
+ADMIN calendar writes now upsert daily rates and inventory in one transaction. They lock staff, the parent room type, inventory dates and rate dates in that order, reject totals below unreleased allocations, preserve booking snapshots and increment the shared room-type version. Reads use one repeatable-read snapshot. Ranges contain 1–31 nights with an exclusive end; past dates are read-only. See the [calendar API contract](../README.md#administrator-nightly-calendar).
 
 The catalogue's existing `price_per_night` is a display starting price, never a fallback for a missing nightly rate. Rename it to `starting_price_vnd` in a separate compatible API/schema increment. Multiple future rate plans must share the same inventory table.
 

@@ -321,6 +321,12 @@ onScopeDispose(() => {
                                 ><span>starting price · up to {{ room.maxGuests }} guests</span>
                             </p>
                             <div>
+                                <RouterLink
+                                    v-if="mode === 'closed' && !saving && !loading"
+                                    class="text-link"
+                                    :to="{ name: 'staff-calendar', params: { id: room.id } }"
+                                    >Rates &amp; inventory</RouterLink
+                                >
                                 <button
                                     class="text-link"
                                     :aria-label="`Edit ${room.name}`"

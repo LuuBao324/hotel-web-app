@@ -1,3 +1,5 @@
+import { createStaffCalendarService } from './staff-calendar.service.js';
+import { calendarQuerySchema, calendarUpdateSchema } from './staff-calendar.schemas.js';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../shared/errors/http-error.js';
@@ -29,8 +31,23 @@ function staffId(req: Request): string {
 
 export function createStaffRoomTypesController(
     service: ReturnType<typeof createStaffRoomTypesService>,
+    calendar: ReturnType<typeof createStaffCalendarService>,
 ) {
     return {
+        async calendar(req: Request, res: Response): Promise<void> {
+            const { id } = validate(staffRoomParamsSchema, req.params);
+            res.json({ data: await calendar.read(id, validate(calendarQuerySchema, req.query)) });
+        },
+        async updateCalendar(req: Request, res: Response): Promise<void> {
+            const { id } = validate(staffRoomParamsSchema, req.params);
+            res.json({
+                data: await calendar.update(
+                    id,
+                    validate(calendarUpdateSchema, req.body),
+                    staffId(req),
+                ),
+            });
+        },
         async list(req: Request, res: Response): Promise<void> {
             const query = validate(staffRoomQuerySchema, req.query);
             res.json(await service.list(query.cursor, query.limit));
