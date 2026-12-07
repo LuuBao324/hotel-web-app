@@ -1,8 +1,8 @@
 # Hotel Database Design
 
-Updated: 6 December 2026. Status: implementation baseline and remaining target design.
+Updated: 7 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints are implemented; staff UI, guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; staff cancellation with atomic allocation release is implemented; guest access/cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
@@ -21,6 +21,7 @@ erDiagram
         varchar(2000) description
         integer price_per_night
         integer max_guests
+        integer version
         boolean is_published
         timestamptz created_at
         timestamptz updated_at
@@ -184,11 +185,15 @@ The outbox is introduced with email delivery after the core booking transaction 
 | `room_daily_rates`    | Existing PK `(room_type_id, stay_date)`; `price_per_night`                                           | Nonnegative whole VND; FK to room type; a missing rate makes that night unavailable. One rate per type/date in the MVP. |
 | `room_inventory_days` | Existing PK `(room_type_id, stay_date)`; `allotment`, `blocked`, `stop_sell`                         | `allotment >= 0`; `0 <= blocked <= allotment`; missing rows mean unavailable.                                           |
 
+ADMIN calendar writes now upsert daily rates and inventory in one transaction. They lock staff, the parent room type, inventory dates and rate dates in that order, reject totals below unreleased allocations, preserve booking snapshots and increment the shared room-type version. Reads use one repeatable-read snapshot. Ranges contain 1–31 nights with an exclusive end; past dates are read-only. See the [calendar API contract](../README.md#administrator-nightly-calendar).
+
 The catalogue's existing `price_per_night` is a display starting price, never a fallback for a missing nightly rate. Rename it to `starting_price_vnd` in a separate compatible API/schema increment. Multiple future rate plans must share the same inventory table.
 
 Do not add a property ID to every row for hypothetical multiple hotels. Multi-property operation requires a deliberate tenancy and ownership redesign when requested.
 
 ## 3 Booking agreement and allocations
+
+Staff arrival reads now use bounded keyset pagination ordered by `(check_in, id)`. Migration `20261207000200_add_booking_arrival_index` adds this index for queries without a status filter; the existing `(status, check_in, id)` index supports filtered lists. Detail reads use a repeatable-read snapshot and accepted booking data. Staff cancellation is a separate explicit action described below.
 
 Migration `20261204000100_add_booking_schema` adds these three tables without rewriting catalogue data. PostgreSQL enums restrict booking status to `CONFIRMED`/`CANCELLED` and event type to `CREATED`/`CANCELLED`. Checks enforce a 1–30-night stay, positive guests, nonblank bounded contact/snapshot fields, VND, nonnegative totals equal to the room subtotal for this MVP, a policy object with a nonblank string `version`, coherent cancellation timestamps and valid event transition shapes. Public references are unique.
 
@@ -210,7 +215,7 @@ The service validates that nightly rows cover exactly `[check_in, check_out)`, m
 
 Status transitions are `CONFIRMED -> CANCELLED`. Creation commits directly as `CONFIRMED`; there is no pending hold or payment state. Staff check-in, checkout, no-show, date amendments, and partial cancellation are later increments. Neither public nor admin APIs accept arbitrary status patches.
 
-The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms. Demo policy `demo-flexible-v1` sets the free-cancellation deadline to 18:00 Asia/Ho_Chi_Minh on the day before arrival; only calculation/snapshotting exists, not the cancellation action. Production taxes and commercial terms require a separate decision.
+The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms. Demo policy `demo-flexible-v1` sets the free-cancellation deadline to 18:00 Asia/Ho_Chi_Minh on the day before arrival; staff cancellation now enforces the saved deadline; guest cancellation remains planned. Production taxes and commercial terms require a separate decision.
 
 ## 4 Inventory authority and indexes
 
@@ -238,7 +243,7 @@ Primary and unique keys already create supporting indexes. Add indexes for other
 
 ## 5 Shared transaction protocol
 
-Creation is implemented internally in `bookings.service.ts` with a shared Prisma client and server-owned policy dependency. Cancellation and admin writers below describe their required future protocol. Tests currently coordinate two independent client pools, not two HTTP processes. Search now subtracts active nightly allocations in its consistent read snapshot.
+Creation is implemented internally in `bookings.service.ts` with a shared Prisma client and server-owned policy dependency. Staff cancellation and ADMIN daily-rate/inventory writers now implement the shared protocol below. Tests currently coordinate two independent client pools, not two HTTP processes. Search now subtracts active nightly allocations in its consistent read snapshot.
 
 All supply-changing application paths must follow this lock hierarchy:
 
@@ -260,6 +265,8 @@ Commit before returning confirmation. Set transaction and lock timeouts; handle 
 
 ### Cancel a booking
 
+Staff cancellation is implemented for ADMIN and RECEPTIONIST, with no deadline override. It uses the shared staff lock before the hierarchy below and checks the saved deadline using database time after nightly lock waits. A partially released or incomplete confirmed allocation set is rejected for review. Preview and command contracts are documented in [README](../README.md#staff-cancellation). Guest-scoped cancellation, grant revocation and outbox writes remain planned because those tables/workflows are not implemented yet.
+
 Verify booking-scoped access or staff permission, acquire locks using the shared hierarchy, and recheck authorization, status, and the snapshotted cancellation deadline using current server/database time. A policy-eligible `CONFIRMED` booking transitions to `CANCELLED`. Set `released_at` on its active nights, append one cancellation event, revoke guest action grants as appropriate, and add notification intent when available, in the same transaction.
 
 A repeated authorized cancellation returns the existing cancellation result without another release or event. A policy rejection changes nothing. Generic CRUD must not bypass this action. No online refund is created because no online payment is collected.
@@ -279,6 +286,8 @@ Claim a key with `INSERT ... ON CONFLICT DO NOTHING`, then read/lock its row in 
 The random key is a high-entropy retry capability and must be redacted. A public replay returns only the minimal confirmation acknowledgement, not guest contact details or reusable booking-access credentials. Sensitive retrieval still requires separate booking verification. Client retries must preserve the original key; deliberately using different keys is not deduplicated by this mechanism.
 
 ## 7 Staff and guest security records
+
+Catalogue management adds a positive integer `room_types.version` through migration `20261207000100_add_room_type_version`. Protected writes recheck current ADMIN permission under a shared staff lock, then take the room-type row's exclusive lock before comparing `expectedVersion` and incrementing it. Booking creation's shared parent lock orders publication/capacity changes against allocations. Capacity reductions cannot exclude guests in active/upcoming confirmed stays. Catalogue edits never rewrite accepted room-name or price snapshots, and never modify daily rates or nightly inventory. The staff list uses bounded descending-ID cursor pagination over the existing PK; performance targets still require measurement.
 
 `staff_users`, `refresh_sessions` and `auth_rate_limits` are implemented by migration `20261206000100_add_staff_identity`; `booking_access_grants` below remains planned. `auth_rate_limits` has a 64-character HMAC PK, positive attempt count, window start timestamp and a window index. Atomic PostgreSQL upserts enforce shared 15-minute per-IP/account limits. Retention maintenance is release work.
 

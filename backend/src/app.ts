@@ -12,12 +12,15 @@ import { createBookingRoute } from './modules/bookings/booking.routes.js';
 import { env } from './config/env.js';
 import { createIdentityService } from './modules/identity/identity.service.js';
 import { createIdentityRouter } from './modules/identity/identity.routes.js';
+import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
+import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.routes.js';
 
 export const app = express();
 
 const bookingService = createBookingService(prisma, bookingPolicy);
 const bookingController = createBookingController(bookingService);
 const bookingRouter = createBookingRoute(bookingController);
+const identityService = createIdentityService(prisma, env.STAFF_JWT_SECRET);
 
 app.disable('x-powered-by');
 app.use(helmet());
@@ -32,12 +35,16 @@ app.use('/api/v1/room-types', roomTypesRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use(
+    '/api/v1/staff/bookings',
+    createStaffBookingsRouter(prisma, identityService, env.WEB_ORIGIN),
+);
+app.use(
     '/api/v1/staff/auth',
-    createIdentityRouter(
-        createIdentityService(prisma, env.STAFF_JWT_SECRET),
-        env.WEB_ORIGIN,
-        env.NODE_ENV === 'production',
-    ),
+    createIdentityRouter(identityService, env.WEB_ORIGIN, env.NODE_ENV === 'production'),
+);
+app.use(
+    '/api/v1/staff/room-types',
+    createStaffRoomTypesRouter(prisma, identityService, env.WEB_ORIGIN),
 );
 
 app.get('/api/v1/health', (_req, res) => {

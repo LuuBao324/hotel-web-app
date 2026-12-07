@@ -16,6 +16,7 @@ model RoomType {
   pricePerNight Int                @map("price_per_night")
   maxGuests     Int                @map("max_guests")
   isPublished   Boolean            @default(false) @map("is_published")
+  version       Int                @default(1)
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   inventoryDays RoomInventoryDay[]
@@ -90,6 +91,7 @@ model Booking {
   @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
   @@index([roomTypeId], map: "bookings_room_type_idx")
   @@index([status, checkIn, id], map: "bookings_arrivals_idx")
+  @@index([checkIn, id], map: "bookings_all_arrivals_idx")
   @@map("bookings")
 }
 

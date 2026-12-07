@@ -1,0 +1,42 @@
+import { z } from 'zod';
+import { DAY_IN_MILLISECONDS, toCalendarDate } from '../../shared/utils/stay-dates.js';
+
+const uuid = z.uuid();
+const cursor = z
+    .string()
+    .max(47)
+    .regex(/^\d{4}-\d{2}-\d{2}_[0-9a-f-]{36}$/i)
+    .transform((value) => ({ checkIn: value.slice(0, 10), id: value.slice(11) }))
+    .pipe(z.object({ checkIn: z.iso.date(), id: uuid }));
+export const staffBookingParamsSchema = z.object({ id: uuid }).strict();
+export const staffCancellationSchema = z
+    .object({ reason: z.string().trim().min(1).max(500) })
+    .strict();
+export const staffBookingsQuerySchema = z
+    .object({
+        arrivalFrom: z.iso.date(),
+        arrivalTo: z.iso.date(),
+        status: z.enum(['CONFIRMED', 'CANCELLED']).optional(),
+        reference: z
+            .string()
+            .trim()
+            .toUpperCase()
+            .regex(/^H-[0-9A-F]{24}$/)
+            .optional(),
+        cursor: cursor.optional(),
+        limit: z
+            .string()
+            .regex(/^[1-9]\d*$/)
+            .transform(Number)
+            .pipe(z.number().int().min(1).max(50))
+            .default(20),
+    })
+    .strict()
+    .refine((value) => {
+        const nights =
+            (toCalendarDate(value.arrivalTo).getTime() -
+                toCalendarDate(value.arrivalFrom).getTime()) /
+            DAY_IN_MILLISECONDS;
+        return nights >= 1 && nights <= 93;
+    }, 'Select an arrival range of 1–93 days, with an exclusive end.');
+export type StaffBookingsQuery = z.infer<typeof staffBookingsQuerySchema>;

@@ -3,6 +3,7 @@ import { hash, verify, argon2id } from 'argon2';
 import type { PrismaClient, StaffRole } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { loginSchema } from './identity.schemas.js';
+import { assertStaffPermissions } from './identity.permissions.js';
 import {
     createAccessTokens,
     refreshLifetimeMs,
@@ -190,14 +191,7 @@ export function createIdentityService(database: PrismaClient, secret: string) {
                 where: { id: staffId },
                 select: { ...publicStaff, isActive: true },
             });
-            if (!staff?.isActive) denied();
-            if (allowedRoles.length > 0 && !allowedRoles.includes(staff.role)) {
-                throw new HttpError(
-                    403,
-                    'FORBIDDEN',
-                    'You do not have permission for this operation.',
-                );
-            }
+            assertStaffPermissions(staff, allowedRoles);
             return { id: staff.id, normalizedEmail: staff.normalizedEmail, role: staff.role };
         },
     };

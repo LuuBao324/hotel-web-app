@@ -1,0 +1,290 @@
+import { StaffApiError } from './staff-api.ts';
+
+export interface StaffBooking {
+    id: string;
+    reference: string;
+    status: 'CONFIRMED' | 'CANCELLED';
+    checkIn: string;
+    checkOut: string;
+    guests: number;
+    guestName: string;
+    roomNameSnapshot: string;
+    totalVnd: string;
+    currency: 'VND';
+}
+export interface BookingEvent {
+    eventType: 'CREATED' | 'CANCELLED';
+    previousStatus: 'CONFIRMED' | 'CANCELLED' | null;
+    newStatus: 'CONFIRMED' | 'CANCELLED';
+    reason: string | null;
+    createdAt: string;
+}
+export interface StaffBookingDetail extends StaffBooking {
+    guestEmail: string;
+    guestPhone: string;
+    roomSubtotalVnd: string;
+    policySnapshot: { version: string; terms: string };
+    cancellationDeadlineAt: string;
+    createdAt: string;
+    cancelledAt: string | null;
+    nights: { date: string; priceVnd: number; releasedAt: string | null }[];
+    events: BookingEvent[];
+    hasMoreEvents: boolean;
+}
+export interface BookingFilters {
+    arrivalFrom: string;
+    arrivalTo: string;
+    status?: string;
+    reference?: string;
+}
+export interface CancellationPreview {
+    bookingId: string;
+    reference: string;
+    status: StaffBooking['status'];
+    canCancel: boolean;
+    unavailableReason: 'ALREADY_CANCELLED' | 'DEADLINE_PASSED' | null;
+    deadlineAt: string;
+    evaluatedAt: string;
+    nightsToRelease: number;
+}
+export interface CancellationReceipt {
+    bookingId: string;
+    reference: string;
+    status: 'CANCELLED';
+    cancelledAt: string;
+}
+function record(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+function date(value: unknown): value is string {
+    return (
+        typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(`${value}T00:00:00Z`))
+    );
+}
+function timestamp(value: unknown): value is string {
+    return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+function money(value: unknown): value is string {
+    return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value);
+}
+function status(value: unknown): value is StaffBooking['status'] {
+    return value === 'CONFIRMED' || value === 'CANCELLED';
+}
+function summary(value: unknown): value is StaffBooking {
+    return (
+        record(value) &&
+        typeof value.id === 'string' &&
+        /^[0-9a-f-]{36}$/i.test(value.id) &&
+        typeof value.reference === 'string' &&
+        status(value.status) &&
+        date(value.checkIn) &&
+        date(value.checkOut) &&
+        typeof value.guests === 'number' &&
+        Number.isInteger(value.guests) &&
+        value.guests > 0 &&
+        typeof value.guestName === 'string' &&
+        typeof value.roomNameSnapshot === 'string' &&
+        money(value.totalVnd) &&
+        value.currency === 'VND'
+    );
+}
+function detail(value: unknown): value is StaffBookingDetail {
+    return (
+        summary(value) &&
+        record(value) &&
+        typeof value.guestEmail === 'string' &&
+        typeof value.guestPhone === 'string' &&
+        money(value.roomSubtotalVnd) &&
+        record(value.policySnapshot) &&
+        typeof value.policySnapshot.version === 'string' &&
+        typeof value.policySnapshot.terms === 'string' &&
+        timestamp(value.cancellationDeadlineAt) &&
+        timestamp(value.createdAt) &&
+        (value.cancelledAt === null || timestamp(value.cancelledAt)) &&
+        typeof value.hasMoreEvents === 'boolean' &&
+        Array.isArray(value.nights) &&
+        value.nights.length <= 30 &&
+        value.nights.length > 0 &&
+        value.nights.every(
+            (night) =>
+                record(night) &&
+                date(night.date) &&
+                typeof night.priceVnd === 'number' &&
+                Number.isSafeInteger(night.priceVnd) &&
+                night.priceVnd >= 0 &&
+                (night.releasedAt === null || timestamp(night.releasedAt)),
+        ) &&
+        Array.isArray(value.events) &&
+        value.events.length <= 20 &&
+        value.events.every(
+            (event) =>
+                record(event) &&
+                (event.eventType === 'CREATED' || event.eventType === 'CANCELLED') &&
+                (event.previousStatus === null || status(event.previousStatus)) &&
+                status(event.newStatus) &&
+                (event.reason === null || typeof event.reason === 'string') &&
+                timestamp(event.createdAt),
+        )
+    );
+}
+export class StaffBookingApiError extends StaffApiError {
+    readonly code: string;
+    constructor(status: number, code: string, message: string) {
+        super(status, message);
+        this.code = code;
+    }
+}
+function invalid(): never {
+    throw new StaffBookingApiError(
+        0,
+        'INVALID_RESPONSE',
+        'The booking response could not be read. Please try again.',
+    );
+}
+async function request(token: string, path: string, body?: { reason: string }): Promise<unknown> {
+    let response: Response;
+    try {
+        response = await fetch(`/api/v1/staff/bookings${path}`, {
+            method: body ? 'POST' : 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                ...(body ? { 'Content-Type': 'application/json' } : {}),
+            },
+            ...(body ? { body: JSON.stringify(body) } : {}),
+            signal: AbortSignal.timeout(20000),
+        });
+    } catch {
+        throw new StaffBookingApiError(
+            0,
+            body ? 'RESULT_UNKNOWN' : 'NETWORK_ERROR',
+            body
+                ? 'The cancellation result is unknown. Reload this booking before trying again.'
+                : 'Bookings could not be loaded. Please try again.',
+        );
+    }
+    let result: unknown;
+    try {
+        result = await response.json();
+    } catch {
+        return invalid();
+    }
+    if (!response.ok) {
+        const code =
+            record(result) && typeof result.code === 'string' ? result.code : 'REQUEST_FAILED';
+        const messages: Record<string, string> = {
+            CANCELLATION_DEADLINE_PASSED:
+                'The accepted cancellation deadline has passed. The booking was not cancelled.',
+            BOOKING_ALLOCATION_CONFLICT:
+                'This booking has inconsistent nightly allocations and requires review. No changes were made.',
+            BOOKING_BUSY: 'This booking is busy. Reload it before trying again.',
+            ORIGIN_REJECTED: 'Open the configured hotel website before cancelling a booking.',
+            BOOKING_NOT_FOUND: 'This booking could not be found.',
+            VALIDATION_ERROR: body
+                ? 'Enter a cancellation reason from 1 to 500 characters.'
+                : 'Choose an arrival range of 1–93 days, a valid status and an exact booking reference if supplied.',
+            FORBIDDEN: 'Your staff account cannot access bookings.',
+        };
+        throw new StaffBookingApiError(
+            response.status,
+            code,
+            response.status === 401
+                ? 'Sign in to continue.'
+                : (messages[code] ?? 'Bookings could not be loaded. Please try again.'),
+        );
+    }
+    return result;
+}
+export const staffBookingsApi = {
+    async cancellationPreview(token: string, id: string): Promise<CancellationPreview> {
+        const result = await request(token, `/${encodeURIComponent(id)}/cancellation-preview`);
+        if (!record(result) || !record(result.data)) return invalid();
+        const value = result.data;
+        if (
+            value.bookingId !== id ||
+            typeof value.reference !== 'string' ||
+            !status(value.status) ||
+            typeof value.canCancel !== 'boolean' ||
+            !(
+                value.unavailableReason === null ||
+                value.unavailableReason === 'ALREADY_CANCELLED' ||
+                value.unavailableReason === 'DEADLINE_PASSED'
+            ) ||
+            !timestamp(value.deadlineAt) ||
+            !timestamp(value.evaluatedAt) ||
+            typeof value.nightsToRelease !== 'number' ||
+            !Number.isInteger(value.nightsToRelease) ||
+            value.nightsToRelease < 0 ||
+            value.nightsToRelease > 30 ||
+            (value.canCancel &&
+                (value.status !== 'CONFIRMED' ||
+                    value.unavailableReason !== null ||
+                    value.nightsToRelease === 0))
+        )
+            return invalid();
+        return {
+            bookingId: value.bookingId,
+            reference: value.reference,
+            status: value.status,
+            canCancel: value.canCancel,
+            unavailableReason: value.unavailableReason,
+            deadlineAt: value.deadlineAt,
+            evaluatedAt: value.evaluatedAt,
+            nightsToRelease: value.nightsToRelease,
+        };
+    },
+    async cancel(token: string, id: string, reason: string): Promise<CancellationReceipt> {
+        const result = await request(token, `/${encodeURIComponent(id)}/cancellation`, { reason });
+        if (
+            !record(result) ||
+            !record(result.data) ||
+            result.data.bookingId !== id ||
+            typeof result.data.reference !== 'string' ||
+            result.data.status !== 'CANCELLED' ||
+            !timestamp(result.data.cancelledAt)
+        )
+            return invalid();
+        return {
+            bookingId: result.data.bookingId,
+            reference: result.data.reference,
+            status: result.data.status,
+            cancelledAt: result.data.cancelledAt,
+        };
+    },
+    async list(
+        token: string,
+        filters: BookingFilters,
+        cursor?: string,
+    ): Promise<{ data: StaffBooking[]; pagination: { nextCursor: string | null } }> {
+        const query = new URLSearchParams({
+            arrivalFrom: filters.arrivalFrom,
+            arrivalTo: filters.arrivalTo,
+            limit: '20',
+        });
+        if (filters.status) query.set('status', filters.status);
+        if (filters.reference) query.set('reference', filters.reference);
+        if (cursor) query.set('cursor', cursor);
+        const result = await request(token, `?${query}`);
+        if (
+            !record(result) ||
+            !Array.isArray(result.data) ||
+            result.data.length > 20 ||
+            !result.data.every(summary) ||
+            !record(result.pagination) ||
+            !(
+                result.pagination.nextCursor === null ||
+                typeof result.pagination.nextCursor === 'string'
+            )
+        )
+            return invalid();
+        return { data: result.data, pagination: { nextCursor: result.pagination.nextCursor } };
+    },
+    async detail(token: string, id: string): Promise<StaffBookingDetail> {
+        const result = await request(token, `/${encodeURIComponent(id)}`);
+        if (!record(result) || !detail(result.data)) return invalid();
+        return result.data;
+    },
+};

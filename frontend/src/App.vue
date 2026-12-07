@@ -1,11 +1,25 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router';
+import { ref } from 'vue';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import SiteHeader from './components/layout/SiteHeader.vue';
 import SiteFooter from './components/layout/SiteFooter.vue';
+const route = useRoute();
+const ready = ref(false);
+void useRouter()
+    .isReady()
+    .then(() => {
+        ready.value = true;
+    });
 </script>
 
 <template>
-    <SiteHeader />
-    <RouterView />
-    <SiteFooter />
+    <template v-if="route.name || ready">
+        <SiteHeader v-if="!route.meta.staffArea" />
+        <RouterView />
+        <SiteFooter v-if="!route.meta.staffArea" />
+    </template>
+    <main v-else id="main-content" class="app-starting" role="status">
+        <span class="loading-spinner" aria-hidden="true"></span>
+        <p>Preparing your visit…</p>
+    </main>
 </template>
