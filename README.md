@@ -4,7 +4,7 @@ A hotel booking portfolio project built incrementally with Vue 3, Express, TypeS
 
 ## Project status
 
-The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; guest retrieval and cancellation remain planned.
+The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management and protected staff booking reads are implemented; guest retrieval and cancellation remain planned.
 
 Run the frontend and backend using the local setup below to preview the design. The search form calls `GET /api/v1/availability`; the detail page displays each occupied night's rate. Images are illustrative, not photographs of a real property. Generation briefs and asset paths are recorded in [image provenance](frontend/public/images/provenance.json). Original PNGs are used for the local design preview; image compression and responsive delivery remain deployment work.
 
@@ -269,7 +269,7 @@ Run `npm test` from `frontend` with Node.js 22.21.0 or newer for request-recover
 
 ## Staff authentication API
 
-The backend identity foundation, Vue staff sign-in page and Pinia session integration are implemented. ADMIN room-type and daily-rate/inventory management are implemented; staff booking management remains planned. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
+The backend identity foundation, Vue staff sign-in page and Pinia session integration are implemented. ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented for ADMIN and RECEPTIONIST, while lifecycle actions remain planned. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
 
 Provision a staff account out of band from `backend`, after migration. This PowerShell example prompts for a password without displaying it or putting it in command history:
 
@@ -350,6 +350,25 @@ Protected API calls use the session client's `authorized` helper. A 401 can trig
 
 PostgreSQL tests cover ADMIN-only access, strict validation, unique slugs, pagination, stale editor races across independent clients, publication versus booking creation, capacity protection and unchanged accepted prices. Browser checks use fictional local data to exercise create/edit/publication, public visibility, two-tab conflicts, responsive layout and permission revocation. No load-test or public deployment claim is made.
 
+## Staff booking reads
+
+ADMIN and RECEPTIONIST can open **View bookings** from `/staff` to use `/staff/bookings`. The page initially shows arrivals in the next seven hotel-local calendar days. It supports an arrival range, optional status and an optional exact reference; a reference still intersects the selected arrival range. Editing filters does not change the displayed query until Search is submitted. Load more uses the last applied filters. Opening a booking loads private contact details and the accepted agreement into an in-page panel. Refreshing the page starts a fresh search; filters, results and guest contacts are not persisted in browser storage.
+
+Both endpoints require a valid staff Bearer token and current active status/role in PostgreSQL on every request. A refresh cookie, a reference or a booking ID alone grants no access. Responses are `Cache-Control: no-store`. Missing or disabled staff credentials return 401; unauthorized roles return 403. Guest retrieval remains unavailable.
+
+| Method | Endpoint                                                             | Contract                                                                                                                                                                                                                                  |
+| ------ | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/staff/bookings?arrivalFrom=2027-01-10&arrivalTo=2027-01-17` | Required ISO arrival range of 1–93 days, start inclusive/end exclusive. Optional `status=CONFIRMED` or `CANCELLED`, exact `reference=H-` followed by 24 hex characters (normalized uppercase), `limit` (default 20, max 50) and `cursor`. |
+| GET    | `/api/v1/staff/bookings/:id`                                         | A UUID identifies one booking, including cancelled bookings. Returns `{ data: ... }`; a valid missing UUID returns 404 `BOOKING_NOT_FOUND`, malformed input returns 422.                                                                  |
+
+Lists return `{ data, pagination: { nextCursor } }`. Each summary contains only `id`, `reference`, `status`, `checkIn`, `checkOut`, `guests`, `guestName`, `roomNameSnapshot`, `totalVnd` and `currency`. VND totals are decimal strings, preserving exact integer values. Contact details, policies, token families and idempotency data are excluded from lists. Dates are arrival dates, not a stay-overlap filter; a booking that arrives earlier than the range is excluded even if its stay overlaps it.
+
+Rows are ordered by `(check_in ASC, id ASC)`. The cursor is the last date and UUID joined by `_`; send the returned value unchanged with the same filters. Queries fetch at most `limit + 1` rows and perform no total-count query. Existing `(status, check_in, id)` and migration `20261207000200_add_booking_arrival_index`'s `(check_in, id)` indexes support the two list variants. This is live keyset pagination, not a fixed export snapshot: refresh to see new records inserted before the cursor or changed statuses. No throughput claim has been measured.
+
+Details add guest email/phone, `roomSubtotalVnd`, `policySnapshot`, `cancellationDeadlineAt`, `createdAt`, `cancelledAt`, ordered `nights` (`date`, `priceVnd`, `releasedAt`), the 20 most recent `events` (`eventType`, `previousStatus`, `newStatus`, `reason`, `createdAt`) and `hasMoreEvents`. Details use a repeatable-read transaction so the agreement, allocations and history come from one snapshot. Snapshotted room names, nightly prices and policies are shown rather than current catalogue/rate data. Hotel dates use `YYYY-MM-DD`; timestamp responses are UTC instants and the UI formats them in `Asia/Ho_Chi_Minh`.
+
+These routes are read-only. They do not expose generic status updates, guest-contact edits, cancellation, check-in, physical room assignment or full event-history pagination. The UI clears private data on logout/account change, hides it during session coordination, and handles loading, validation, empty, missing and retry states. HTTP/PostgreSQL tests cover both roles, unauthenticated and disabled-account access, tied-date pagination, filter intersection, strict inputs, accepted-price preservation and private DTO boundaries.
+
 ## Staff web session
 
 Open `/staff/login`, or select **Staff sign in** in the public footer. `/staff` is the protected staff landing page. It displays the current email and role from `GET /api/v1/staff/auth/me`, a server-access check action and sign out. It contains no management CRUD or fabricated operational statistics. Both ADMIN and RECEPTIONIST can use it. Navigation guards improve the web flow; server middleware remains the authorization boundary.
@@ -378,7 +397,7 @@ Commit a coherent change after reviewing its diff and running relevant checks. P
 
 ## First implementation milestone
 
-The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. ADMIN room-type and daily-rate/inventory management are also implemented. Staff booking operations, secure guest retrieval and cancellation will follow in separate increments. The complete booking feature is not release-ready.
+The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. ADMIN room-type and daily-rate/inventory management are also implemented. Staff booking list/detail reads are also implemented. Booking lifecycle actions, secure guest retrieval and cancellation will follow in separate increments. The complete booking feature is not release-ready.
 
 ## Planning documents
 

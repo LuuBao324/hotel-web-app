@@ -1,0 +1,353 @@
+<script setup lang="ts">
+import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+import StaffShell from '../../components/layout/StaffShell.vue';
+import { useStaffSession } from '../../stores/staff-session';
+import {
+    staffBookingsApi,
+    StaffBookingApiError,
+    type BookingFilters,
+    type StaffBooking,
+    type StaffBookingDetail,
+} from '../../services/staff-bookings';
+import { formatVnd } from '../../utils/stay';
+
+const session = useStaffSession();
+const router = useRouter();
+const staffId = session.state.staff?.id;
+const permitted = computed(
+    () =>
+        session.authenticated &&
+        session.state.staff?.id === staffId &&
+        ['ADMIN', 'RECEPTIONIST'].includes(session.state.staff?.role ?? ''),
+);
+const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+}).format(new Date());
+const weekEnd = new Date(`${today}T00:00:00Z`);
+weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+const form = reactive({
+    arrivalFrom: today,
+    arrivalTo: weekEnd.toISOString().slice(0, 10),
+    status: '',
+    reference: '',
+});
+const applied = ref<BookingFilters | null>(null);
+const bookings = ref<StaffBooking[]>([]);
+const selected = ref<StaffBookingDetail | null>(null);
+const nextCursor = ref<string | null>(null);
+const busy = ref(false);
+const loaded = ref(false);
+const error = ref('');
+const detailHeading = ref<HTMLHeadingElement | null>(null);
+const errorBanner = ref<HTMLDivElement | null>(null);
+let alive = true;
+onScopeDispose(() => {
+    alive = false;
+});
+watch(
+    () => [session.authenticated, session.state.staff?.id, session.state.staff?.role],
+    () => {
+        if (!permitted.value) {
+            bookings.value = [];
+            selected.value = null;
+            applied.value = null;
+            nextCursor.value = null;
+            void router.replace({ name: session.authenticated ? 'staff-home' : 'staff-login' });
+        }
+    },
+);
+async function failed(value: unknown): Promise<void> {
+    error.value = value instanceof Error ? value.message : 'Bookings could not be loaded.';
+    if (value instanceof StaffBookingApiError && value.status === 403) {
+        bookings.value = [];
+        selected.value = null;
+        void router.replace({ name: 'staff-home' });
+    }
+    await nextTick();
+    errorBanner.value?.focus();
+}
+async function load(more = false): Promise<void> {
+    if (busy.value || session.busy || !permitted.value) return;
+    const filters: BookingFilters =
+        more && applied.value
+            ? { ...applied.value }
+            : {
+                  arrivalFrom: form.arrivalFrom,
+                  arrivalTo: form.arrivalTo,
+                  ...(form.status ? { status: form.status } : {}),
+                  ...(form.reference.trim()
+                      ? { reference: form.reference.trim().toUpperCase() }
+                      : {}),
+              };
+    if (more && !nextCursor.value) return;
+    busy.value = true;
+    error.value = '';
+    selected.value = null;
+    if (!more) {
+        bookings.value = [];
+        nextCursor.value = null;
+        loaded.value = false;
+        applied.value = null;
+    }
+    try {
+        const page = await session.authorized((token) =>
+            staffBookingsApi.list(
+                token,
+                filters,
+                more ? (nextCursor.value ?? undefined) : undefined,
+            ),
+        );
+        if (!alive || !permitted.value) return;
+        bookings.value = more
+            ? [
+                  ...bookings.value,
+                  ...page.data.filter(
+                      (row) => !bookings.value.some((existing) => existing.id === row.id),
+                  ),
+              ]
+            : page.data;
+        nextCursor.value = page.pagination.nextCursor;
+        applied.value = filters;
+        loaded.value = true;
+    } catch (value) {
+        if (alive && permitted.value) await failed(value);
+    } finally {
+        if (alive) busy.value = false;
+    }
+}
+async function open(id: string): Promise<void> {
+    if (busy.value || session.busy || !permitted.value) return;
+    busy.value = true;
+    error.value = '';
+    selected.value = null;
+    try {
+        const detail = await session.authorized((token) => staffBookingsApi.detail(token, id));
+        if (!alive || !permitted.value) return;
+        selected.value = detail;
+        bookings.value = bookings.value.map((booking) =>
+            booking.id === detail.id ? { ...booking, status: detail.status } : booking,
+        );
+        await nextTick();
+        detailHeading.value?.focus();
+    } catch (value) {
+        if (alive && permitted.value) await failed(value);
+    } finally {
+        if (alive) busy.value = false;
+    }
+}
+function amount(value: string): string {
+    return new Intl.NumberFormat('en-US').format(BigInt(value));
+}
+function hotelTime(value: string): string {
+    return new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    }).format(new Date(value));
+}
+void load();
+</script>
+
+<template>
+    <StaffShell>
+        <main id="main-content" class="page-width staff-bookings">
+            <RouterLink class="text-link" :to="{ name: 'staff-home' }">← Workspace</RouterLink>
+            <header class="catalogue-heading">
+                <div>
+                    <p class="eyebrow">BEHIND EVERY STAY</p>
+                    <h1>The arrivals book.</h1>
+                    <p>Find a stay. Review what was agreed.</p>
+                </div>
+            </header>
+            <div v-if="error" ref="errorBanner" class="form-error" role="alert" tabindex="-1">
+                {{ error }}
+            </div>
+            <template v-if="permitted && !session.busy">
+                <form class="calendar-range" @submit.prevent="load(false)">
+                    <fieldset :disabled="busy">
+                        <div class="guest-fields">
+                            <label
+                                >Arrival from<input v-model="form.arrivalFrom" type="date" required
+                            /></label>
+                            <label
+                                >Arrival before (excluded)<input
+                                    v-model="form.arrivalTo"
+                                    type="date"
+                                    required
+                            /></label>
+                            <label
+                                >Status<select v-model="form.status">
+                                    <option value="">All statuses</option>
+                                    <option value="CONFIRMED">Confirmed</option>
+                                    <option value="CANCELLED">Cancelled</option>
+                                </select></label
+                            >
+                            <label
+                                >Exact booking reference (optional)<input
+                                    v-model="form.reference"
+                                    maxlength="26"
+                                    placeholder="H-…"
+                            /></label>
+                        </div>
+                        <p class="checkout-note">
+                            Search by arrival date, up to 93 days. A reference search also uses this
+                            date range. Contact details appear only when you open a booking.
+                        </p>
+                        <button class="button button-dark" type="submit">
+                            {{ busy ? 'Loading…' : 'Search / refresh bookings' }}
+                        </button>
+                    </fieldset>
+                </form>
+                <p v-if="applied" class="checkout-note">
+                    Showing arrivals from {{ applied.arrivalFrom }} to before
+                    {{ applied.arrivalTo }} · {{ applied.status || 'All statuses'
+                    }}{{ applied.reference ? ` · ${applied.reference}` : '' }}. Edit filters and
+                    search to apply a new range.
+                </p>
+                <div class="staff-bookings-layout">
+                    <section aria-label="Bookings" class="booking-list">
+                        <p v-if="busy" role="status">Loading booking information…</p>
+                        <p
+                            v-else-if="loaded && !bookings.length"
+                            class="staff-session-card"
+                            role="status"
+                        >
+                            No bookings match these filters.
+                        </p>
+                        <article
+                            v-for="booking in bookings"
+                            :key="booking.id"
+                            class="catalogue-row"
+                        >
+                            <div class="catalogue-row-top">
+                                <div>
+                                    <p class="booking-reference">{{ booking.reference }}</p>
+                                    <h2>{{ booking.guestName }}</h2>
+                                </div>
+                                <span
+                                    class="catalogue-status"
+                                    :class="{ 'is-published': booking.status === 'CONFIRMED' }"
+                                    >{{
+                                        booking.status === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'
+                                    }}</span
+                                >
+                            </div>
+                            <p class="catalogue-description">
+                                {{ booking.roomNameSnapshot }} · {{ booking.guests }} guest(s)
+                            </p>
+                            <p>{{ booking.checkIn }} → {{ booking.checkOut }}</p>
+                            <div class="catalogue-row-bottom">
+                                <strong>{{ amount(booking.totalVnd) }} VND</strong
+                                ><button
+                                    class="text-link"
+                                    :disabled="busy"
+                                    :aria-label="`View booking ${booking.reference}`"
+                                    @click="open(booking.id)"
+                                >
+                                    View details
+                                </button>
+                            </div>
+                        </article>
+                        <button
+                            v-if="nextCursor"
+                            class="button button-dark catalogue-more"
+                            :disabled="busy"
+                            @click="load(true)"
+                        >
+                            Load more bookings
+                        </button>
+                    </section>
+                    <section
+                        v-if="selected"
+                        class="staff-session-card booking-detail"
+                        aria-labelledby="booking-detail-title"
+                    >
+                        <p class="eyebrow">THE ACCEPTED STAY</p>
+                        <h2 id="booking-detail-title" ref="detailHeading" tabindex="-1">
+                            {{ selected.reference }}
+                        </h2>
+                        <p>{{ selected.status }} · {{ selected.roomNameSnapshot }}</p>
+                        <dl class="room-facts">
+                            <div>
+                                <dt>Guest</dt>
+                                <dd>{{ selected.guestName }}</dd>
+                            </div>
+                            <div>
+                                <dt>Email</dt>
+                                <dd>{{ selected.guestEmail }}</dd>
+                            </div>
+                            <div>
+                                <dt>Phone</dt>
+                                <dd>{{ selected.guestPhone }}</dd>
+                            </div>
+                            <div>
+                                <dt>Stay</dt>
+                                <dd>{{ selected.checkIn }} → {{ selected.checkOut }}</dd>
+                            </div>
+                            <div>
+                                <dt>Guests</dt>
+                                <dd>{{ selected.guests }}</dd>
+                            </div>
+                            <div>
+                                <dt>Total / room subtotal</dt>
+                                <dd>
+                                    {{ amount(selected.totalVnd) }} /
+                                    {{ amount(selected.roomSubtotalVnd) }} VND
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>Created · hotel time</dt>
+                                <dd>{{ hotelTime(selected.createdAt) }}</dd>
+                            </div>
+                            <div>
+                                <dt>Cancellation deadline · hotel time</dt>
+                                <dd>{{ hotelTime(selected.cancellationDeadlineAt) }}</dd>
+                            </div>
+                        </dl>
+                        <h3>Accepted nightly prices</h3>
+                        <ul class="booking-night-list">
+                            <li v-for="night in selected.nights" :key="night.date">
+                                <span
+                                    >{{ night.date
+                                    }}{{ night.releasedAt ? ' · released' : '' }}</span
+                                ><strong>{{ formatVnd(night.priceVnd) }} VND</strong>
+                            </li>
+                        </ul>
+                        <h3>Accepted cancellation policy</h3>
+                        <p class="booking-policy">{{ selected.policySnapshot.terms }}</p>
+                        <p class="checkout-note">
+                            Policy {{ selected.policySnapshot.version }}. Catalogue and rate edits
+                            do not change this agreement.
+                        </p>
+                        <h3>Recent history</h3>
+                        <ol class="booking-history">
+                            <li v-for="(event, index) in selected.events" :key="index">
+                                <strong>{{ event.eventType }}</strong> ·
+                                {{ hotelTime(event.createdAt) }}
+                                <p>
+                                    {{ event.previousStatus ?? 'New booking' }} →
+                                    {{ event.newStatus }}
+                                </p>
+                                <p v-if="event.reason">{{ event.reason }}</p>
+                            </li>
+                        </ol>
+                        <p v-if="selected.hasMoreEvents" class="checkout-note">
+                            Showing the 20 most recent events.
+                        </p>
+                        <p class="checkout-note">
+                            Read-only booking view. Cancellation and other lifecycle actions are not
+                            available here yet.
+                        </p>
+                        <button class="text-link" :disabled="busy" @click="selected = null">
+                            Close details
+                        </button>
+                    </section>
+                </div>
+            </template>
+        </main>
+    </StaffShell>
+</template>

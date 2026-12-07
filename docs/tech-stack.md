@@ -59,7 +59,7 @@ This is a monorepo with independent package installations, not an npm workspace 
 
 ## 5 Deferred services
 
-Staff password hashing uses `argon2@0.45.2` (Argon2id), and JWT signing/verification uses `jose@6.3.0`. Versions and transitive updates are pinned in the backend lockfile. Refresh sessions and shared authentication rate counters use PostgreSQL; no Redis or external identity service is introduced. Vue staff sign-in/session UI uses the existing Pinia dependency and browser Web Locks. ADMIN catalogue management now uses the same stack and shared authorized API flow. ADMIN daily-rate/inventory screens now use the same stack. Native mobile transport and staff booking screens remain separate increments.
+Staff password hashing uses `argon2@0.45.2` (Argon2id), and JWT signing/verification uses `jose@6.3.0`. Versions and transitive updates are pinned in the backend lockfile. Refresh sessions and shared authentication rate counters use PostgreSQL; no Redis or external identity service is introduced. Vue staff sign-in/session UI uses the existing Pinia dependency and browser Web Locks. ADMIN catalogue management now uses the same stack and shared authorized API flow. ADMIN daily-rate/inventory screens now use the same stack. Staff booking list/detail screens use the same authorized API flow and local component state. Native mobile transport and booking lifecycle actions remain separate increments.
 
 Redis/BullMQ enter with asynchronous email delivery after the core booking flow. PostgreSQL stores durable outbox intent, inventory and refresh-session state. A CDN and object storage enter during deployment/media delivery; provider choice remains open.
 

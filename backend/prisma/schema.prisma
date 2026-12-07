@@ -91,6 +91,7 @@ model Booking {
   @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
   @@index([roomTypeId], map: "bookings_room_type_idx")
   @@index([status, checkIn, id], map: "bookings_arrivals_idx")
+  @@index([checkIn, id], map: "bookings_all_arrivals_idx")
   @@map("bookings")
 }
 

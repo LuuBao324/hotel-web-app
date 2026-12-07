@@ -2,7 +2,7 @@
 
 Updated: 7 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; guest access, cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; guest access, cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
@@ -192,6 +192,8 @@ The catalogue's existing `price_per_night` is a display starting price, never a 
 Do not add a property ID to every row for hypothetical multiple hotels. Multi-property operation requires a deliberate tenancy and ownership redesign when requested.
 
 ## 3 Booking agreement and allocations
+
+Staff arrival reads now use bounded keyset pagination ordered by `(check_in, id)`. Migration `20261207000200_add_booking_arrival_index` adds this index for queries without a status filter; the existing `(status, check_in, id)` index supports filtered lists. Detail reads use a repeatable-read snapshot and accepted booking data. No booking lifecycle write is added by this read-only increment.
 
 Migration `20261204000100_add_booking_schema` adds these three tables without rewriting catalogue data. PostgreSQL enums restrict booking status to `CONFIRMED`/`CANCELLED` and event type to `CREATED`/`CANCELLED`. Checks enforce a 1–30-night stay, positive guests, nonblank bounded contact/snapshot fields, VND, nonnegative totals equal to the room subtotal for this MVP, a policy object with a nonblank string `version`, coherent cancellation timestamps and valid event transition shapes. Public references are unique.
 

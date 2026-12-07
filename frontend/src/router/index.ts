@@ -23,6 +23,12 @@ export const router = createRouter({
     },
     routes: [
         {
+            path: '/staff/bookings',
+            name: 'staff-bookings',
+            component: () => import('../views/admin/StaffBookingsView.vue'),
+            meta: { staffArea: true, requiresStaff: true },
+        },
+        {
             path: '/staff/room-types/:id/calendar',
             name: 'staff-calendar',
             component: () => import('../views/admin/StaffCalendarView.vue'),

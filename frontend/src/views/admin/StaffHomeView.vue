@@ -102,12 +102,16 @@ watch(
                             >Manage room types</RouterLink
                         ></template
                     >
-                    <template v-else
-                        ><p class="eyebrow">COMING NEXT</p>
-                        <h3>A place for the day-to-day.</h3>
-                        <p>
-                            Booking management tools will be added in the next increments.
-                        </p></template
+                </div>
+                <div class="staff-next-step">
+                    <p class="eyebrow">THE ARRIVALS BOOK</p>
+                    <h3>A place for every stay.</h3>
+                    <p>
+                        Find bookings by arrival, status or reference. Review guest details and
+                        accepted prices.
+                    </p>
+                    <RouterLink class="button button-dark" :to="{ name: 'staff-bookings' }"
+                        >View bookings</RouterLink
                     >
                 </div>
                 <button

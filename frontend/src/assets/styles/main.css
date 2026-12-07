@@ -2244,3 +2244,97 @@ em {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+.staff-bookings {
+    padding-block: 35px 80px;
+    flex: 1;
+}
+.staff-bookings-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin-top: 28px;
+}
+.staff-bookings-layout:has(.booking-detail) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.staff-bookings .booking-list {
+    min-width: 0;
+}
+.staff-bookings .catalogue-row {
+    margin-bottom: 18px;
+}
+.staff-bookings .catalogue-row h2 {
+    font-size: 1.7rem;
+}
+.staff-bookings .booking-reference {
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    margin-bottom: 12px;
+}
+.staff-bookings .catalogue-row-top {
+    flex-wrap: wrap;
+}
+.staff-bookings .booking-detail {
+    min-width: 0;
+    align-self: start;
+    margin: 0;
+}
+.booking-detail h2 {
+    font-family: ui-monospace, monospace;
+    font-size: clamp(1rem, 2vw, 1.3rem);
+    word-break: break-all;
+    overflow-wrap: anywhere;
+}
+.booking-detail h3 {
+    font-family: var(--serif);
+    font-size: 1.5rem;
+    margin-top: 28px;
+    margin-bottom: 14px;
+}
+.booking-detail .room-facts > div {
+    display: block;
+}
+.booking-detail .room-facts dd {
+    text-align: left;
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+.booking-night-list {
+    list-style: none;
+    padding: 0;
+}
+.booking-night-list li {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--line);
+}
+.booking-policy {
+    white-space: pre-wrap;
+}
+.booking-history {
+    padding-left: 20px;
+}
+.booking-history li {
+    margin-bottom: 16px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.staff-bookings select {
+    min-height: 48px;
+    border: 1px solid var(--line);
+    background: white;
+    color: var(--ink);
+    padding: 12px;
+    width: 100%;
+}
+@media (max-width: 900px) {
+    .staff-bookings-layout:has(.booking-detail) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .booking-detail {
+        order: -1;
+    }
+}

@@ -9,6 +9,7 @@ import { runBookingSchemaChecks } from './booking-schema.checks.js';
 import { runBookingTransactionChecks } from './booking-transaction.checks.js';
 import { runIdentityChecks } from './identity.checks.js';
 import { runStaffRoomTypesChecks } from './staff-room-types.checks.js';
+import { runStaffBookingsChecks } from './staff-bookings.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -615,4 +616,8 @@ test('staff identity authenticates, rotates and revokes shared database sessions
 
 test('administrator room-type management preserves catalogue and booking invariants', async (context) => {
     await runStaffRoomTypesChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+
+test('staff booking reads authorize access and preserve accepted agreements', async (context) => {
+    await runStaffBookingsChecks(context, database.prisma, baseUrl);
 });
