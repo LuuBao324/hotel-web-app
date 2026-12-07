@@ -17,7 +17,8 @@
         "db:migrate": "prisma migrate deploy",
         "db:seed": "prisma db seed",
         "db:studio": "prisma studio",
-        "staff:create": "tsx scripts/create-staff.ts"
+        "staff:create": "tsx scripts/create-staff.ts",
+        "notifications:work": "tsx src/modules/notifications/local-worker.ts"
     },
     "keywords": [],
     "author": "",

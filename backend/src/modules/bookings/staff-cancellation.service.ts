@@ -3,6 +3,7 @@ import { HttpError } from '../../shared/errors/http-error.js';
 import { getStayDates } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import { cancellationDecision } from './booking-cancellation.js';
+import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
 
 const receiptFields = {
     id: true,
@@ -163,6 +164,7 @@ export function createStaffCancellationService(database: PrismaClient) {
                                 createdAt: clock[0].now,
                             },
                         });
+                        await enqueueBookingNotification(tx, id, 'BOOKING_CANCELLED');
                         return {
                             bookingId: cancelled.id,
                             reference: cancelled.reference,

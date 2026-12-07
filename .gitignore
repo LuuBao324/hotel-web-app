@@ -20,6 +20,7 @@ backend/src/generated/
 *.log
 *.pid
 .data/
+backend/.local/
 uploads/
 
 # Operating system files

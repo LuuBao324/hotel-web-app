@@ -93,6 +93,9 @@ export async function runBookingTransactionChecks(
                     await tx.idempotencyRequest.deleteMany({
                         where: { booking: { roomTypeId: f.room.id } },
                     });
+                    await tx.outboxEvent.deleteMany({
+                        where: { booking: { roomTypeId: f.room.id } },
+                    });
                     await tx.bookingEvent.deleteMany({
                         where: { booking: { roomTypeId: f.room.id } },
                     });

@@ -422,10 +422,7 @@ export async function runStaffCancellationChecks(
                         'SELECT * FROM room_inventory_days WHERE room_type_id=$1 ORDER BY stay_date FOR UPDATE',
                         [room.id],
                     );
-                    await database.booking.update({
-                        where: { id: booking.bookingId },
-                        data: { cancellationDeadlineAt: new Date(Date.now() + 400) },
-                    });
+                    await database.$executeRaw`UPDATE bookings SET cancellation_deadline_at = clock_timestamp() + interval '400 milliseconds' WHERE id = ${booking.bookingId}::uuid`;
                     result = Promise.allSettled([
                         service.cancel(booking.bookingId, 'Expiry race fixture', reader.id),
                     ]);

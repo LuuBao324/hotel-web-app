@@ -5,6 +5,7 @@ import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { bookingInputSchema, idempotencyKeySchema, type BookingInput } from './bookings.schemas.js';
 import { calculateRoomSubtotal } from './booking-pricing.js';
+import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
 
 export type BookingPolicy = {
     version: string;
@@ -185,6 +186,7 @@ export function createBookingService(database: PrismaClient, policy: BookingPoli
                         currency: 'VND',
                         policySnapshot,
                         cancellationDeadlineAt: deadline,
+                        createdAt: currentTime[0].now,
                     },
                     select: acknowledgementSelect,
                 });
@@ -197,8 +199,14 @@ export function createBookingService(database: PrismaClient, policy: BookingPoli
                     })),
                 });
                 await tx.bookingEvent.create({
-                    data: { bookingId: booking.id, eventType: 'CREATED', newStatus: 'CONFIRMED' },
+                    data: {
+                        bookingId: booking.id,
+                        eventType: 'CREATED',
+                        newStatus: 'CONFIRMED',
+                        createdAt: currentTime[0].now,
+                    },
                 });
+                await enqueueBookingNotification(tx, booking.id, 'BOOKING_CONFIRMED');
                 await tx.idempotencyRequest.update({
                     where: { id: request.id },
                     data: { bookingId: booking.id, completedAt: currentTime[0].now },

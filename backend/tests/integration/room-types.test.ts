@@ -11,6 +11,7 @@ import { runIdentityChecks } from './identity.checks.js';
 import { runStaffRoomTypesChecks } from './staff-room-types.checks.js';
 import { runStaffBookingsChecks } from './staff-bookings.checks.js';
 import { runStaffCancellationChecks } from './staff-cancellation.checks.js';
+import { runNotificationChecks } from './notifications.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -605,6 +606,10 @@ test('booking schema enforces agreement and nightly allocation constraints', asy
     } finally {
         await pool.end();
     }
+});
+
+test('notification intent and local worker preserve transactions, leases and delivery identity', async (context) => {
+    await runNotificationChecks(context, database.prisma, testUrl.toString());
 });
 
 test('booking transactions allocate atomically across independent clients', async (context) => {

@@ -204,7 +204,7 @@ Migration `20261204000100_add_booking_schema` adds `bookings`, `booking_nights` 
 
 Bookings preserve contact, room-name, policy and whole-VND price snapshots. Composite FKs require each nightly allocation to reference both the correct parent room type and an existing inventory date. Database checks reject invalid stay lengths, negative amounts, unsupported currency, malformed policy versions, inconsistent cancellation timestamps and invalid event shapes. Booking totals use `BIGINT`; future API responses must serialize them as decimal strings. A SQL-managed partial index supports active allocation counts.
 
-The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. Staff actor linkage is deferred until staff identity is introduced. The creation transaction below adds service-level concurrency checks; cancellation, authorization and notification delivery remain separate increments.
+The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. Staff actor linkage is implemented by the staff-identity migration. The creation transaction below adds service-level concurrency checks; cancellation, authorization and notification delivery remain separate increments.
 
 ## Booking creation service
 
@@ -216,7 +216,7 @@ The transaction claims a persisted operation/key pair, locks the room type and o
 
 Matching retries return the same booking identity and a minimal acknowledgement with `bookingId`, `reference`, `status`, decimal-string `totalVnd` and `currency`. A different request digest with the same key returns `IDEMPOTENCY_CONFLICT`. Replays do not return contact details or guest-management credentials. Price and policy changes return review conflicts; failures leave no successful key or partial allocation. Recognized deadlock/serialization failures retry at most twice; lock and statement waits are bounded.
 
-Real PostgreSQL tests synchronize two independent client pools behind an inventory lock to force concurrent final-room and duplicate-key attempts. They verify persisted counts, complete rollback on a sold-out night and an injected event-write failure, corrected retries, stop-sell, price/policy conflicts, invalid input, and updated availability. HTTP tests also cover creation, replay, conflicting payloads, final-room requests and safe body-parser errors. These run in one API process; two-process HTTP races and throughput benchmarks remain future verification. Guest verification, staff access, cancellation, distributed throttling and notification workers remain unimplemented; the booking feature is not release-ready.
+Real PostgreSQL tests synchronize two independent client pools behind an inventory lock to force concurrent final-room and duplicate-key attempts. They verify persisted counts, complete rollback on a sold-out night and an injected event-write failure, corrected retries, stop-sell, price/policy conflicts, invalid input, and updated availability. HTTP tests also cover creation, replay, conflicting payloads, final-room requests and safe body-parser errors. These run in one API process; two-process HTTP races and throughput benchmarks remain future verification. Guest verification, external email delivery and multi-process verification remain unimplemented; the booking feature is not release-ready.
 
 ## Booking HTTP API
 
@@ -384,9 +384,40 @@ One transaction marks every occupied booking night as released, changes CONFIRME
 
 Repeated or concurrent authorized requests return the original cancellation receipt without another release or event, even after the deadline. A changed retry reason does not replace the original event/actor. No separate idempotency key is required because the locked booking has a single allowed cancellation transition. Missing bookings return 404, invalid IDs/bodies 422, expired policy 409 `CANCELLATION_DEADLINE_PASSED`, and recognized lock timeouts 503 `BOOKING_BUSY`. Authorization, Origin and JSON failures retain the shared 401/403/415 behavior.
 
-The frontend never automatically replays a connection failure or malformed save response. It requires a fresh booking read before another attempt; a confirmed cancellation remains reported even if reloading details fails. Session recovery may retry a rejected 401 once under the existing account, after authorization was rejected before mutation. The read-only list/detail endpoints remain available independently of this action. Guest access grants, guest cancellation, full event-history pagination, email jobs and deadline overrides remain separate work. This increment adds no migration or dependency.
+The frontend never automatically replays a connection failure or malformed save response. It requires a fresh booking read before another attempt; a confirmed cancellation remains reported even if reloading details fails. Session recovery may retry a rejected 401 once under the existing account, after authorization was rejected before mutation. The read-only list/detail endpoints remain available independently of this action. Guest access grants, guest cancellation, full event-history pagination, external email delivery and deadline overrides remain separate work. Local outbox processing is documented below. This increment adds no migration or dependency.
 
 Real PostgreSQL tests cover repeated/concurrent cancellation, final-room rebooking after release, cancellation versus inventory edits in both lock orders, deadline expiry while waiting on inventory locks, event-write rollback, invalid allocations, actor attribution and unauthorized/disabled staff. Frontend tests verify explicit action payloads, receipt validation and unknown-result handling; browser checks use a fictional booking and staff account only.
+
+## Local notification outbox
+
+Migration `20261207000300_add_notification_outbox` adds durable notification intent. New bookings insert BOOKING_CONFIRMED and first cancellations insert BOOKING_CANCELLED in the same transaction as booking state, allocations and history. A failed intent insert rolls that business transaction back; a later delivery failure does not change the committed booking. Replays do not enqueue another intent. Historical bookings are not backfilled.
+
+This increment does **not send external emails**. It installs no Resend SDK, Redis or BullMQ and needs no provider key. The local worker resolves guest data from PostgreSQL and renders plain-text preview messages into private, ignored JSON files. Resend remains the selected provider for a later delivery increment; guest verification/access is not implemented by this worker.
+
+From `backend`, with the same local `.env` as the API:
+
+```powershell
+npm run db:migrate
+npm run db:generate
+npm run notifications:work -- --once
+```
+
+Create a new fictional booking or cancel one to produce work, then run the command. It processes up to 20 due events and exits. Run it again for later events/retries; it is not a scheduled daemon and is not started with the API. Files appear at `backend/.local/mailbox/<outbox UUID>.json`, containing the fictional recipient, subject and text. They are not served over HTTP and are ignored by Git. Keep this folder private; mailbox/temp-file retention is manual in this development increment. The worker refuses production mode and non-loopback databases.
+
+The outbox stores only internal identifiers and lifecycle fields, with unique `(booking_id, event_type)`, a restricted booking FK and checks for attempt/lease/completion/error states. Claims use `FOR UPDATE SKIP LOCKED`, receive a random lease token, increment the attempt count and commit before reading message data or delivering. Leases expire after 60 seconds. Only the current unexpired lease owner can acknowledge success or record failure; stale workers cannot overwrite a newer result. Database time determines availability, lease expiry and completion. Booking creation/history timestamps also explicitly use database time rather than Prisma's application-clock defaults, avoiding clock-skew failures during rapid cancellation.
+
+Failed attempts back off for 30, 60, 120 and 240 seconds. After five attempts the event is retained as failed; an expired fifth lease also becomes failed on the next claim. Only allowlisted error codes are stored, never exception text or guest data. Console output contains aggregate processing counts only. To retry a retained failed event, inspect its UUID through the local database tools, then run:
+
+```powershell
+npm run notifications:work -- --retry <outbox-uuid>
+npm run notifications:work -- --once
+```
+
+Retry resets the attempt budget for that failed event; it cannot reset a completed or actively leased event. Confirmation must be processed before the same booking's cancellation can be claimed. A failed confirmation therefore blocks its cancellation notification until the failed confirmation is resolved. This ordering affects notifications only, never booking cancellation or inventory release.
+
+Templates use accepted room names, nightly prices, totals and policies. They describe the historical event even if the booking is already cancelled when a delayed confirmation is processed. The local sink publishes a complete temporary file through an atomic hard link; the final outbox-ID filename is never replaced. Identical retries reuse the file. Different content under that ID raises LOCAL_MESSAGE_CONFLICT for review. A crash after writing but before acknowledging can repeat delivery work, while leaving just one complete local message. External delivery remains at-least-once work and will require provider deduplication; this implementation does not claim exactly-once email delivery.
+
+Real isolated PostgreSQL tests cover atomic intent rollback, creation/cancellation replay, independent worker claims, per-booking ordering, retry/backoff/exhaustion, stale leases, lost acknowledgements, immutable message data, conflicting files, and an application clock intentionally two minutes ahead of the database. There are no notification administration endpoints or provider webhooks yet.
 
 ## Staff web session
 
@@ -426,4 +457,4 @@ The database-backed list, responsive hotel home and room-detail pages, dated ava
 - [Technology stack](docs/tech-stack.md) records current tooling and deferred services.
 - [Database design](docs/database-design.md) defines the target ERD, allocation protocol, constraints, indexes and scaling verification gates.
 
-The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Staff authentication is implemented; guest retrieval/cancellation, notification and deployment remain planned. No measured throughput guarantee has been established.
+The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Staff authentication is implemented; local notification outbox/worker are implemented; guest retrieval/cancellation, external email delivery and deployment remain planned. No measured throughput guarantee has been established.
