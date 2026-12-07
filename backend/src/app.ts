@@ -34,7 +34,10 @@ app.use(express.json({ limit: '8kb' }));
 app.use('/api/v1/room-types', roomTypesRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/bookings', bookingRouter);
-app.use('/api/v1/staff/bookings', createStaffBookingsRouter(prisma, identityService));
+app.use(
+    '/api/v1/staff/bookings',
+    createStaffBookingsRouter(prisma, identityService, env.WEB_ORIGIN),
+);
 app.use(
     '/api/v1/staff/auth',
     createIdentityRouter(identityService, env.WEB_ORIGIN, env.NODE_ENV === 'production'),

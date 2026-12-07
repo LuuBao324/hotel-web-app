@@ -37,6 +37,22 @@ export interface BookingFilters {
     status?: string;
     reference?: string;
 }
+export interface CancellationPreview {
+    bookingId: string;
+    reference: string;
+    status: StaffBooking['status'];
+    canCancel: boolean;
+    unavailableReason: 'ALREADY_CANCELLED' | 'DEADLINE_PASSED' | null;
+    deadlineAt: string;
+    evaluatedAt: string;
+    nightsToRelease: number;
+}
+export interface CancellationReceipt {
+    bookingId: string;
+    reference: string;
+    status: 'CANCELLED';
+    cancelledAt: string;
+}
 function record(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null;
 }
@@ -127,20 +143,27 @@ function invalid(): never {
         'The booking response could not be read. Please try again.',
     );
 }
-async function request(token: string, path: string): Promise<unknown> {
+async function request(token: string, path: string, body?: { reason: string }): Promise<unknown> {
     let response: Response;
     try {
         response = await fetch(`/api/v1/staff/bookings${path}`, {
+            method: body ? 'POST' : 'GET',
             credentials: 'same-origin',
             cache: 'no-store',
-            headers: { Authorization: `Bearer ${token}` },
+            headers: {
+                Authorization: `Bearer ${token}`,
+                ...(body ? { 'Content-Type': 'application/json' } : {}),
+            },
+            ...(body ? { body: JSON.stringify(body) } : {}),
             signal: AbortSignal.timeout(20000),
         });
     } catch {
         throw new StaffBookingApiError(
             0,
-            'NETWORK_ERROR',
-            'Bookings could not be loaded. Please try again.',
+            body ? 'RESULT_UNKNOWN' : 'NETWORK_ERROR',
+            body
+                ? 'The cancellation result is unknown. Reload this booking before trying again.'
+                : 'Bookings could not be loaded. Please try again.',
         );
     }
     let result: unknown;
@@ -153,9 +176,16 @@ async function request(token: string, path: string): Promise<unknown> {
         const code =
             record(result) && typeof result.code === 'string' ? result.code : 'REQUEST_FAILED';
         const messages: Record<string, string> = {
+            CANCELLATION_DEADLINE_PASSED:
+                'The accepted cancellation deadline has passed. The booking was not cancelled.',
+            BOOKING_ALLOCATION_CONFLICT:
+                'This booking has inconsistent nightly allocations and requires review. No changes were made.',
+            BOOKING_BUSY: 'This booking is busy. Reload it before trying again.',
+            ORIGIN_REJECTED: 'Open the configured hotel website before cancelling a booking.',
             BOOKING_NOT_FOUND: 'This booking could not be found.',
-            VALIDATION_ERROR:
-                'Choose an arrival range of 1–93 days, a valid status and an exact booking reference if supplied.',
+            VALIDATION_ERROR: body
+                ? 'Enter a cancellation reason from 1 to 500 characters.'
+                : 'Choose an arrival range of 1–93 days, a valid status and an exact booking reference if supplied.',
             FORBIDDEN: 'Your staff account cannot access bookings.',
         };
         throw new StaffBookingApiError(
@@ -169,6 +199,61 @@ async function request(token: string, path: string): Promise<unknown> {
     return result;
 }
 export const staffBookingsApi = {
+    async cancellationPreview(token: string, id: string): Promise<CancellationPreview> {
+        const result = await request(token, `/${encodeURIComponent(id)}/cancellation-preview`);
+        if (!record(result) || !record(result.data)) return invalid();
+        const value = result.data;
+        if (
+            value.bookingId !== id ||
+            typeof value.reference !== 'string' ||
+            !status(value.status) ||
+            typeof value.canCancel !== 'boolean' ||
+            !(
+                value.unavailableReason === null ||
+                value.unavailableReason === 'ALREADY_CANCELLED' ||
+                value.unavailableReason === 'DEADLINE_PASSED'
+            ) ||
+            !timestamp(value.deadlineAt) ||
+            !timestamp(value.evaluatedAt) ||
+            typeof value.nightsToRelease !== 'number' ||
+            !Number.isInteger(value.nightsToRelease) ||
+            value.nightsToRelease < 0 ||
+            value.nightsToRelease > 30 ||
+            (value.canCancel &&
+                (value.status !== 'CONFIRMED' ||
+                    value.unavailableReason !== null ||
+                    value.nightsToRelease === 0))
+        )
+            return invalid();
+        return {
+            bookingId: value.bookingId,
+            reference: value.reference,
+            status: value.status,
+            canCancel: value.canCancel,
+            unavailableReason: value.unavailableReason,
+            deadlineAt: value.deadlineAt,
+            evaluatedAt: value.evaluatedAt,
+            nightsToRelease: value.nightsToRelease,
+        };
+    },
+    async cancel(token: string, id: string, reason: string): Promise<CancellationReceipt> {
+        const result = await request(token, `/${encodeURIComponent(id)}/cancellation`, { reason });
+        if (
+            !record(result) ||
+            !record(result.data) ||
+            result.data.bookingId !== id ||
+            typeof result.data.reference !== 'string' ||
+            result.data.status !== 'CANCELLED' ||
+            !timestamp(result.data.cancelledAt)
+        )
+            return invalid();
+        return {
+            bookingId: result.data.bookingId,
+            reference: result.data.reference,
+            status: result.data.status,
+            cancelledAt: result.data.cancelledAt,
+        };
+    },
     async list(
         token: string,
         filters: BookingFilters,

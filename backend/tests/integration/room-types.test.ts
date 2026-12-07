@@ -10,6 +10,7 @@ import { runBookingTransactionChecks } from './booking-transaction.checks.js';
 import { runIdentityChecks } from './identity.checks.js';
 import { runStaffRoomTypesChecks } from './staff-room-types.checks.js';
 import { runStaffBookingsChecks } from './staff-bookings.checks.js';
+import { runStaffCancellationChecks } from './staff-cancellation.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -620,4 +621,8 @@ test('administrator room-type management preserves catalogue and booking invaria
 
 test('staff booking reads authorize access and preserve accepted agreements', async (context) => {
     await runStaffBookingsChecks(context, database.prisma, baseUrl);
+});
+
+test('staff cancellation releases allocations atomically and respects accepted policies', async (context) => {
+    await runStaffCancellationChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

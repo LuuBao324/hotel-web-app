@@ -2,6 +2,7 @@
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
+import StaffBookingCancellation from '../../components/bookings/StaffBookingCancellation.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     staffBookingsApi,
@@ -9,6 +10,7 @@ import {
     type BookingFilters,
     type StaffBooking,
     type StaffBookingDetail,
+    type CancellationReceipt,
 } from '../../services/staff-bookings';
 import { formatVnd } from '../../utils/stay';
 
@@ -40,6 +42,8 @@ const bookings = ref<StaffBooking[]>([]);
 const selected = ref<StaffBookingDetail | null>(null);
 const nextCursor = ref<string | null>(null);
 const busy = ref(false);
+const cancelling = ref(false);
+const cancellationSuccess = ref('');
 const loaded = ref(false);
 const error = ref('');
 const detailHeading = ref<HTMLHeadingElement | null>(null);
@@ -71,7 +75,8 @@ async function failed(value: unknown): Promise<void> {
     errorBanner.value?.focus();
 }
 async function load(more = false): Promise<void> {
-    if (busy.value || session.busy || !permitted.value) return;
+    if (busy.value || cancelling.value || session.busy || !permitted.value) return;
+    cancellationSuccess.value = '';
     const filters: BookingFilters =
         more && applied.value
             ? { ...applied.value }
@@ -120,7 +125,7 @@ async function load(more = false): Promise<void> {
     }
 }
 async function open(id: string): Promise<void> {
-    if (busy.value || session.busy || !permitted.value) return;
+    if (busy.value || cancelling.value || session.busy || !permitted.value) return;
     busy.value = true;
     error.value = '';
     selected.value = null;
@@ -141,6 +146,18 @@ async function open(id: string): Promise<void> {
 }
 function amount(value: string): string {
     return new Intl.NumberFormat('en-US').format(BigInt(value));
+}
+function afterCancellation(receipt: CancellationReceipt): void {
+    if (!permitted.value) return;
+    cancellationSuccess.value = `Booking ${receipt.reference} is cancelled. Its nightly allocations have been released. No email has been sent.`;
+    cancelling.value = false;
+    bookings.value =
+        applied.value?.status === 'CONFIRMED'
+            ? bookings.value.filter((booking) => booking.id !== receipt.bookingId)
+            : bookings.value.map((booking) =>
+                  booking.id === receipt.bookingId ? { ...booking, status: 'CANCELLED' } : booking,
+              );
+    void open(receipt.bookingId);
 }
 function hotelTime(value: string): string {
     return new Intl.DateTimeFormat('en-GB', {
@@ -166,9 +183,12 @@ void load();
             <div v-if="error" ref="errorBanner" class="form-error" role="alert" tabindex="-1">
                 {{ error }}
             </div>
+            <p v-if="cancellationSuccess && permitted" class="staff-success" role="status">
+                {{ cancellationSuccess }}
+            </p>
             <template v-if="permitted && !session.busy">
                 <form class="calendar-range" @submit.prevent="load(false)">
-                    <fieldset :disabled="busy">
+                    <fieldset :disabled="busy || cancelling">
                         <div class="guest-fields">
                             <label
                                 >Arrival from<input v-model="form.arrivalFrom" type="date" required
@@ -244,7 +264,7 @@ void load();
                                 <strong>{{ amount(booking.totalVnd) }} VND</strong
                                 ><button
                                     class="text-link"
-                                    :disabled="busy"
+                                    :disabled="busy || cancelling"
                                     :aria-label="`View booking ${booking.reference}`"
                                     @click="open(booking.id)"
                                 >
@@ -255,7 +275,7 @@ void load();
                         <button
                             v-if="nextCursor"
                             class="button button-dark catalogue-more"
-                            :disabled="busy"
+                            :disabled="busy || cancelling"
                             @click="load(true)"
                         >
                             Load more bookings
@@ -338,11 +358,19 @@ void load();
                         <p v-if="selected.hasMoreEvents" class="checkout-note">
                             Showing the 20 most recent events.
                         </p>
-                        <p class="checkout-note">
-                            Read-only booking view. Cancellation and other lifecycle actions are not
-                            available here yet.
-                        </p>
-                        <button class="text-link" :disabled="busy" @click="selected = null">
+                        <StaffBookingCancellation
+                            :key="selected.id"
+                            :booking-id="selected.id"
+                            :status="selected.status"
+                            @busy="cancelling = $event"
+                            @cancelled="afterCancellation"
+                            @reload="open(selected.id)"
+                        />
+                        <button
+                            class="text-link"
+                            :disabled="busy || cancelling"
+                            @click="selected = null"
+                        >
                             Close details
                         </button>
                     </section>

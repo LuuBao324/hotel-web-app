@@ -2338,3 +2338,47 @@ em {
         order: -1;
     }
 }
+.booking-cancellation {
+    margin-block: 28px;
+    border-block: 1px solid var(--line);
+    padding-bottom: 24px;
+}
+.booking-cancellation p {
+    line-height: 1.7;
+    margin-block: 12px;
+}
+.booking-cancellation .guest-fields {
+    margin-top: 20px;
+}
+.booking-cancellation textarea {
+    width: 100%;
+    resize: vertical;
+    min-height: 100px;
+    border: 1px solid var(--line);
+    padding: 12px;
+    background: white;
+}
+.booking-cancellation fieldset {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+}
+.cancellation-ack {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    line-height: 1.6;
+    margin-block: 20px;
+}
+.cancellation-ack input {
+    margin-top: 6px;
+    flex-shrink: 0;
+}
+.button-cancel {
+    background: #7a332b;
+    color: white;
+    margin-bottom: 20px;
+}
+.button-cancel:hover {
+    background: #60251f;
+}

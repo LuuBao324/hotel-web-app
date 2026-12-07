@@ -9,6 +9,9 @@ const cursor = z
     .transform((value) => ({ checkIn: value.slice(0, 10), id: value.slice(11) }))
     .pipe(z.object({ checkIn: z.iso.date(), id: uuid }));
 export const staffBookingParamsSchema = z.object({ id: uuid }).strict();
+export const staffCancellationSchema = z
+    .object({ reason: z.string().trim().min(1).max(500) })
+    .strict();
 export const staffBookingsQuerySchema = z
     .object({
         arrivalFrom: z.iso.date(),

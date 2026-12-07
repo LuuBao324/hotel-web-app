@@ -2,7 +2,7 @@
 
 Updated: 7 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; guest access, cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; staff cancellation with atomic allocation release is implemented; guest access/cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
@@ -193,7 +193,7 @@ Do not add a property ID to every row for hypothetical multiple hotels. Multi-pr
 
 ## 3 Booking agreement and allocations
 
-Staff arrival reads now use bounded keyset pagination ordered by `(check_in, id)`. Migration `20261207000200_add_booking_arrival_index` adds this index for queries without a status filter; the existing `(status, check_in, id)` index supports filtered lists. Detail reads use a repeatable-read snapshot and accepted booking data. No booking lifecycle write is added by this read-only increment.
+Staff arrival reads now use bounded keyset pagination ordered by `(check_in, id)`. Migration `20261207000200_add_booking_arrival_index` adds this index for queries without a status filter; the existing `(status, check_in, id)` index supports filtered lists. Detail reads use a repeatable-read snapshot and accepted booking data. Staff cancellation is a separate explicit action described below.
 
 Migration `20261204000100_add_booking_schema` adds these three tables without rewriting catalogue data. PostgreSQL enums restrict booking status to `CONFIRMED`/`CANCELLED` and event type to `CREATED`/`CANCELLED`. Checks enforce a 1–30-night stay, positive guests, nonblank bounded contact/snapshot fields, VND, nonnegative totals equal to the room subtotal for this MVP, a policy object with a nonblank string `version`, coherent cancellation timestamps and valid event transition shapes. Public references are unique.
 
@@ -215,7 +215,7 @@ The service validates that nightly rows cover exactly `[check_in, check_out)`, m
 
 Status transitions are `CONFIRMED -> CANCELLED`. Creation commits directly as `CONFIRMED`; there is no pending hold or payment state. Staff check-in, checkout, no-show, date amendments, and partial cancellation are later increments. Neither public nor admin APIs accept arbitrary status patches.
 
-The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms. Demo policy `demo-flexible-v1` sets the free-cancellation deadline to 18:00 Asia/Ho_Chi_Minh on the day before arrival; only calculation/snapshotting exists, not the cancellation action. Production taxes and commercial terms require a separate decision.
+The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms. Demo policy `demo-flexible-v1` sets the free-cancellation deadline to 18:00 Asia/Ho_Chi_Minh on the day before arrival; staff cancellation now enforces the saved deadline; guest cancellation remains planned. Production taxes and commercial terms require a separate decision.
 
 ## 4 Inventory authority and indexes
 
@@ -243,7 +243,7 @@ Primary and unique keys already create supporting indexes. Add indexes for other
 
 ## 5 Shared transaction protocol
 
-Creation is implemented internally in `bookings.service.ts` with a shared Prisma client and server-owned policy dependency. Cancellation and admin writers below describe their required future protocol. Tests currently coordinate two independent client pools, not two HTTP processes. Search now subtracts active nightly allocations in its consistent read snapshot.
+Creation is implemented internally in `bookings.service.ts` with a shared Prisma client and server-owned policy dependency. Staff cancellation and ADMIN daily-rate/inventory writers now implement the shared protocol below. Tests currently coordinate two independent client pools, not two HTTP processes. Search now subtracts active nightly allocations in its consistent read snapshot.
 
 All supply-changing application paths must follow this lock hierarchy:
 
@@ -264,6 +264,8 @@ Recheck publication, occupancy, current hotel date, every inventory/rate row, st
 Commit before returning confirmation. Set transaction and lock timeouts; handle known deadlock/serialization failures with bounded whole-transaction retries using the same idempotency key. Never call email, queue, or other network providers while holding inventory locks. Locks coordinate different API processes; an in-memory mutex cannot replace them. [PostgreSQL row locking and deadlocks](https://www.postgresql.org/docs/18/explicit-locking.html)
 
 ### Cancel a booking
+
+Staff cancellation is implemented for ADMIN and RECEPTIONIST, with no deadline override. It uses the shared staff lock before the hierarchy below and checks the saved deadline using database time after nightly lock waits. A partially released or incomplete confirmed allocation set is rejected for review. Preview and command contracts are documented in [README](../README.md#staff-cancellation). Guest-scoped cancellation, grant revocation and outbox writes remain planned because those tables/workflows are not implemented yet.
 
 Verify booking-scoped access or staff permission, acquire locks using the shared hierarchy, and recheck authorization, status, and the snapshotted cancellation deadline using current server/database time. A policy-eligible `CONFIRMED` booking transitions to `CANCELLED`. Set `released_at` on its active nights, append one cancellation event, revoke guest action grants as appropriate, and add notification intent when available, in the same transaction.
 

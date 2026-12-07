@@ -1,0 +1,190 @@
+import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
+import { HttpError } from '../../shared/errors/http-error.js';
+import { getStayDates } from '../../shared/utils/stay-dates.js';
+import { assertStaffPermissions } from '../identity/identity.permissions.js';
+import { cancellationDecision } from './booking-cancellation.js';
+
+const receiptFields = {
+    id: true,
+    reference: true,
+    status: true,
+    cancelledAt: true,
+} satisfies Prisma.BookingSelect;
+function missing(): never {
+    throw new HttpError(404, 'BOOKING_NOT_FOUND', 'The requested booking does not exist.');
+}
+function allocationConflict(): never {
+    throw new HttpError(
+        409,
+        'BOOKING_ALLOCATION_CONFLICT',
+        'This booking has inconsistent nightly allocations and requires review. No changes were made.',
+    );
+}
+export function createStaffCancellationService(database: PrismaClient) {
+    return {
+        preview(id: string) {
+            return database.$transaction(
+                async (tx) => {
+                    const booking = await tx.booking.findUnique({
+                        where: { id },
+                        select: {
+                            ...receiptFields,
+                            checkIn: true,
+                            checkOut: true,
+                            cancellationDeadlineAt: true,
+                            nights: {
+                                where: { releasedAt: null },
+                                select: { stayDate: true },
+                                orderBy: { stayDate: 'asc' },
+                            },
+                        },
+                    });
+                    if (!booking) missing();
+                    const clock = await tx.$queryRaw<
+                        { now: Date }[]
+                    >`SELECT clock_timestamp() AS now`;
+                    const decision = cancellationDecision(
+                        booking.status,
+                        booking.cancellationDeadlineAt,
+                        clock[0].now,
+                    );
+                    const dates = getStayDates(
+                        booking.checkIn.toISOString().slice(0, 10),
+                        booking.checkOut.toISOString().slice(0, 10),
+                    );
+                    if (
+                        decision.canCancel &&
+                        (booking.nights.length !== dates.length ||
+                            booking.nights.some(
+                                (night, index) =>
+                                    night.stayDate.toISOString().slice(0, 10) !== dates[index],
+                            ))
+                    )
+                        allocationConflict();
+                    return {
+                        bookingId: booking.id,
+                        reference: booking.reference,
+                        status: booking.status,
+                        ...decision,
+                        deadlineAt: booking.cancellationDeadlineAt,
+                        evaluatedAt: clock[0].now,
+                        nightsToRelease: decision.canCancel ? booking.nights.length : 0,
+                    };
+                },
+                { isolationLevel: 'RepeatableRead' },
+            );
+        },
+        async cancel(id: string, reason: string, staffId: string) {
+            try {
+                return await database.$transaction(
+                    async (tx) => {
+                        await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
+                        await tx.$executeRaw`SET LOCAL statement_timeout = '8s'`;
+                        await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR SHARE`;
+                        const staff = await tx.staffUser.findUnique({
+                            where: { id: staffId },
+                            select: { role: true, isActive: true },
+                        });
+                        assertStaffPermissions(staff, ['ADMIN', 'RECEPTIONIST']);
+                        // Only immutable routing data is read before locks. Re-read the booking after locking.
+                        const locator = await tx.booking.findUnique({
+                            where: { id },
+                            select: { roomTypeId: true },
+                        });
+                        if (!locator) missing();
+                        await tx.$queryRaw`SELECT id FROM room_types WHERE id = ${locator.roomTypeId} FOR SHARE`;
+                        await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
+                        const booking = await tx.booking.findUnique({ where: { id } });
+                        if (!booking) missing();
+                        if (booking.status === 'CANCELLED') {
+                            return {
+                                bookingId: booking.id,
+                                reference: booking.reference,
+                                status: booking.status,
+                                cancelledAt: booking.cancelledAt,
+                            };
+                        }
+                        const inventory = await tx.$queryRaw<{ stay_date: Date }[]>`
+                        SELECT stay_date FROM room_inventory_days
+                        WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date
+                        ORDER BY room_type_id, stay_date FOR UPDATE`;
+                        const nights = await tx.bookingNight.findMany({
+                            where: { bookingId: id },
+                            orderBy: { stayDate: 'asc' },
+                        });
+                        const dates = getStayDates(
+                            booking.checkIn.toISOString().slice(0, 10),
+                            booking.checkOut.toISOString().slice(0, 10),
+                        );
+                        if (
+                            inventory.length !== dates.length ||
+                            nights.length !== dates.length ||
+                            nights.some(
+                                (night, index) =>
+                                    night.releasedAt !== null ||
+                                    night.stayDate.toISOString().slice(0, 10) !== dates[index],
+                            )
+                        )
+                            allocationConflict();
+                        // Check real database time after waiting on all inventory locks, never the preview time.
+                        const clock = await tx.$queryRaw<
+                            { now: Date }[]
+                        >`SELECT clock_timestamp() AS now`;
+                        if (
+                            !cancellationDecision(
+                                booking.status,
+                                booking.cancellationDeadlineAt,
+                                clock[0].now,
+                            ).canCancel
+                        )
+                            throw new HttpError(
+                                409,
+                                'CANCELLATION_DEADLINE_PASSED',
+                                'The accepted cancellation deadline has passed. This booking was not cancelled.',
+                            );
+                        const released = await tx.bookingNight.updateMany({
+                            where: { bookingId: id, releasedAt: null },
+                            data: { releasedAt: clock[0].now },
+                        });
+                        if (released.count !== dates.length) allocationConflict();
+                        const cancelled = await tx.booking.update({
+                            where: { id },
+                            data: { status: 'CANCELLED', cancelledAt: clock[0].now },
+                            select: receiptFields,
+                        });
+                        await tx.bookingEvent.create({
+                            data: {
+                                bookingId: id,
+                                eventType: 'CANCELLED',
+                                previousStatus: 'CONFIRMED',
+                                newStatus: 'CANCELLED',
+                                reason,
+                                staffUserId: staffId,
+                                createdAt: clock[0].now,
+                            },
+                        });
+                        return {
+                            bookingId: cancelled.id,
+                            reference: cancelled.reference,
+                            status: cancelled.status,
+                            cancelledAt: cancelled.cancelledAt,
+                        };
+                    },
+                    { isolationLevel: 'ReadCommitted', maxWait: 5000, timeout: 15000 },
+                );
+            } catch (error) {
+                if (
+                    error instanceof Prisma.PrismaClientKnownRequestError &&
+                    error.code === 'P2010' &&
+                    error.meta?.code === '55P03'
+                )
+                    throw new HttpError(
+                        503,
+                        'BOOKING_BUSY',
+                        'This booking is busy. Reload it before trying again.',
+                    );
+                throw error;
+            }
+        },
+    };
+}

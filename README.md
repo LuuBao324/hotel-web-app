@@ -4,7 +4,7 @@ A hotel booking portfolio project built incrementally with Vue 3, Express, TypeS
 
 ## Project status
 
-The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management and protected staff booking reads are implemented; guest retrieval and cancellation remain planned.
+The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management and protected staff booking reads are implemented; guest retrieval and guest cancellation remain planned; staff cancellation is implemented.
 
 Run the frontend and backend using the local setup below to preview the design. The search form calls `GET /api/v1/availability`; the detail page displays each occupied night's rate. Images are illustrative, not photographs of a real property. Generation briefs and asset paths are recorded in [image provenance](frontend/public/images/provenance.json). Original PNGs are used for the local design preview; image compression and responsive delivery remain deployment work.
 
@@ -240,7 +240,7 @@ Example body below is illustrative. First search availability, then use an actua
 }
 ```
 
-Success and matching replay both return HTTP 201 with `{ "data": { "bookingId", "reference", "status", "totalVnd", "currency" } }` (field names shown schematically). `totalVnd` is a decimal string; the response uses `Cache-Control: no-store` and contains no guest contact details. The service result, not request fields, supplies the response. There is no booking lookup or cancellation endpoint, and the reference alone does not authorize management.
+Success and matching replay both return HTTP 201 with `{ "data": { "bookingId", "reference", "status", "totalVnd", "currency" } }` (field names shown schematically). `totalVnd` is a decimal string; the response uses `Cache-Control: no-store` and contains no guest contact details. The service result, not request fields, supplies the response. There is no public guest booking lookup or cancellation endpoint, and the reference alone does not authorize management.
 
 | Status | Code                               | Meaning                                                       |
 | ------ | ---------------------------------- | ------------------------------------------------------------- |
@@ -269,7 +269,7 @@ Run `npm test` from `frontend` with Node.js 22.21.0 or newer for request-recover
 
 ## Staff authentication API
 
-The backend identity foundation, Vue staff sign-in page and Pinia session integration are implemented. ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented for ADMIN and RECEPTIONIST, while lifecycle actions remain planned. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
+The backend identity foundation, Vue staff sign-in page and Pinia session integration are implemented. ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented for ADMIN and RECEPTIONIST, with policy-eligible staff cancellation also implemented. There is no public staff registration, default admin password, password reset or password-change endpoint. Guest booking access is a separate future feature.
 
 Provision a staff account out of band from `backend`, after migration. This PowerShell example prompts for a password without displaying it or putting it in command history:
 
@@ -367,7 +367,26 @@ Rows are ordered by `(check_in ASC, id ASC)`. The cursor is the last date and UU
 
 Details add guest email/phone, `roomSubtotalVnd`, `policySnapshot`, `cancellationDeadlineAt`, `createdAt`, `cancelledAt`, ordered `nights` (`date`, `priceVnd`, `releasedAt`), the 20 most recent `events` (`eventType`, `previousStatus`, `newStatus`, `reason`, `createdAt`) and `hasMoreEvents`. Details use a repeatable-read transaction so the agreement, allocations and history come from one snapshot. Snapshotted room names, nightly prices and policies are shown rather than current catalogue/rate data. Hotel dates use `YYYY-MM-DD`; timestamp responses are UTC instants and the UI formats them in `Asia/Ho_Chi_Minh`.
 
-These routes are read-only. They do not expose generic status updates, guest-contact edits, cancellation, check-in, physical room assignment or full event-history pagination. The UI clears private data on logout/account change, hides it during session coordination, and handles loading, validation, empty, missing and retry states. HTTP/PostgreSQL tests cover both roles, unauthenticated and disabled-account access, tied-date pagination, filter intersection, strict inputs, accepted-price preservation and private DTO boundaries.
+These routes are read-only. They do not expose generic status updates, guest-contact edits, check-in, physical room assignment or full event-history pagination. Staff cancellation uses the separate explicit action below. The UI clears private data on logout/account change, hides it during session coordination, and handles loading, validation, empty, missing and retry states. HTTP/PostgreSQL tests cover both roles, unauthenticated and disabled-account access, tied-date pagination, filter intersection, strict inputs, accepted-price preservation and private DTO boundaries.
+
+### Staff cancellation
+
+Open a confirmed booking and choose **Review cancellation**. Both ADMIN and RECEPTIONIST follow the accepted cancellation deadline; there is no administrator override. The preview displays the deadline and number of occupied nights that would be released. It does not reserve eligibility or change inventory. Staff must enter a trimmed reason of 1–500 characters and explicitly acknowledge cancelling the whole stay before submitting. Avoid sensitive information in reasons. Notifications are not implemented; the success message explicitly states that no email was sent.
+
+| Method | Endpoint                                          | Contract                                                                                                                                                                                                                                              |
+| ------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/staff/bookings/:id/cancellation-preview` | Returns `{ data: { bookingId, reference, status, canCancel, unavailableReason, deadlineAt, evaluatedAt, nightsToRelease } }` from a repeatable-read snapshot. Reasons are `ALREADY_CANCELLED`, `DEADLINE_PASSED`, or `null` when eligible.            |
+| POST   | `/api/v1/staff/bookings/:id/cancellation`         | Requires the configured Origin, JSON body exactly `{ "reason": "Guest requested cancellation" }`, a valid Bearer token and current staff permission. Returns 200 `{ data: { bookingId, reference, status: "CANCELLED", cancelledAt } }` after commit. |
+
+The command rechecks current staff permission under a shared staff row lock, then takes the parent room-type shared lock, the booking's exclusive lock and nightly inventory locks in date order. The first lookup reads only immutable room-type routing data; the booking is read again after locking. Eligibility uses the saved `cancellation_deadline_at` and `clock_timestamp()` after all inventory locks are acquired. Cancellation is permitted strictly before the deadline; equal timestamps are rejected. The current catalogue, publication state and current policy version do not change an accepted agreement.
+
+One transaction marks every occupied booking night as released, changes CONFIRMED to CANCELLED and appends one event with the verified staff ID, trimmed reason and the same cancellation timestamp. It does not increment allotment or change blocked/stop-sell values: availability already subtracts unreleased allocations. Nightly prices, totals, accepted terms and history are retained. There are no online payments or refunds. An incomplete or partially released allocation set returns 409 `BOOKING_ALLOCATION_CONFLICT` for review, with no additional changes.
+
+Repeated or concurrent authorized requests return the original cancellation receipt without another release or event, even after the deadline. A changed retry reason does not replace the original event/actor. No separate idempotency key is required because the locked booking has a single allowed cancellation transition. Missing bookings return 404, invalid IDs/bodies 422, expired policy 409 `CANCELLATION_DEADLINE_PASSED`, and recognized lock timeouts 503 `BOOKING_BUSY`. Authorization, Origin and JSON failures retain the shared 401/403/415 behavior.
+
+The frontend never automatically replays a connection failure or malformed save response. It requires a fresh booking read before another attempt; a confirmed cancellation remains reported even if reloading details fails. Session recovery may retry a rejected 401 once under the existing account, after authorization was rejected before mutation. The read-only list/detail endpoints remain available independently of this action. Guest access grants, guest cancellation, full event-history pagination, email jobs and deadline overrides remain separate work. This increment adds no migration or dependency.
+
+Real PostgreSQL tests cover repeated/concurrent cancellation, final-room rebooking after release, cancellation versus inventory edits in both lock orders, deadline expiry while waiting on inventory locks, event-write rollback, invalid allocations, actor attribution and unauthorized/disabled staff. Frontend tests verify explicit action payloads, receipt validation and unknown-result handling; browser checks use a fictional booking and staff account only.
 
 ## Staff web session
 
@@ -397,7 +416,7 @@ Commit a coherent change after reviewing its diff and running relevant checks. P
 
 ## First implementation milestone
 
-The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. ADMIN room-type and daily-rate/inventory management are also implemented. Staff booking list/detail reads are also implemented. Booking lifecycle actions, secure guest retrieval and cancellation will follow in separate increments. The complete booking feature is not release-ready.
+The database-backed list, responsive hotel home and room-detail pages, dated availability UI, local pay-at-hotel checkout, booking-creation API and backend staff identity foundation are implemented. ADMIN room-type and daily-rate/inventory management are also implemented. Staff booking list/detail reads are also implemented. Policy-eligible staff cancellation is implemented. Other lifecycle actions, secure guest retrieval and guest cancellation will follow in separate increments. The complete booking feature is not release-ready.
 
 ## Planning documents
 
@@ -407,4 +426,4 @@ The database-backed list, responsive hotel home and room-detail pages, dated ava
 - [Technology stack](docs/tech-stack.md) records current tooling and deferred services.
 - [Database design](docs/database-design.md) defines the target ERD, allocation protocol, constraints, indexes and scaling verification gates.
 
-The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Staff authentication is implemented; guest retrieval, cancellation, notification and deployment remain planned. No measured throughput guarantee has been established.
+The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Staff authentication is implemented; guest retrieval/cancellation, notification and deployment remain planned. No measured throughput guarantee has been established.

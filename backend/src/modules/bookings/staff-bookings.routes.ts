@@ -1,13 +1,21 @@
 import { Router } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { IdentityService } from '../identity/identity.service.js';
-import { requireStaff } from '../identity/identity.middleware.js';
+import { requireStaff, requireWebOrigin } from '../identity/identity.middleware.js';
+import { createStaffCancellationService } from './staff-cancellation.service.js';
 import { createStaffBookingsController } from './staff-bookings.controller.js';
 import { createStaffBookingsService } from './staff-bookings.service.js';
 
-export function createStaffBookingsRouter(database: PrismaClient, identity: IdentityService) {
+export function createStaffBookingsRouter(
+    database: PrismaClient,
+    identity: IdentityService,
+    origin: string,
+) {
     const router = Router();
-    const controller = createStaffBookingsController(createStaffBookingsService(database));
+    const controller = createStaffBookingsController(
+        createStaffBookingsService(database),
+        createStaffCancellationService(database),
+    );
     router.use((_req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
         next();
@@ -15,5 +23,7 @@ export function createStaffBookingsRouter(database: PrismaClient, identity: Iden
     router.use(requireStaff(identity, ['ADMIN', 'RECEPTIONIST']));
     router.get('/', controller.list);
     router.get('/:id', controller.detail);
+    router.get('/:id/cancellation-preview', controller.cancellationPreview);
+    router.post('/:id/cancellation', requireWebOrigin(origin), controller.cancel);
     return router;
 }

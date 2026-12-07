@@ -103,3 +103,74 @@ test('booking reads reject malformed private data and preserve authorization err
         globalThis.fetch = original;
     }
 });
+
+test('cancellation preview and command use the explicit action, validate receipts and never replay an uncertain result', async () => {
+    const original = globalThis.fetch;
+    const calls = [];
+    const preview = {
+        bookingId: booking.id,
+        reference: booking.reference,
+        status: 'CONFIRMED',
+        canCancel: true,
+        unavailableReason: null,
+        deadlineAt: detail.cancellationDeadlineAt,
+        evaluatedAt: detail.createdAt,
+        nightsToRelease: 1,
+    };
+    const receipt = {
+        bookingId: booking.id,
+        reference: booking.reference,
+        status: 'CANCELLED',
+        cancelledAt: '2026-12-08T00:00:00Z',
+    };
+    try {
+        globalThis.fetch = async (url, options) => {
+            calls.push({ url, ...options });
+            return Response.json({
+                data: url.endsWith('cancellation-preview') ? preview : receipt,
+            });
+        };
+        assert.deepEqual(await staffBookingsApi.cancellationPreview('access', booking.id), preview);
+        assert.deepEqual(
+            await staffBookingsApi.cancel('access', booking.id, 'Guest requested cancellation'),
+            receipt,
+        );
+        assert.equal(calls[0].method, 'GET');
+        assert.equal(calls[1].url, `/api/v1/staff/bookings/${booking.id}/cancellation`);
+        assert.equal(calls[1].method, 'POST');
+        assert.equal(calls[1].headers['Content-Type'], 'application/json');
+        assert.deepEqual(JSON.parse(calls[1].body), { reason: 'Guest requested cancellation' });
+        assert.equal(calls[1].cache, 'no-store');
+        let attempts = 0;
+        globalThis.fetch = async () => {
+            attempts++;
+            throw Error('Connection lost after send');
+        };
+        await assert.rejects(staffBookingsApi.cancel('access', booking.id, 'Test'), {
+            code: 'RESULT_UNKNOWN',
+        });
+        assert.equal(attempts, 1);
+        globalThis.fetch = async () =>
+            Response.json({ data: { ...receipt, bookingId: 'another-booking' } });
+        await assert.rejects(staffBookingsApi.cancel('access', booking.id, 'Test'), {
+            code: 'INVALID_RESPONSE',
+        });
+        globalThis.fetch = async () =>
+            Response.json({ data: { ...preview, unavailableReason: 'DEADLINE_PASSED' } });
+        await assert.rejects(staffBookingsApi.cancellationPreview('access', booking.id), {
+            code: 'INVALID_RESPONSE',
+        });
+        globalThis.fetch = async () =>
+            Response.json(
+                { code: 'CANCELLATION_DEADLINE_PASSED', message: 'SQL details' },
+                { status: 409 },
+            );
+        await assert.rejects(
+            staffBookingsApi.cancel('access', booking.id, 'Test'),
+            (error) =>
+                error.code === 'CANCELLATION_DEADLINE_PASSED' && !error.message.includes('SQL'),
+        );
+    } finally {
+        globalThis.fetch = original;
+    }
+});
