@@ -17,6 +17,7 @@ import { RouterLink } from 'vue-router';
                 <RouterLink :to="{ name: 'home', hash: '#rooms' }">Rooms &amp; suites</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#our-story' }">Our story</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#plan-stay' }">Plan a stay</RouterLink>
+                <RouterLink :to="{ name: 'staff-login' }">Staff sign in</RouterLink>
             </nav>
         </div>
         <div class="footer-bottom page-width">

@@ -142,4 +142,4 @@ Do not add checkout holds merely because the old architecture contains them. Imm
 - Prefer existing project tools over adding a dependency for a small task. Keep comments focused on non-obvious reasons and invariants.
 - Do not commit, push, delete data, or rewrite Git history unless the user requests it. Routine local edits and relevant checks do not require an extra approval step.
 - Do not delegate to sub-agents unless the user explicitly requests delegation or applicable instructions require it.
-- The catalogue, dated availability, guest checkout/booking creation, backend staff identity foundation and CI are implemented. Staff UI, protected management operations, guest verification, cancellation and notifications remain planned. Follow the aligned planning documents for subsequent requested increments.
+- The catalogue, dated availability, guest checkout/booking creation, backend staff identity, staff sign-in/session UI and CI are implemented. Protected management operations, guest verification, cancellation and notifications remain planned. Follow the aligned planning documents for subsequent requested increments.

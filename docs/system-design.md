@@ -1,12 +1,12 @@
 # Hotel Website System Design
 
-Updated: 6 December 2026. Status: MVP architecture baseline.
+Updated: 7 December 2026. Status: MVP architecture baseline.
 
 ## 1 Architecture and implementation status
 
 Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
 
-The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Staff UI, protected management operations, guest retrieval, cancellation, notification delivery and public deployment remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
+The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Vue staff sign-in/session UI is implemented. Protected management operations, guest retrieval, cancellation, notification delivery and public deployment remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
 
 ## 2 Runtime topology
 
@@ -55,7 +55,7 @@ For new endpoints, use intentional status codes: validation 422, unauthenticated
 
 Use short-lived JWT access tokens and rotating opaque refresh tokens for staff. Store token hashes and token-family state in PostgreSQL. Browser access tokens stay in memory; refresh tokens use HttpOnly cookies with production HTTPS/Secure settings and appropriate SameSite, path, origin and CSRF controls.
 
-The backend foundation implements five-minute HS256 JWTs and 30-day fixed refresh families. POST identity actions require exact `WEB_ORIGIN` and JSON input. Refresh cookies are SameSite=Strict with path `/api/v1/staff/auth`; Secure is enabled in production. A PostgreSQL family-root lock serializes rotation, reuse and logout, and reuse revocation commits before 401. Logout/reuse leave already-issued JWTs valid until expiry for active staff. The future Vue session store must serialize refresh calls and coordinate tabs; a lost refresh response requires login again.
+The backend foundation implements five-minute HS256 JWTs and 30-day fixed refresh families. POST identity actions require exact `WEB_ORIGIN` and JSON input. Refresh cookies are SameSite=Strict with path `/api/v1/staff/auth`; Secure is enabled in production. A PostgreSQL family-root lock serializes rotation, reuse and logout, and reuse revocation commits before 401. Logout/reuse leave already-issued JWTs valid until expiry for active staff. The Vue session client serializes same-origin tab cookie mutations with Web Locks and shares refresh promises within a tab. A non-secret localStorage marker detects interrupted mutations and distributes logout/account-switch events; credentials and staff identity are not persisted. An uncertain refresh requires login again, while an uncertain logout must be retried before another login. Route guards improve navigation; current status/role checks remain authoritative on the server. Management screens and API writes are separate increments.
 
 Load the current staff status and role for every protected operation. PostgreSQL remains authoritative for disabled accounts and permission changes. Guest management requires a separate expiring booking-scoped credential after email verification; a public reference never authorizes access.
 

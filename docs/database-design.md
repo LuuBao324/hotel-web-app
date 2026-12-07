@@ -1,8 +1,8 @@
 # Hotel Database Design
 
-Updated: 6 December 2026. Status: implementation baseline and remaining target design.
+Updated: 7 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints are implemented; staff UI, guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; guest access, cancellation, admin writes and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 

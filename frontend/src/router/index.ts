@@ -3,6 +3,8 @@ import { nextTick } from 'vue';
 import HomeView from '../views/public/HomeView.vue';
 import RoomDetailView from '../views/public/RoomDetailView.vue';
 import BookingView from '../views/public/BookingView.vue';
+import { pinia } from '../stores';
+import { useStaffSession } from '../stores/staff-session';
 
 export const router = createRouter({
     history: createWebHistory(),
@@ -20,6 +22,18 @@ export const router = createRouter({
         return { top: 0 };
     },
     routes: [
+        {
+            path: '/staff/login',
+            name: 'staff-login',
+            component: () => import('../views/admin/StaffLoginView.vue'),
+            meta: { staffArea: true },
+        },
+        {
+            path: '/staff',
+            name: 'staff-home',
+            component: () => import('../views/admin/StaffHomeView.vue'),
+            meta: { staffArea: true, requiresStaff: true },
+        },
         { path: '/reserve/:id', name: 'booking', component: BookingView },
         {
             path: '/',
@@ -32,4 +46,13 @@ export const router = createRouter({
             component: RoomDetailView,
         },
     ],
+});
+
+router.beforeEach(async (to) => {
+    if (!to.meta.staffArea) return true;
+    const session = useStaffSession(pinia);
+    const authenticated = await session.ensure();
+    if (to.meta.requiresStaff && !authenticated) return { name: 'staff-login' };
+    if (to.name === 'staff-login' && authenticated) return { name: 'staff-home' };
+    return true;
 });

@@ -1654,6 +1654,310 @@ em {
         margin-top: 8px;
     }
 }
+.app-starting {
+    min-height: 100vh;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 20px;
+}
+.staff-shell {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+.staff-header {
+    min-height: 100px;
+    display: flex;
+    align-items: center;
+    padding: 20px 48px;
+    gap: 30px;
+    border-bottom: 1px solid var(--line);
+}
+.staff-area-label {
+    margin-left: 8px;
+    padding-left: 28px;
+    border-left: 1px solid var(--line);
+    font-size: 0.75rem;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+}
+.staff-header nav {
+    margin-left: auto;
+    display: flex;
+    gap: 25px;
+    align-items: center;
+}
+.staff-header .button {
+    min-height: 44px;
+    padding: 9px 23px;
+}
+.staff-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 27px 48px;
+    border-top: 1px solid var(--line);
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-top: auto;
+}
+.staff-login-layout {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    min-height: 740px;
+    flex: 1;
+}
+.staff-login-story {
+    position: relative;
+    background: var(--olive);
+    color: var(--paper);
+    display: flex;
+    align-items: flex-end;
+    padding: 60px;
+    overflow: hidden;
+}
+.staff-login-story > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    position: absolute;
+    inset: 0;
+}
+.staff-login-story::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, rgba(15, 32, 23, 0.85), rgba(15, 32, 23, 0.12) 90%);
+}
+.staff-login-story > div {
+    z-index: 1;
+    position: relative;
+}
+.staff-login-story h1 {
+    font-size: clamp(2.8rem, 4.3vw, 4.8rem);
+    line-height: 1.08;
+    letter-spacing: -0.04em;
+    margin-block: 24px;
+}
+.staff-login-story > div > p:last-child {
+    color: #e2e6db;
+}
+.staff-login-form {
+    width: min(100%, 530px);
+    margin: auto;
+    padding: 60px 50px;
+}
+.staff-login-form h2 {
+    font-size: clamp(2.8rem, 4vw, 4rem);
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    margin-block: 20px 25px;
+}
+.staff-login-form h2 em,
+.staff-welcome h1 em {
+    color: #7a806b;
+}
+.staff-login-form > p:not(.eyebrow) {
+    color: var(--muted);
+}
+.staff-login-form .guest-fields {
+    margin-block: 30px 25px;
+}
+.staff-password-field {
+    position: relative;
+    display: block;
+}
+.staff-password-field input {
+    padding-right: 65px;
+}
+.staff-password-field button {
+    position: absolute;
+    right: 12px;
+    top: 7px;
+    height: 38px;
+    background: transparent;
+    border: 0;
+    color: var(--ink);
+    font-size: 0.875rem;
+    min-width: 40px;
+}
+.staff-submit {
+    width: 100%;
+    gap: 12px;
+}
+.staff-login-help {
+    font-size: 0.875rem;
+    line-height: 1.8;
+    margin-top: 27px;
+}
+.staff-message {
+    padding: 14px 16px;
+    background: #eff0e8;
+    margin-top: 22px;
+    font-size: 0.875rem;
+}
+.staff-message-error {
+    color: #783c27;
+    background: #f4e9e1;
+}
+.staff-signout-retry {
+    margin-top: 25px;
+}
+.staff-signout-retry .button {
+    margin-top: 20px;
+}
+.staff-home {
+    padding-block: 65px 85px;
+}
+.staff-welcome {
+    max-width: 650px;
+    margin-bottom: 45px;
+}
+.staff-welcome h1 {
+    font-size: clamp(3rem, 5vw, 5rem);
+    line-height: 1.05;
+    letter-spacing: -0.04em;
+    margin-block: 20px 26px;
+}
+.staff-welcome > p:last-child {
+    color: var(--muted);
+}
+.staff-session-card {
+    max-width: 900px;
+    background: #f0f1eb;
+    border: 1px solid var(--line);
+    padding: 38px;
+}
+.staff-session-card h2 {
+    font-size: 2.4rem;
+    margin-block: 10px 20px;
+}
+.staff-session-card p {
+    color: var(--muted);
+}
+.staff-session-card .room-facts {
+    margin-block: 15px 25px;
+}
+.staff-session-card .room-facts dd {
+    overflow-wrap: anywhere;
+}
+.staff-session-card-heading {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    align-items: flex-start;
+}
+.staff-role-badge {
+    background: #dce3d5;
+    color: var(--olive);
+    padding: 7px 14px;
+    font-size: 0.875rem;
+}
+.staff-next-step {
+    border-top: 1px solid var(--line);
+    margin-top: 28px;
+    padding-top: 26px;
+}
+.staff-next-step h3 {
+    font-size: 1.75rem;
+    margin-block: 12px;
+}
+.staff-session-card > .button,
+.staff-session-card > .text-link {
+    margin-top: 25px;
+}
+.staff-session-loading {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding-block: 30px;
+}
+@media (max-width: 900px) {
+    .staff-header {
+        padding-inline: 28px;
+        gap: 20px;
+    }
+    .staff-area-label {
+        padding-left: 18px;
+    }
+    .staff-login-story {
+        padding: 35px;
+    }
+    .staff-login-form {
+        padding: 50px 30px;
+    }
+}
+@media (max-width: 650px) {
+    .staff-header {
+        min-height: 84px;
+        padding: 18px 20px;
+        gap: 15px;
+        flex-wrap: wrap;
+    }
+    .staff-header .wordmark {
+        font-size: 2rem;
+    }
+    .staff-area-label {
+        display: none;
+    }
+    .staff-header nav {
+        gap: 15px;
+        font-size: 0.875rem;
+    }
+    .staff-header .button {
+        padding: 9px 14px;
+    }
+    .staff-login-layout {
+        display: block;
+        min-height: 0;
+    }
+    .staff-login-story {
+        min-height: 245px;
+        padding: 30px 24px;
+    }
+    .staff-login-story h1 {
+        font-size: 2.7rem;
+        margin-block: 16px;
+    }
+    .staff-login-story > div > p:last-child {
+        display: none;
+    }
+    .staff-login-form {
+        padding: 40px 24px 50px;
+    }
+    .staff-footer {
+        display: block;
+        padding: 24px;
+    }
+    .staff-footer span {
+        display: block;
+        margin-block: 5px;
+    }
+    .staff-home {
+        padding-block: 40px 55px;
+    }
+    .staff-session-card {
+        padding: 24px;
+    }
+    .staff-session-card h2 {
+        font-size: 2rem;
+    }
+    .staff-session-card-heading {
+        display: block;
+    }
+    .staff-role-badge {
+        display: inline-block;
+        margin-bottom: 10px;
+    }
+    .staff-session-card .room-facts > div {
+        display: block;
+    }
+    .staff-session-card .room-facts dd {
+        text-align: left;
+        margin-top: 8px;
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
