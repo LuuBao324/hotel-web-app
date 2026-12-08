@@ -1,3 +1,4 @@
+import { createStaffCancellationService } from '../../src/modules/bookings/staff-cancellation.service.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
@@ -80,27 +81,11 @@ export async function runStaffBookingsChecks(
         );
         ids.push(booking.bookingId);
     }
-    // Test fixture only: the product does not expose a cancellation operation yet.
-    await database.$transaction(async (tx) => {
-        await tx.booking.update({
-            where: { id: ids[1] },
-            data: { status: 'CANCELLED', cancelledAt: new Date() },
-        });
-        await tx.bookingNight.updateMany({
-            where: { bookingId: ids[1] },
-            data: { releasedAt: new Date() },
-        });
-        await tx.bookingEvent.create({
-            data: {
-                bookingId: ids[1],
-                eventType: 'CANCELLED',
-                previousStatus: 'CONFIRMED',
-                newStatus: 'CANCELLED',
-                reason: 'Fictional cancelled fixture',
-                staffUserId: admin.id,
-            },
-        });
-    });
+    await createStaffCancellationService(database).cancel(
+        ids[1],
+        'Fictional cancelled fixture',
+        admin.id,
+    );
     const range = `arrivalFrom=${start}&arrivalTo=${addCalendarDays(start, 3)}`;
     function request(path: string, token: string | null = readerToken, method = 'GET') {
         return fetch(`${baseUrl}/api/v1/staff/bookings${path}`, {

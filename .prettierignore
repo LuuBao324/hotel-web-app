@@ -17,6 +17,8 @@
 **/.env.*
 **/.data/
 **/uploads/
+backend/.local/
+.github/modernize/.runtime/
 
 # Git directory placeholders
 **/.gitkeep

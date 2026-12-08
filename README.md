@@ -204,7 +204,7 @@ Migration `20261204000100_add_booking_schema` adds `bookings`, `booking_nights` 
 
 Bookings preserve contact, room-name, policy and whole-VND price snapshots. Composite FKs require each nightly allocation to reference both the correct parent room type and an existing inventory date. Database checks reject invalid stay lengths, negative amounts, unsupported currency, malformed policy versions, inconsistent cancellation timestamps and invalid event shapes. Booking totals use `BIGINT`; future API responses must serialize them as decimal strings. A SQL-managed partial index supports active allocation counts.
 
-The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. Staff actor linkage is deferred until staff identity is introduced. The creation transaction below adds service-level concurrency checks; cancellation, authorization and notification delivery remain separate increments.
+The integration suite applies all migrations in a temporary PostgreSQL database and checks booking constraints, price preservation, restricted history deletion and supported Prisma schema agreement. Staff actor linkage is implemented by the staff-identity migration. The creation transaction below adds service-level concurrency checks; cancellation, authorization and notification delivery remain separate increments.
 
 ## Booking creation service
 
@@ -216,7 +216,7 @@ The transaction claims a persisted operation/key pair, locks the room type and o
 
 Matching retries return the same booking identity and a minimal acknowledgement with `bookingId`, `reference`, `status`, decimal-string `totalVnd` and `currency`. A different request digest with the same key returns `IDEMPOTENCY_CONFLICT`. Replays do not return contact details or guest-management credentials. Price and policy changes return review conflicts; failures leave no successful key or partial allocation. Recognized deadlock/serialization failures retry at most twice; lock and statement waits are bounded.
 
-Real PostgreSQL tests synchronize two independent client pools behind an inventory lock to force concurrent final-room and duplicate-key attempts. They verify persisted counts, complete rollback on a sold-out night and an injected event-write failure, corrected retries, stop-sell, price/policy conflicts, invalid input, and updated availability. HTTP tests also cover creation, replay, conflicting payloads, final-room requests and safe body-parser errors. These run in one API process; two-process HTTP races and throughput benchmarks remain future verification. Guest verification, staff access, cancellation, distributed throttling and notification workers remain unimplemented; the booking feature is not release-ready.
+Real PostgreSQL tests synchronize two independent client pools behind an inventory lock to force concurrent final-room and duplicate-key attempts. They verify persisted counts, complete rollback on a sold-out night and an injected event-write failure, corrected retries, stop-sell, price/policy conflicts, invalid input, and updated availability. HTTP tests also cover creation, replay, conflicting payloads, final-room requests and safe body-parser errors. These run in one API process; two-process HTTP races and throughput benchmarks remain future verification. Guest verification, external email delivery and multi-process verification remain unimplemented; the booking feature is not release-ready.
 
 ## Booking HTTP API
 
@@ -371,7 +371,7 @@ These routes are read-only. They do not expose generic status updates, guest-con
 
 ### Staff cancellation
 
-Open a confirmed booking and choose **Review cancellation**. Both ADMIN and RECEPTIONIST follow the accepted cancellation deadline; there is no administrator override. The preview displays the deadline and number of occupied nights that would be released. It does not reserve eligibility or change inventory. Staff must enter a trimmed reason of 1–500 characters and explicitly acknowledge cancelling the whole stay before submitting. Avoid sensitive information in reasons. Notifications are not implemented; the success message explicitly states that no email was sent.
+Open a confirmed booking and choose **Review cancellation**. Both ADMIN and RECEPTIONIST follow the accepted cancellation deadline; there is no administrator override. The preview displays the deadline and number of occupied nights that would be released. It does not reserve eligibility or change inventory. Staff must enter a trimmed reason of 1–500 characters and explicitly acknowledge cancelling the whole stay before submitting. Avoid sensitive information in reasons. Notification intent is saved with cancellation. Email acceptance is handled separately and is not inferred from the cancellation response.
 
 | Method | Endpoint                                          | Contract                                                                                                                                                                                                                                              |
 | ------ | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -384,9 +384,73 @@ One transaction marks every occupied booking night as released, changes CONFIRME
 
 Repeated or concurrent authorized requests return the original cancellation receipt without another release or event, even after the deadline. A changed retry reason does not replace the original event/actor. No separate idempotency key is required because the locked booking has a single allowed cancellation transition. Missing bookings return 404, invalid IDs/bodies 422, expired policy 409 `CANCELLATION_DEADLINE_PASSED`, and recognized lock timeouts 503 `BOOKING_BUSY`. Authorization, Origin and JSON failures retain the shared 401/403/415 behavior.
 
-The frontend never automatically replays a connection failure or malformed save response. It requires a fresh booking read before another attempt; a confirmed cancellation remains reported even if reloading details fails. Session recovery may retry a rejected 401 once under the existing account, after authorization was rejected before mutation. The read-only list/detail endpoints remain available independently of this action. Guest access grants, guest cancellation, full event-history pagination, email jobs and deadline overrides remain separate work. This increment adds no migration or dependency.
+The frontend never automatically replays a connection failure or malformed save response. It requires a fresh booking read before another attempt; a confirmed cancellation remains reported even if reloading details fails. Session recovery may retry a rejected 401 once under the existing account, after authorization was rejected before mutation. The read-only list/detail endpoints remain available independently of this action. Guest access grants, guest cancellation, full event-history pagination, scheduled sending, provider webhooks and deadline overrides remain separate work. Local outbox processing is documented below. This increment adds no migration or dependency.
 
 Real PostgreSQL tests cover repeated/concurrent cancellation, final-room rebooking after release, cancellation versus inventory edits in both lock orders, deadline expiry while waiting on inventory locks, event-write rollback, invalid allocations, actor attribution and unauthorized/disabled staff. Frontend tests verify explicit action payloads, receipt validation and unknown-result handling; browser checks use a fictional booking and staff account only.
+
+## Local notification outbox
+
+Migration `20261207000300_add_notification_outbox` adds durable notification intent. New bookings insert BOOKING_CONFIRMED and first cancellations insert BOOKING_CANCELLED in the same transaction as booking state, allocations and history. A failed intent insert rolls that business transaction back; a later delivery failure does not change the committed booking. Replays do not enqueue another intent. Historical bookings are not backfilled.
+
+The LOCAL channel does **not send external emails** and needs no provider key. It installs no Resend SDK, Redis or BullMQ. The local worker resolves guest data from PostgreSQL and renders plain-text preview messages into private, ignored JSON files. The separate opt-in Resend worker is described below; guest verification/access is not implemented by either worker.
+
+From `backend`, with the same local `.env` as the API:
+
+```powershell
+npm run db:migrate
+npm run db:generate
+npm run notifications:work -- --once
+```
+
+Create a new fictional booking or cancel one to produce work, then run the command. It processes up to 20 due events and exits. Run it again for later events/retries; it is not a scheduled daemon and is not started with the API. Files appear at `backend/.local/mailbox/<outbox UUID>.json`, containing the fictional recipient, subject and text. They are not served over HTTP and are ignored by Git. Keep this folder private; mailbox/temp-file retention is manual in this development increment. The worker refuses production mode and non-loopback databases.
+
+The outbox stores only internal identifiers and lifecycle fields, with unique `(booking_id, event_type)`, a restricted booking FK and checks for attempt/lease/completion/error states. Claims use `FOR UPDATE SKIP LOCKED`, receive a random lease token, increment the attempt count and commit before reading message data or delivering. Leases expire after 60 seconds. Only the current unexpired lease owner can acknowledge success or record failure; stale workers cannot overwrite a newer result. Database time determines availability, lease expiry and completion. Booking creation/history timestamps also explicitly use database time rather than Prisma's application-clock defaults, avoiding clock-skew failures during rapid cancellation.
+
+Failed attempts back off for 30, 60, 120 and 240 seconds. After five attempts the event is retained as failed; an expired fifth lease also becomes failed on the next claim. Only allowlisted error codes are stored, never exception text or guest data. Console output contains aggregate processing counts only. To retry a retained failed event, inspect its UUID through the local database tools, then run:
+
+```powershell
+npm run notifications:work -- --retry <outbox-uuid>
+npm run notifications:work -- --once
+```
+
+Retry resets the attempt budget for that failed event; it cannot reset a completed or actively leased event. Confirmation must be processed before the same booking's cancellation can be claimed. A failed confirmation therefore blocks its cancellation notification until the failed confirmation is resolved. This ordering affects notifications only, never booking cancellation or inventory release.
+
+Templates use accepted room names, nightly prices, totals and policies. They describe the historical event even if the booking is already cancelled when a delayed confirmation is processed. The local sink publishes a complete temporary file through an atomic hard link; the final outbox-ID filename is never replaced. Identical retries reuse the file. Different content under that ID raises LOCAL_MESSAGE_CONFLICT for review. A crash after writing but before acknowledging can repeat delivery work, while leaving just one complete local message. The Resend adapter adds bounded provider deduplication and receipt persistence; this implementation does not claim exactly-once email delivery.
+
+Real isolated PostgreSQL tests cover atomic intent rollback, creation/cancellation replay, independent worker claims, per-booking ordering, retry/backoff/exhaustion, stale leases, lost acknowledgements, immutable message data, conflicting files, and an application clock intentionally two minutes ahead of the database. There are no notification administration endpoints or provider webhooks yet.
+
+## Opt-in Resend delivery
+
+Migration `20261208000100_add_resend_delivery` adds `delivery_channel`, `delivery_started_at`, `request_digest` and `provider_message_id` to the outbox. Existing events remain LOCAL. New events get their channel from the API's validated `NOTIFICATION_CHANNEL`, default LOCAL, when enqueued. Restart the API after changing it. Workers filter the persisted channel, so a local worker cannot consume a RESEND retry, and an external worker cannot resend a completed local preview. The partial pending index now starts with `delivery_channel`.
+
+The adapter uses Node.js native fetch against the fixed `https://api.resend.com/emails` endpoint with a 20-second timeout, JSON plain-text messages, TLS and rejected redirects. No SDK/dependency is added. Provider responses and API keys are never logged or saved in the outbox. Resend acceptance is not a guarantee of inbox delivery; bounce/delivery webhooks are not implemented.
+
+Keep credentials only in the backend's ignored `.env`, using the names from `.env.example`:
+
+```dotenv
+NOTIFICATION_CHANNEL=RESEND
+RESEND_API_KEY=replace-with-your-private-key
+RESEND_FROM_EMAIL=onboarding@resend.dev
+```
+
+The API only needs the channel to enqueue work. The Resend worker validates its key and sender before claiming a job. The default test sender can send to the email associated with your Resend account; other recipients require a verified sending domain and its sender address. See [Resend's test sender restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). For initial verification, create a fictional booking addressed to your own account email after restarting the API, locate that booking's RESEND outbox UUID in local database tools, and explicitly select it:
+
+```powershell
+# From backend; apply the migration before starting the updated API/worker.
+npm run db:migrate
+npm run db:generate
+npm run notifications:resend -- --id <outbox-uuid>
+```
+
+This command can send a real external email when deliberately run with valid credentials. It attempts one selected RESEND event and exits; it does not drain a backlog or run automatically with the API. No live email was sent during implementation checks. `idle` means the selected event is not currently claimable: it may have the wrong channel, already be completed/failed, not yet be due, have an active lease, or be waiting for confirmation-first ordering. Earlier LOCAL events are not converted or backfilled. Set `NOTIFICATION_CHANNEL=LOCAL` and restart the API to return new work to local preview mode; existing RESEND events retain their channel.
+
+Each request uses `Idempotency-Key: hotel-notification/<outbox UUID>`. Resend retains deduplication keys for [24 hours](https://resend.com/docs/dashboard/emails/idempotency-keys). Before making a request, the adapter validates its current unexpired outbox lease, persists a database-time start timestamp and hashes the exact request plus the credential. Changed sender, recipient, text or credentials after an attempted send produce permanent PROVIDER_CONFIG_CHANGED for operator review. This conservative credential check prevents moving an uncertain request to another Resend account; rotating a key on a pending attempted event also needs review. No plaintext credential or message payload is stored in these fields.
+
+Successful provider UUIDs are persisted before marking the outbox processed. If the worker crashes after saving that receipt, the next attempt acknowledges it without calling Resend again, even outside the deduplication window. If acceptance is uncertain and no receipt exists, automatic HTTP retries are allowed only within 23 hours of the first attempt, leaving a margin within the provider's 24-hour window. After that the event fails with PROVIDER_REVIEW_REQUIRED, including after a manual retry. Do not clear timestamps/digests or change channels to force a send; inspect the provider's records and resolve the delivery explicitly. These measures do not claim exactly-once external delivery.
+
+Network failures, malformed success responses, 429, 5xx and the documented concurrent_idempotent_requests 409 remain retryable under the existing backoff/attempt limits. Other HTTP rejections become retained failures immediately with RESEND_REJECTED. Only allowlisted codes are stored; provider error bodies are discarded. The local CLI's `--retry <UUID>` can requeue a failed event after its cause has been reviewed, but preserves the delivery timestamp, fingerprint and receipt. Confirmation must still be processed before cancellation, including when their persisted channels differ.
+
+Tests use real isolated PostgreSQL and injected HTTP responses exclusively: channel separation, targeted claims, fixed request headers/body, lost acknowledgement recovery, payload/key changes, expired provider windows, stale leases, throttling, permanent rejection, malformed responses, actor/booking invariants and redaction are covered. Live provider acceptance, domain verification and inbox delivery remain unverified until an explicitly selected test message is sent.
 
 ## Staff web session
 
@@ -426,4 +490,4 @@ The database-backed list, responsive hotel home and room-detail pages, dated ava
 - [Technology stack](docs/tech-stack.md) records current tooling and deferred services.
 - [Database design](docs/database-design.md) defines the target ERD, allocation protocol, constraints, indexes and scaling verification gates.
 
-The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Staff authentication is implemented; guest retrieval/cancellation, notification and deployment remain planned. No measured throughput guarantee has been established.
+The planning documents follow the current project rules. Catalogue/search, booking foundation and idempotency tables have migrations; creation is available through the local HTTP API. Staff authentication is implemented; local notification outbox/worker are implemented; the opt-in Resend adapter is implemented with mocked HTTP verification; guest retrieval/cancellation, scheduled sending, provider webhooks and deployment remain planned. Live delivery is not yet verified. No measured throughput guarantee has been established.

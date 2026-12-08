@@ -1,8 +1,13 @@
-import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
+import {
+    Prisma,
+    type PrismaClient,
+    type NotificationChannel,
+} from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getStayDates } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import { cancellationDecision } from './booking-cancellation.js';
+import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
 
 const receiptFields = {
     id: true,
@@ -20,7 +25,10 @@ function allocationConflict(): never {
         'This booking has inconsistent nightly allocations and requires review. No changes were made.',
     );
 }
-export function createStaffCancellationService(database: PrismaClient) {
+export function createStaffCancellationService(
+    database: PrismaClient,
+    notificationChannel: NotificationChannel = 'LOCAL',
+) {
     return {
         preview(id: string) {
             return database.$transaction(
@@ -163,6 +171,12 @@ export function createStaffCancellationService(database: PrismaClient) {
                                 createdAt: clock[0].now,
                             },
                         });
+                        await enqueueBookingNotification(
+                            tx,
+                            id,
+                            'BOOKING_CANCELLED',
+                            notificationChannel,
+                        );
                         return {
                             bookingId: cancelled.id,
                             reference: cancelled.reference,

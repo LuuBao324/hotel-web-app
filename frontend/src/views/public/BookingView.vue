@@ -274,8 +274,8 @@ function startAnotherStay(): void {
                 </div>
             </dl>
             <p class="checkout-note">
-                No payment has been collected. Confirmation emails and online booking management are
-                not available in this demo.
+                No payment has been collected. Keep this confirmation for your records. Online
+                booking management is not available yet.
             </p>
             <button class="button button-dark" @click="startAnotherStay">Plan another stay</button>
         </section>

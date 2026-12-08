@@ -17,7 +17,7 @@ import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.rou
 
 export const app = express();
 
-const bookingService = createBookingService(prisma, bookingPolicy);
+const bookingService = createBookingService(prisma, bookingPolicy, env.NOTIFICATION_CHANNEL);
 const bookingController = createBookingController(bookingService);
 const bookingRouter = createBookingRoute(bookingController);
 const identityService = createIdentityService(prisma, env.STAFF_JWT_SECRET);
@@ -36,7 +36,7 @@ app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use(
     '/api/v1/staff/bookings',
-    createStaffBookingsRouter(prisma, identityService, env.WEB_ORIGIN),
+    createStaffBookingsRouter(prisma, identityService, env.WEB_ORIGIN, env.NOTIFICATION_CHANNEL),
 );
 app.use(
     '/api/v1/staff/auth',
