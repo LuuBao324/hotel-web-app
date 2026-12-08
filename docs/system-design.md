@@ -1,12 +1,12 @@
 # Hotel Website System Design
 
-Updated: 7 December 2026. Status: MVP architecture baseline.
+Updated: 8 December 2026. Status: MVP architecture baseline.
 
 ## 1 Architecture and implementation status
 
 Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
 
-The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Vue staff sign-in/session UI is implemented. ADMIN room-type and daily-rate/inventory management are implemented. Protected staff booking list/detail reads are implemented. Policy-eligible staff cancellation is implemented. Transactional outbox and local notification processing are implemented. Other lifecycle actions, guest retrieval/cancellation, external email delivery and public deployment remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
+The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Vue staff sign-in/session UI is implemented. ADMIN room-type and daily-rate/inventory management are implemented. Protected staff booking list/detail reads are implemented. Policy-eligible staff cancellation is implemented. Transactional outbox and local notification processing are implemented. An opt-in Resend adapter and single-event worker are implemented with mocked HTTP verification. Other lifecycle actions, guest retrieval/cancellation, scheduled sending, provider webhooks and public deployment remain planned; live sending is not yet verified. The [database design](database-design.md) defines the target model and remaining verification gates.
 
 ## 2 Runtime topology
 
@@ -19,7 +19,7 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     Worker[Notification worker] --> DB
     Worker --> Mailbox[Local mailbox files]
-    Worker -. Planned .-> Provider[Resend email provider]
+    Worker -. Opt-in single event .-> Provider[Resend email provider]
     CDN[Future CDN] --> Media[Approved public images and assets]
 ```
 
@@ -64,7 +64,7 @@ Use narrow CORS rules, validated environment variables, redacted logs and bounde
 
 ## 7 Notifications, caching and media
 
-Booking creation and staff cancellation now commit identifier-only notification intent in PostgreSQL with their business transaction. A bounded local worker claims expiring leases with SKIP LOCKED, renders accepted booking data and writes deduplicated files outside the transaction. Retries and failed intent remain in PostgreSQL. Resend is selected for later external delivery; Redis/BullMQ integration is deferred to that increment. Neither queue timing nor email failures decide booking or inventory state.
+Booking creation and staff cancellation now commit identifier-only notification intent in PostgreSQL with their business transaction. A bounded local worker claims expiring leases with SKIP LOCKED, renders accepted booking data and writes deduplicated files outside the transaction. Retries and failed intent remain in PostgreSQL. Resend now has an opt-in HTTP adapter with receipt persistence and bounded deduplication retries. Each event keeps its LOCAL/RESEND channel; Redis/BullMQ scheduling remains deferred. Neither queue timing nor email failures decide booking or inventory state.
 
 Availability initially reads PostgreSQL. Any later cache is advisory and cannot authorize an allocation. CDN delivery applies to approved public media and versioned frontend assets. Booking data, guest information and staff responses are private. Media uploads must use validated object storage rather than depending on one API replica's local disk.
 

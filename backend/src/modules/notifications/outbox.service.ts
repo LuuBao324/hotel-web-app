@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { PrismaClient, NotificationChannel } from '../../generated/prisma/client.js';
 import type { NotificationErrorCode } from './notification-errors.js';
 
 export const MAX_NOTIFICATION_ATTEMPTS = 5;
 export function createOutboxService(database: PrismaClient) {
     return {
-        claim() {
+        claim(channel: NotificationChannel = 'LOCAL', eventId: string | null = null) {
             const token = randomUUID();
             return database.$transaction(async (tx) => {
                 const rows = await tx.$queryRaw<{ id: string; exhausted: boolean }[]>`
                     WITH candidate AS (
                         SELECT o.id, o.attempt_count FROM outbox_events o
                         WHERE o.processed_at IS NULL AND o.failed_at IS NULL
+                            AND o.delivery_channel = ${channel}::notification_channel
+                            AND (${eventId}::uuid IS NULL OR o.id = ${eventId}::uuid)
                             AND o.available_at <= clock_timestamp()
                             AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= clock_timestamp())
                             AND NOT EXISTS (
@@ -47,11 +49,12 @@ export function createOutboxService(database: PrismaClient) {
             token: string,
             code: NotificationErrorCode,
             attempts: number,
+            retryable = true,
         ): Promise<boolean> {
             const backoffSeconds = Math.min(900, 30 * 2 ** Math.max(0, attempts - 1));
             const count = await database.$executeRaw`
                 UPDATE outbox_events SET
-                    failed_at = CASE WHEN attempt_count >= ${MAX_NOTIFICATION_ATTEMPTS} THEN clock_timestamp() ELSE NULL END,
+                    failed_at = CASE WHEN NOT ${retryable} OR attempt_count >= ${MAX_NOTIFICATION_ATTEMPTS} THEN clock_timestamp() ELSE NULL END,
                     available_at = clock_timestamp() + ${backoffSeconds} * interval '1 second',
                     lease_token = NULL, lease_expires_at = NULL, last_error_code = ${code}
                 WHERE id = ${id}::uuid AND lease_token = ${token}::uuid

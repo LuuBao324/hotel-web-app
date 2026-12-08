@@ -18,7 +18,8 @@
         "db:seed": "prisma db seed",
         "db:studio": "prisma studio",
         "staff:create": "tsx scripts/create-staff.ts",
-        "notifications:work": "tsx src/modules/notifications/local-worker.ts"
+        "notifications:work": "tsx src/modules/notifications/local-worker.ts",
+        "notifications:resend": "tsx src/modules/notifications/resend-worker.ts"
     },
     "keywords": [],
     "author": "",

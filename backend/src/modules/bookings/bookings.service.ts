@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
+import {
+    Prisma,
+    type PrismaClient,
+    type NotificationChannel,
+} from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { bookingInputSchema, idempotencyKeySchema, type BookingInput } from './bookings.schemas.js';
@@ -58,7 +62,11 @@ function unavailable(): never {
 
 // Construct once per process with its shared client and a server-owned policy.
 // No default commercial policy is selected by this internal service.
-export function createBookingService(database: PrismaClient, policy: BookingPolicy) {
+export function createBookingService(
+    database: PrismaClient,
+    policy: BookingPolicy,
+    notificationChannel: NotificationChannel = 'LOCAL',
+) {
     const policySnapshot = z
         .object({
             version: z.string().trim().min(1).max(100),
@@ -206,7 +214,12 @@ export function createBookingService(database: PrismaClient, policy: BookingPoli
                         createdAt: currentTime[0].now,
                     },
                 });
-                await enqueueBookingNotification(tx, booking.id, 'BOOKING_CONFIRMED');
+                await enqueueBookingNotification(
+                    tx,
+                    booking.id,
+                    'BOOKING_CONFIRMED',
+                    notificationChannel,
+                );
                 await tx.idempotencyRequest.update({
                     where: { id: request.id },
                     data: { bookingId: booking.id, completedAt: currentTime[0].now },
