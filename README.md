@@ -2,6 +2,9 @@
 
 A hotel booking portfolio project built incrementally with Vue 3, Express, TypeScript, and PostgreSQL. The web application and a future native mobile client will use the same versioned backend API.
 
+For the first hosted demo, follow [the Render and Neon deployment guide](docs/deployment.md).
+The repository includes a free-plan Blueprint; no public instance has been provisioned by these files alone.
+
 ## Project status
 
 The repository contains a Vue/Vite frontend, an Express API, PostgreSQL through Docker Compose, and a Prisma-backed room-type catalogue. The public frontend presents Serein Saigon, a fictional boutique hotel concept with an ivory and olive palette, editorial typography, and original generated imagery. The responsive home page and room details load actual API data. Date and guest searches show eligible rooms, nightly rates, availability and room subtotals in VND, with loading, retry, empty, missing-room and invalid-ID states. Search parameters are preserved in the URL. Availability does not reserve inventory. A local pay-at-hotel checkout now collects guest details, reviews server-owned terms and creates a booking. Staff identity and its sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management and protected staff booking reads are implemented; guest retrieval and guest cancellation remain planned; staff cancellation is implemented.

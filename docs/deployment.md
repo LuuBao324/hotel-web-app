@@ -1,0 +1,131 @@
+# Demo deployment
+
+Deploy the existing Vue and Express applications as one Render Node web service,
+with PostgreSQL hosted on Neon. Express serves `frontend/dist` and `/api/v1` on
+the same HTTPS origin. No frontend API URL or cross-origin cookie configuration
+is required. This is a portfolio demo deployment, not a production availability
+commitment.
+
+## Hosting and delivery
+
+- [Render Free](https://render.com/docs/free) web services sleep after 15 minutes
+  without inbound traffic. The first visit after sleeping can take longer.
+- [Neon Free](https://neon.com/pricing) provides PostgreSQL with usage limits and
+  automatic suspension when idle. Check current quotas before creating a project.
+- The root `render.yaml` selects the free plan. No paid worker, Redis, custom
+  domain, object storage or CDN configuration is needed for this increment.
+- Render's filesystem is ephemeral. PostgreSQL holds bookings, inventory,
+  sessions, rate-limit counters and notification intent. Do not save uploads,
+  mailbox files or database backups on the service filesystem.
+
+## 1. Create the database
+
+1. Sign in to Neon and create a **Free** project dedicated to this demo.
+2. Select a region close to the Render service (Singapore where available).
+3. Copy the **direct/unpooled** PostgreSQL connection string from Connect.
+   Keep the supplied TLS parameters. The existing application uses a pool of five
+   connections; this initial single-instance demo does not require a pooler.
+4. Keep the connection string private. Do not paste it into chat, commit it or
+   reuse the local development database as the public database.
+
+## 2. Create the web service
+
+Push the deployment files to `main`, then sign in to Render, connect the GitHub
+repository and create a **Blueprint** from its root `render.yaml`. Review that the
+service plan is **Free** before applying it. Keep the repository root as the
+working directory; the build script installs each application's lockfile and
+builds Vue before Express.
+
+Render prompts for two private environment variables:
+
+| Variable           | Value                                                                     |
+| ------------------ | ------------------------------------------------------------------------- |
+| `DATABASE_URL`     | The Neon direct connection string, including its TLS parameters           |
+| `STAFF_JWT_SECRET` | A new random secret of at least 64 characters, different from development |
+
+Generate the JWT secret locally with Node, then paste it only into Render's
+environment settings. Never send its output to another person:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
+
+The Blueprint sets production mode, static frontend serving, one trusted proxy
+hop and 20 booking POST attempts per client IP per 15 minutes. Forwarded headers
+must be overwritten by the hosting proxy; do not expose this configuration on a
+server that can also be reached directly. Local development trusts no proxies.
+Counters are shared in PostgreSQL, with HMAC keys rather than raw IP addresses.
+Staff authentication retains its separate existing limits. Successful bookings
+and repeated idempotent submissions also consume this abuse-prevention budget.
+
+`WEB_ORIGIN` defaults to Render's trusted `RENDER_EXTERNAL_URL` environment
+variable. When adding a custom domain, explicitly set `WEB_ORIGIN` to its exact
+HTTPS origin without a trailing slash and use that domain for staff sessions.
+Do not derive the allowed origin from a request header.
+
+The start command applies versioned migrations before starting Express. It never
+runs a schema reset or seeds automatically. A migration failure prevents startup.
+Keep subsequent migrations compatible with the previous application version,
+because it can still be serving requests while a replacement instance starts.
+Render [auto-deploys after CI passes](https://render.com/docs/blueprint-spec#autodeploytrigger)
+on `main`; review the initial deployment logs separately.
+
+## 3. Initialize fictional data and staff
+
+Once migrations have completed, create a private `backend/.env.deploy` file on
+your computer. This filename is ignored by Git. Populate it with `DATABASE_URL`
+and `STAFF_JWT_SECRET` from the deployment settings. Keep the existing `.env`
+unchanged. Do not upload either file.
+
+From `backend/`, run these commands using Node 22.21.0 or a compatible version:
+
+```sh
+node --env-file=.env.deploy --import tsx prisma/seeds/room-types.ts
+node --env-file=.env.deploy --import tsx scripts/create-staff.ts
+```
+
+Before the staff command, add `STAFF_CREATE_EMAIL`, `STAFF_CREATE_PASSWORD`
+(12–128 characters) and `STAFF_CREATE_ROLE=ADMIN` to the private `.env.deploy`
+file. Remove these three provisioning values after the account is created.
+The seed inserts fictional room types and dated rates/inventory without
+overwriting existing records. These commands intentionally write to the public
+demo database; check the target in your private file first. Do not run integration
+tests against that database. The test runner is restricted to disposable local
+databases.
+
+## 4. Verify the deployed instance
+
+- Open the assigned `https://...onrender.com` URL and a room detail page.
+- Refresh a nested Vue route directly; it should load the application.
+- Request `/api/v1/health`; expect JSON with status `Ok`.
+- Request `/api/v1/does-not-exist`; expect a JSON 404, not the Vue HTML page.
+- Search dates covered by the seed and create a fictional guest booking.
+- Sign in as staff, inspect the booking and test a policy-eligible cancellation.
+  Verify that availability returns after cancellation.
+- Confirm that the refresh cookie has `HttpOnly` and `Secure`, and staff sessions
+  recover after a page refresh. Authentication credentials must not be in localStorage.
+- Verify the hosting proxy's client-IP forwarding before treating the limits as
+  per-visitor isolation: two different client IPs should have independent budgets,
+  and changing a forged `X-Forwarded-For` prefix must not bypass a blocked budget.
+  One trusted hop is the initial configuration, not proof of the live proxy topology.
+- Confirm GitHub CI passes and a subsequent `main` push triggers a Render deploy.
+
+These are deployment checks to perform after accounts and secrets are configured;
+they are not a claim that a public instance has already passed them.
+
+## Current boundaries
+
+`NOTIFICATION_CHANNEL=LOCAL` preserves notification intent in the PostgreSQL
+outbox. No worker is launched by this deployment, and no guest email is sent.
+The local mailbox worker is for development and cannot run in production mode.
+Resend delivery remains a separate, explicitly configured worker step; an API key
+alone does not enable automatic delivery.
+
+Guest verification and public booking retrieval/cancellation remain planned.
+The booking reference alone does not grant access to guest data. Staff workflows
+remain protected by the existing backend authentication and permissions.
+
+Render currently runs one application instance. Stateless HTTP handling and
+PostgreSQL inventory transactions support later application replicas, but the
+free service has not been load-tested or demonstrated to provide high availability.
+Upgrade compute or split asset delivery only when actual traffic justifies it.

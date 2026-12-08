@@ -1,4 +1,5 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createPostgresRateLimiter } from '../../shared/postgres-rate-limit.js';
+import { randomUUID } from 'node:crypto';
 import { hash, verify, argon2id } from 'argon2';
 import type { PrismaClient, StaffRole } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
@@ -21,22 +22,7 @@ export function createIdentityService(database: PrismaClient, secret: string) {
     const tokens = createAccessTokens(secret);
     const dummyHash = hash(refreshToken(), { type: argon2id });
 
-    async function rateLimit(scope: string, value: string, limit: number): Promise<void> {
-        const key = createHmac('sha256', secret)
-            .update(`auth-limit:${scope}:${value}`)
-            .digest('hex');
-        const rows = await database.$queryRaw<{ attempts: number }[]>`
-            INSERT INTO auth_rate_limits (key, attempts, window_start)
-            VALUES (${key}, 1, CURRENT_TIMESTAMP)
-            ON CONFLICT (key) DO UPDATE SET
-                attempts = CASE WHEN auth_rate_limits.window_start <= CURRENT_TIMESTAMP - INTERVAL '15 minutes'
-                    THEN 1 ELSE LEAST(auth_rate_limits.attempts + 1, ${limit + 1}) END,
-                window_start = CASE WHEN auth_rate_limits.window_start <= CURRENT_TIMESTAMP - INTERVAL '15 minutes'
-                    THEN CURRENT_TIMESTAMP ELSE auth_rate_limits.window_start END
-            RETURNING attempts`;
-        if (rows[0].attempts > limit)
-            throw new HttpError(429, 'RATE_LIMITED', 'Too many attempts. Try again later.');
-    }
+    const rateLimit = createPostgresRateLimiter(database, secret);
 
     async function response(
         staff: { id: string; normalizedEmail: string; role: StaffRole },

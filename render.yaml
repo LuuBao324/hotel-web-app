@@ -1,0 +1,26 @@
+services:
+    - type: web
+      name: serein-hotel
+      runtime: node
+      plan: free
+      region: singapore
+      branch: main
+      autoDeployTrigger: checksPass
+      buildCommand: bash infra/render/build.sh
+      startCommand: cd backend && npm run db:migrate && npm start
+      healthCheckPath: /api/v1/health
+      envVars:
+          - key: NODE_ENV
+            value: production
+          - key: SERVE_FRONTEND
+            value: 'true'
+          - key: TRUST_PROXY_HOPS
+            value: '1'
+          - key: BOOKING_RATE_LIMIT
+            value: '20'
+          - key: NOTIFICATION_CHANNEL
+            value: LOCAL
+          - key: DATABASE_URL
+            sync: false
+          - key: STAFF_JWT_SECRET
+            sync: false

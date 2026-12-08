@@ -13,6 +13,7 @@ import { runStaffBookingsChecks } from './staff-bookings.checks.js';
 import { runStaffCancellationChecks } from './staff-cancellation.checks.js';
 import { runNotificationChecks } from './notifications.checks.js';
 import { runResendChecks } from './resend.checks.js';
+import { runDeploymentChecks } from './deployment.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -25,6 +26,9 @@ process.env.NODE_ENV = 'test';
 process.env.STAFF_JWT_SECRET = randomBytes(48).toString('base64url');
 process.env.WEB_ORIGIN = 'http://127.0.0.1:5173';
 process.env.NOTIFICATION_CHANNEL = 'LOCAL';
+process.env.BOOKING_RATE_LIMIT = '1000';
+process.env.SERVE_FRONTEND = 'false';
+process.env.TRUST_PROXY_HOPS = '0';
 assert.ok(configuredUrl, 'Configure DATABASE_URL before running integration tests.');
 
 const testUrl = new URL(configuredUrl);
@@ -636,4 +640,8 @@ test('staff cancellation releases allocations atomically and respects accepted p
 
 test('Resend transport protects routing, retries, acceptance receipts and privacy without real sends', async (context) => {
     await runResendChecks(context, database.prisma);
+});
+
+test('deployment preserves frontend routing and shared booking abuse limits', async (context) => {
+    await runDeploymentChecks(context, database.prisma, testUrl.toString());
 });

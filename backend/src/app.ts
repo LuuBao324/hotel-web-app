@@ -1,6 +1,9 @@
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { mountFrontend } from './middleware/frontend.js';
+import { createBookingThrottle } from './middleware/booking-throttle.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { roomTypesRouter } from './modules/room-types/room-types.routes.js';
 import { availabilityRouter } from './modules/availability/availability.routes.js';
@@ -19,10 +22,14 @@ export const app = express();
 
 const bookingService = createBookingService(prisma, bookingPolicy, env.NOTIFICATION_CHANNEL);
 const bookingController = createBookingController(bookingService);
-const bookingRouter = createBookingRoute(bookingController);
+const bookingRouter = createBookingRoute(
+    bookingController,
+    createBookingThrottle(prisma, env.STAFF_JWT_SECRET, env.BOOKING_RATE_LIMIT),
+);
 const identityService = createIdentityService(prisma, env.STAFF_JWT_SECRET);
 
 app.disable('x-powered-by');
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 app.use(helmet());
 app.use((_req, res, next) => {
     res.setHeader('X-Request-Id', randomUUID());
@@ -54,12 +61,19 @@ app.get('/api/v1/health', (_req, res) => {
     });
 });
 
-app.use((_req, res) => {
+const notFound: RequestHandler = (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.status(404).json({
         code: 'NOT_FOUND',
         message: 'The requested endpoint does not exist.',
         requestId: res.getHeader('X-Request-Id'),
     });
-});
+};
+
+// Never turn missing API endpoints into an HTML success response.
+app.use('/api', notFound);
+if (env.SERVE_FRONTEND)
+    mountFrontend(app, fileURLToPath(new URL('../../frontend/dist/', import.meta.url)));
+app.use(notFound);
 
 app.use(errorHandler);

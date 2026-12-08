@@ -12,6 +12,12 @@ const envSchema = z.object({
         }, 'WEB_ORIGIN must be an exact HTTP(S) origin without a trailing slash.')
         .default('http://127.0.0.1:5173'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    SERVE_FRONTEND: z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).default(0),
+    BOOKING_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     NOTIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
     DATABASE_URL: z
         .string()
@@ -22,7 +28,10 @@ const envSchema = z.object({
         ),
 });
 
-export const env = envSchema.parse(process.env);
+export const env = envSchema.parse({
+    ...process.env,
+    WEB_ORIGIN: process.env.WEB_ORIGIN ?? process.env.RENDER_EXTERNAL_URL,
+});
 if (env.NODE_ENV === 'production' && !env.WEB_ORIGIN.startsWith('https://')) {
     throw new Error('Production WEB_ORIGIN must use HTTPS.');
 }

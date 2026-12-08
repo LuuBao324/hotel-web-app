@@ -2,8 +2,9 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/database.js';
 
-const server = app.listen(env.PORT, '127.0.0.1', () => {
-    console.log(`Server is running on http://127.0.0.1:${env.PORT}`);
+const host = env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
+const server = app.listen(env.PORT, host, () => {
+    console.log(`Server is listening on ${host}:${env.PORT}`);
 });
 
 server.on('error', (err) => {
