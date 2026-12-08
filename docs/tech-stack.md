@@ -1,6 +1,6 @@
 # Hotel Website Technology Stack
 
-Updated: 7 December 2026. Status: current project baseline.
+Updated: 8 December 2026. Status: current project baseline.
 
 ## 1 Selected technologies
 
@@ -61,7 +61,7 @@ This is a monorepo with independent package installations, not an npm workspace 
 
 Staff password hashing uses `argon2@0.45.2` (Argon2id), and JWT signing/verification uses `jose@6.3.0`. Versions and transitive updates are pinned in the backend lockfile. Refresh sessions and shared authentication rate counters use PostgreSQL; no Redis or external identity service is introduced. Vue staff sign-in/session UI uses the existing Pinia dependency and browser Web Locks. ADMIN catalogue management now uses the same stack and shared authorized API flow. ADMIN daily-rate/inventory screens now use the same stack. Staff booking list/detail screens use the same authorized API flow and local component state. Staff cancellation uses the same PostgreSQL locking protocol and requires no new dependency. Native mobile transport, guest cancellation and other booking lifecycle actions remain separate increments.
 
-Redis/BullMQ enter with asynchronous email delivery after the core booking flow. PostgreSQL stores durable outbox intent, inventory and refresh-session state. A CDN and object storage enter during deployment/media delivery; provider choice remains open.
+PostgreSQL now stores transactional outbox intent; a local leased worker and file mailbox use existing Node.js tools without another dependency. The opt-in Resend transport uses Node.js native fetch with no added dependency. Redis/BullMQ scheduling remains deferred; live Resend delivery is not yet verified. PostgreSQL continues to own inventory and refresh-session state. A CDN and object storage enter during deployment/media delivery; provider choice remains open.
 
 Online payment providers, external identity providers, Nuxt, React, Next.js and NestJS are outside the selected baseline. Multiple properties, search engines, microservices, Kubernetes and a separate CMS are outside the MVP. A future mobile app consumes the same API and uses OS secure credential storage.
 

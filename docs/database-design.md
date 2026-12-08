@@ -1,12 +1,12 @@
 # Hotel Database Design
 
-Updated: 7 December 2026. Status: implementation baseline and remaining target design.
+Updated: 8 December 2026. Status: implementation baseline and remaining target design.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; staff cancellation with atomic allocation release is implemented; guest access/cancellation and outbox delivery remain planned. The booking feature is not release-ready or publicly deployed.
+This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; staff cancellation with atomic allocation release is implemented; transactional outbox and local notification processing are implemented; an opt-in Resend adapter is implemented with mocked HTTP verification; guest access/cancellation, scheduled sending and provider webhooks remain planned. Live sending is not yet verified. The booking feature is not release-ready or publicly deployed.
 
 ## 1 Entity relationships
 
-The target ERD below includes all 12 tables in one diagram. Ten tables have migrations, including nullable `booking_events.staff_user_id` and its FK. Booking access grants and notification outbox delivery remain planned. `auth_rate_limits` is an operational table for shared authentication throttling; it stores HMAC keys, not raw IP addresses or account inputs.
+The target ERD below includes all 12 tables in one diagram. Eleven tables have migrations, including nullable `booking_events.staff_user_id` and its FK and the notification outbox. Booking access grants remain planned. Resend transport is implemented and tested with mocked HTTP; live delivery is not yet verified. `auth_rate_limits` is an operational table for shared authentication throttling; it stores HMAC keys, not raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -123,14 +123,18 @@ erDiagram
     outbox_events {
         uuid id PK
         uuid booking_id FK
-        varchar event_type
-        varchar logical_event_key UK
-        jsonb payload
+        notification_event_type event_type "Unique with booking_id"
+        notification_channel delivery_channel
+        timestamptz delivery_started_at "Nullable"
+        varchar request_digest "Nullable"
+        uuid provider_message_id "Nullable"
         timestamptz created_at
         timestamptz available_at
         integer attempt_count
+        uuid lease_token "Nullable"
         timestamptz lease_expires_at "Nullable"
         timestamptz processed_at "Nullable"
+        timestamptz failed_at "Nullable"
         varchar last_error_code "Nullable"
     }
 
@@ -175,7 +179,7 @@ For example, Deluxe on 10 December is identified by the pair `(room_type_id, sta
 
 Use restricted deletion for these relationships in planned migrations. Keep booking, allocation and event history through normal cancellation; explicit retention and cleanup jobs require their own reviewed rules. A nullable FK permits an absent relationship, not an invalid reference.
 
-The outbox is introduced with email delivery after the core booking transaction works. Staff identity and booking access are implemented in their respective increments. A room type represents a sellable category; no physical room number is assigned. Guest contact information belongs to the booking agreement; a guest account table is unnecessary for checkout.
+The outbox, local mailbox worker and opt-in Resend worker are implemented; live provider delivery remains unverified. Staff identity and booking access are implemented in their respective increments. A room type represents a sellable category; no physical room number is assigned. Guest contact information belongs to the booking agreement; a guest account table is unnecessary for checkout.
 
 ## 2 Catalogue and daily supply
 
@@ -259,13 +263,13 @@ Use parameterized SQL inside Prisma interactive transactions for explicit locks.
 
 Use `READ COMMITTED` with the explicit locks above. After the lock statement finishes, execute a separate allocation-count statement so a transaction that waited for another writer sees the newly committed allocations. Do not combine a pre-wait count with locking in one statement and assume it is fresh. PostgreSQL describes statement snapshots in [Read Committed isolation](https://www.postgresql.org/docs/18/transaction-iso.html).
 
-Recheck publication, occupancy, current hotel date, every inventory/rate row, stop-sell, available quantity, reviewed price, and current policy. Build one booking, all nightly allocations, its creation event, and the completed idempotency result in the same transaction. Add outbox intent in that transaction when email is introduced. Any failed night rolls everything back.
+Recheck publication, occupancy, current hotel date, every inventory/rate row, stop-sell, available quantity, reviewed price, and current policy. Build one booking, all nightly allocations, its creation event, and the completed idempotency result in the same transaction. Outbox intent is now included in that transaction. Any failed night rolls everything back.
 
 Commit before returning confirmation. Set transaction and lock timeouts; handle known deadlock/serialization failures with bounded whole-transaction retries using the same idempotency key. Never call email, queue, or other network providers while holding inventory locks. Locks coordinate different API processes; an in-memory mutex cannot replace them. [PostgreSQL row locking and deadlocks](https://www.postgresql.org/docs/18/explicit-locking.html)
 
 ### Cancel a booking
 
-Staff cancellation is implemented for ADMIN and RECEPTIONIST, with no deadline override. It uses the shared staff lock before the hierarchy below and checks the saved deadline using database time after nightly lock waits. A partially released or incomplete confirmed allocation set is rejected for review. Preview and command contracts are documented in [README](../README.md#staff-cancellation). Guest-scoped cancellation, grant revocation and outbox writes remain planned because those tables/workflows are not implemented yet.
+Staff cancellation is implemented for ADMIN and RECEPTIONIST, with no deadline override. It uses the shared staff lock before the hierarchy below and checks the saved deadline using database time after nightly lock waits. A partially released or incomplete confirmed allocation set is rejected for review. Preview and command contracts are documented in [README](../README.md#staff-cancellation). Staff cancellation now saves its outbox intent in the same transaction. Guest-scoped cancellation and grant revocation remain planned because guest grants/workflows are not implemented yet.
 
 Verify booking-scoped access or staff permission, acquire locks using the shared hierarchy, and recheck authorization, status, and the snapshotted cancellation deadline using current server/database time. A policy-eligible `CONFIRMED` booking transitions to `CANCELLED`. Set `released_at` on its active nights, append one cancellation event, revoke guest action grants as appropriate, and add notification intent when available, in the same transaction.
 
@@ -307,9 +311,13 @@ Reference plus email initiates a generic verification response; possession of th
 
 ## 8 Durable notification intent
 
-When email is introduced, `outbox_events` stores UUID PK, booking FK, event type, unique logical event key, identifier-only payload, availability time, attempt count, lease expiry, processed time, and a redacted last-error code. Index pending work by availability time and ID with `processed_at IS NULL`.
+Migration `20261207000300_add_notification_outbox` implements `outbox_events` with UUID PK, booking FK, a BOOKING_CONFIRMED/BOOKING_CANCELLED enum, availability time, attempt count, lease token/expiry, processed/failed times and an allowlisted error code. The unique `(booking_id, event_type)` pair is the logical event key. The typed booking FK is the identifier-only payload; no redundant JSON, guest contact data or tokens are stored in jobs. A SQL-managed partial index covers `(delivery_channel, available_at, id)` where both `processed_at` and `failed_at` are null.
 
 Workers claim bounded batches with `FOR UPDATE SKIP LOCKED` and expiring leases, commit the claim, then perform external delivery. Recover expired leases after a crash. BullMQ and Redis may transport jobs later, but PostgreSQL retains unfinished intent until processing completes. Use internal IDs in queue payloads and provider deduplication where available; external email delivery is not guaranteed exactly once.
+
+The implemented worker handles one event per claim with 60-second leases, token-fenced completion, five-attempt retry cycles and retained failure state. Its CLI drains at most 20 events into ignored local files and exits; the separate Resend CLI processes one explicitly selected RESEND event. No recurring scheduler is configured, and no live send was performed during verification. Confirmation precedes cancellation for each booking, including when a failed confirmation needs manual retry. Booking creation and outbox scheduling explicitly use database timestamps so application-clock skew cannot create future work or invalid rapid cancellations. See [local worker commands and failure handling](../README.md#local-notification-outbox).
+
+Migration `20261208000100_add_resend_delivery` persists each event's LOCAL/RESEND channel, the first provider-attempt timestamp, an opaque request/credential digest and the accepted provider UUID. Existing rows stay LOCAL. Resend preflight locks the outbox row and checks the current lease before HTTP; delivery and receipt persistence do not hold booking or inventory locks. Matching stored receipts permit acknowledgement without another provider call. Unknown results past a 23-hour retry window or changed request fingerprints require operator review, because provider deduplication expires after 24 hours. No email payloads or credentials are stored in these metadata columns. Provider transport is verified with mocked HTTP, not live sends.
 
 ## 9 Scaling and verification gates
 

@@ -149,7 +149,7 @@ function amount(value: string): string {
 }
 function afterCancellation(receipt: CancellationReceipt): void {
     if (!permitted.value) return;
-    cancellationSuccess.value = `Booking ${receipt.reference} is cancelled. Its nightly allocations have been released. No email has been sent.`;
+    cancellationSuccess.value = `Booking ${receipt.reference} is cancelled. Its nightly allocations have been released.`;
     cancelling.value = false;
     bookings.value =
         applied.value?.status === 'CONFIRMED'
