@@ -77,7 +77,7 @@ The client retains one random idempotency key while retrying the same submission
 
 The guest initiates verification with reference and email. Return a generic acknowledgement and deliver a short-lived single-use verification credential to the recorded email. Exchange it for access scoped to that booking; reference and email alone grant no access.
 
-The selected credential lifetimes are 15 minutes for the verification link and 15 minutes for the management session after exchange. A fresh link replaces pending links. Exchanging a valid link replaces previous management access for that booking. The token foundation and a local-only request/mailbox/exchange API preview are implemented. Public verification email, exchange UI and guest booking-management endpoints remain planned.
+The selected credential lifetimes are 15 minutes for the verification link and 15 minutes for the management session after exchange. A fresh link replaces pending links. Exchanging a valid link replaces previous management access for that booking. The token foundation, local-only request/mailbox/exchange APIs and verified guest booking read are implemented. Public verification email, the management UI and guest cancellation remain planned.
 
 After verification, display accepted prices and policies. For an eligible cancellation, show the outcome before submission. The backend rechecks status and the accepted deadline at commit time. Cancel the whole booking, release allocations once and retain history. A repeated authorized cancellation returns the existing result.
 

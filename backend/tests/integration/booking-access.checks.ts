@@ -8,6 +8,7 @@ import { HttpError } from '../../src/shared/errors/http-error.js';
 import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
 import { bookingPolicy } from '../../src/modules/bookings/booking-policy.js';
 import { runBookingVerificationChecks } from './booking-verification.checks.js';
+import { runGuestBookingsChecks } from './guest-bookings.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -239,6 +240,7 @@ export async function runBookingAccessChecks(
                 await assert.rejects(first.issueVerification(randomUUID()), denied);
             },
         );
+        await runGuestBookingsChecks(context, database, url, booking.id, otherBooking.id, baseUrl);
         await runBookingVerificationChecks(context, database, url, booking.id, baseUrl);
     } finally {
         await reset();

@@ -59,6 +59,24 @@ export async function issueVerificationGrant(
     return { token: credential.token, expiresAt };
 }
 
+export async function authorizeBookingManagement(
+    database: Pick<Prisma.TransactionClient, '$queryRaw'>,
+    raw: unknown,
+    bookingId: unknown,
+): Promise<string> {
+    const parsed = managementSchema.safeParse(raw);
+    const id = bookingIdSchema.safeParse(bookingId);
+    if (!parsed.success || !id.success) denied();
+    const tokenHash = digest(parsed.data);
+    const rows = await database.$queryRaw<{ bookingId: string }[]>`
+        SELECT booking_id AS "bookingId" FROM booking_access_grants
+        WHERE token_hash = ${tokenHash} AND booking_id = ${id.data}::uuid
+            AND kind = 'MANAGEMENT' AND revoked_at IS NULL AND consumed_at IS NULL
+            AND expires_at > clock_timestamp()`;
+    if (rows.length !== 1) denied();
+    return rows[0].bookingId;
+}
+
 export function createBookingAccessService(database: PrismaClient) {
     return {
         // Internal delivery boundary only: never return this token from a public lookup request.
@@ -114,17 +132,7 @@ export function createBookingAccessService(database: PrismaClient) {
         },
 
         async authorizeManagement(raw: unknown, bookingId: unknown): Promise<string> {
-            const parsed = managementSchema.safeParse(raw);
-            const id = bookingIdSchema.safeParse(bookingId);
-            if (!parsed.success || !id.success) denied();
-            const tokenHash = digest(parsed.data);
-            const rows = await database.$queryRaw<{ bookingId: string }[]>`
-                SELECT booking_id AS "bookingId" FROM booking_access_grants
-                WHERE token_hash = ${tokenHash} AND booking_id = ${id.data}::uuid
-                    AND kind = 'MANAGEMENT' AND revoked_at IS NULL AND consumed_at IS NULL
-                    AND expires_at > clock_timestamp()`;
-            if (rows.length !== 1) denied();
-            return rows[0].bookingId;
+            return authorizeBookingManagement(database, raw, bookingId);
         },
 
         async revokeManagement(raw: unknown): Promise<void> {

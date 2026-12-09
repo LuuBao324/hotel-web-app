@@ -18,6 +18,7 @@ import { createIdentityRouter } from './modules/identity/identity.routes.js';
 import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
 import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.routes.js';
 import { createBookingVerificationRouter } from './modules/bookings/booking-verification.routes.js';
+import { createGuestBookingsRouter } from './modules/bookings/guest-bookings.routes.js';
 
 export const app = express();
 
@@ -47,6 +48,7 @@ if (env.GUEST_VERIFICATION_ENABLED && env.GUEST_VERIFICATION_SECRET) {
         '/api/v1/bookings/access',
         createBookingVerificationRouter(prisma, env.GUEST_VERIFICATION_SECRET, env.WEB_ORIGIN),
     );
+    app.use('/api/v1/bookings', createGuestBookingsRouter(prisma, env.GUEST_VERIFICATION_SECRET));
 }
 app.use(
     '/api/v1/staff/bookings',

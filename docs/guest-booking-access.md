@@ -2,9 +2,8 @@
 
 ## Implemented scope
 
-This increment provides local-only request, delivery and exchange APIs. It does not
-provide a guest management page, booking-detail read endpoint or guest cancellation
-endpoint. No external email is sent. The feature is disabled by default; startup
+This increment provides local-only request, delivery, exchange and verified booking-read APIs. It does not
+provide a guest management page or guest cancellation endpoint. No external email is sent. The feature is disabled by default; startup
 rejects enabling it in production or against a non-loopback database. Render
 continues to return 404 for these routes.
 
@@ -117,6 +116,63 @@ is limited to 30 attempts per IP per 15 minutes. A successful transaction consum
 verification, revokes earlier management credentials for this booking and creates
 the new hash. The future web client must keep management credentials in memory.
 Guest credentials cannot authenticate staff endpoints.
+
+### Read the verified booking
+
+`GET /api/v1/bookings/:id`
+
+Use the `bookingId` and `accessToken` from exchange:
+
+```http
+GET /api/v1/bookings/replace-with-the-booking-uuid
+Authorization: Bearer replace-with-the-private-bm1-token
+```
+
+This route is mounted only when the local verification preview is enabled. It
+accepts no query parameters. Cookies, verification tokens, booking references and
+staff JWTs do not authenticate this route. Missing, invalid, expired, consumed,
+revoked or wrong-booking management credentials return the same 401 access
+denial, including for a nonexistent booking UUID. A malformed UUID or unexpected
+query parameter with a bearer header returns 422. Known and unknown IDs do not
+produce different 401 messages. No Origin header is needed for this bearer-only
+read; the request and exchange POST endpoints still require their configured
+Origin.
+
+HTTP 200 returns `data` with the following fields only:
+
+| Field                                     | Meaning                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `id`, `reference`, `status`               | This booking's identity and current state                                |
+| `checkIn`, `checkOut`, `guests`           | Hotel calendar dates (`YYYY-MM-DD`) and accepted occupancy               |
+| `guest`                                   | Verified booking's name, email and phone                                 |
+| `room.name`                               | Accepted room-name snapshot                                              |
+| `nightlyRates`                            | Date-ordered `{ date, priceVnd }` snapshots; amounts are decimal strings |
+| `roomSubtotalVnd`, `totalVnd`, `currency` | Accepted exact whole-VND totals as strings and `VND`                     |
+| `policy`, `cancellationDeadlineAt`        | Accepted policy JSON and deadline as a UTC timestamp                     |
+| `createdAt`, `cancelledAt`                | UTC event timestamps; cancellation may be null                           |
+
+Current catalogue/rate edits never change the accepted values returned here.
+Cancelled bookings remain readable with a valid management credential, including
+their original price agreement. Staff notes, actor IDs, history events, token
+hashes, grants, outbox jobs, idempotency records, physical room assignment and
+internal allocation/release fields are excluded. Reading changes neither
+booking status nor inventory; only the operational read-rate counter advances.
+
+Successful and failed responses use `Cache-Control: no-store`. Responses vary on
+Authorization and use `Referrer-Policy: no-referrer`. Read attempts have a shared
+PostgreSQL budget of 60 per IP per 15 minutes, separate from request/exchange
+limits. A 429 includes `Retry-After: 900`.
+
+The service reuses the management-grant authorization rule inside the same
+`RepeatableRead` transaction as the booking/nightly snapshot read. Subsequent
+requests observe revocation or replacement; an already authorized in-flight read
+may complete using its transaction snapshot. This read authorization is not a
+substitute for rechecking a credential inside a future cancellation transaction.
+No schema migration is added for the read endpoint.
+
+Tests cover exact field exposure, accepted-price/policy preservation,
+cross-booking isolation, reference/cookie/query-token/staff-JWT rejection,
+revocation/replacement/expiry, shared read throttling and cancelled history.
 
 ## Durable intent and retry behavior
 

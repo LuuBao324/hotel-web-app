@@ -1,0 +1,74 @@
+import type { PrismaClient } from '../../generated/prisma/client.js';
+import { authorizeBookingManagement } from './booking-access.service.js';
+import { HttpError } from '../../shared/errors/http-error.js';
+
+export function createGuestBookingsService(database: PrismaClient) {
+    return {
+        async detail(id: string, token: unknown) {
+            return database.$transaction(
+                async (tx) => {
+                    // Both authorization and booking data come from this read transaction's snapshot.
+                    const bookingId = await authorizeBookingManagement(tx, token, id);
+                    const booking = await tx.booking.findUnique({
+                        where: { id: bookingId },
+                        select: {
+                            id: true,
+                            reference: true,
+                            status: true,
+                            checkIn: true,
+                            checkOut: true,
+                            guests: true,
+                            guestName: true,
+                            guestEmail: true,
+                            guestPhone: true,
+                            roomNameSnapshot: true,
+                            roomSubtotalVnd: true,
+                            totalVnd: true,
+                            currency: true,
+                            policySnapshot: true,
+                            cancellationDeadlineAt: true,
+                            createdAt: true,
+                            cancelledAt: true,
+                            nights: {
+                                select: { stayDate: true, priceVnd: true },
+                                orderBy: { stayDate: 'asc' },
+                            },
+                        },
+                    });
+                    if (!booking)
+                        throw new HttpError(
+                            401,
+                            'BOOKING_ACCESS_DENIED',
+                            'Verify your booking access to continue.',
+                        );
+                    return {
+                        id: booking.id,
+                        reference: booking.reference,
+                        status: booking.status,
+                        checkIn: booking.checkIn.toISOString().slice(0, 10),
+                        checkOut: booking.checkOut.toISOString().slice(0, 10),
+                        guests: booking.guests,
+                        guest: {
+                            name: booking.guestName,
+                            email: booking.guestEmail,
+                            phone: booking.guestPhone,
+                        },
+                        room: { name: booking.roomNameSnapshot },
+                        nightlyRates: booking.nights.map((night) => ({
+                            date: night.stayDate.toISOString().slice(0, 10),
+                            priceVnd: night.priceVnd.toString(),
+                        })),
+                        roomSubtotalVnd: booking.roomSubtotalVnd.toString(),
+                        totalVnd: booking.totalVnd.toString(),
+                        currency: booking.currency,
+                        policy: booking.policySnapshot,
+                        cancellationDeadlineAt: booking.cancellationDeadlineAt,
+                        createdAt: booking.createdAt,
+                        cancelledAt: booking.cancelledAt,
+                    };
+                },
+                { isolationLevel: 'RepeatableRead' },
+            );
+        },
+    };
+}
