@@ -43,6 +43,10 @@ app.use(express.json({ limit: '8kb' }));
 app.use('/api/v1/room-types', roomTypesRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/bookings', bookingRouter);
+app.get('/api/v1/bookings/access/status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ data: { enabled: env.GUEST_VERIFICATION_ENABLED } });
+});
 if (env.GUEST_VERIFICATION_ENABLED && env.GUEST_VERIFICATION_SECRET) {
     app.use(
         '/api/v1/bookings/access',

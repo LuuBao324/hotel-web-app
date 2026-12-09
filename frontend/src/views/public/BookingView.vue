@@ -19,6 +19,8 @@ import {
 import type { AvailableRoom } from '../../types/availability';
 import { formatDate, formatVnd, stayFromQuery } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
+import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
+const guestManagement = useGuestManagementAvailability();
 
 const route = useRoute();
 const router = useRouter();
@@ -274,9 +276,17 @@ function startAnotherStay(): void {
                 </div>
             </dl>
             <p class="checkout-note">
-                No payment has been collected. Keep this confirmation for your records. Online
-                booking management is not available yet.
+                No payment has been collected. Keep this confirmation for your records.
+                <template v-if="guestManagement.status.value !== 'enabled'"
+                    >Online booking management is not available on this demo yet.</template
+                >
             </p>
+            <RouterLink
+                v-if="guestManagement.status.value === 'enabled'"
+                class="text-link manage-secondary"
+                :to="{ name: 'manage-booking' }"
+                >Manage this stay</RouterLink
+            >
             <button class="button button-dark" @click="startAnotherStay">Plan another stay</button>
         </section>
         <template v-else>

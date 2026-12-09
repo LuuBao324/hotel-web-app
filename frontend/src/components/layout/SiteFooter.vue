@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router';
+import { onMounted } from 'vue';
+import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
+const guestManagement = useGuestManagementAvailability();
+onMounted(() => {
+    void guestManagement.load();
+});
 </script>
 
 <template>
@@ -14,6 +20,11 @@ import { RouterLink } from 'vue-router';
                 <p>Ho Chi Minh City<br />Vietnam</p>
             </div>
             <nav class="footer-nav" aria-label="Footer navigation">
+                <RouterLink
+                    v-if="guestManagement.status.value === 'enabled'"
+                    :to="{ name: 'manage-booking' }"
+                    >Manage your stay</RouterLink
+                >
                 <RouterLink :to="{ name: 'home', hash: '#rooms' }">Rooms &amp; suites</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#our-story' }">Our story</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#plan-stay' }">Plan a stay</RouterLink>

@@ -657,3 +657,10 @@ test('guest booking access grants isolate credentials and serialize verification
 test('verified guests cancel safely through the shared inventory transaction', async (context) => {
     await runGuestCancellationChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });
+
+test('guest-management capability is public metadata without enabling private routes', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/bookings/access/status`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await response.json(), { data: { enabled: false } });
+});

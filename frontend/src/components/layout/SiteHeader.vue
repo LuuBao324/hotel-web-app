@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, watch, onMounted } from 'vue';
+import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
 import { RouterLink, useRoute } from 'vue-router';
 
 const menuOpen = ref(false);
+const guestManagement = useGuestManagementAvailability();
+onMounted(() => {
+    void guestManagement.load();
+});
 const route = useRoute();
 watch(
     () => route.fullPath,
@@ -21,6 +26,11 @@ watch(
                 <span class="wordmark-location">SAIGON</span>
             </RouterLink>
             <nav class="desktop-nav" aria-label="Main navigation">
+                <RouterLink
+                    v-if="guestManagement.status.value === 'enabled'"
+                    :to="{ name: 'manage-booking' }"
+                    >Your stay</RouterLink
+                >
                 <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"
@@ -54,6 +64,11 @@ watch(
             aria-label="Mobile navigation"
             @click="menuOpen = false"
         >
+            <RouterLink
+                v-if="guestManagement.status.value === 'enabled'"
+                :to="{ name: 'manage-booking' }"
+                >Manage your stay</RouterLink
+            >
             <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"

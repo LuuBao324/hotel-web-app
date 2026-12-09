@@ -5,12 +5,14 @@ import RoomDetailView from '../views/public/RoomDetailView.vue';
 import BookingView from '../views/public/BookingView.vue';
 import { pinia } from '../stores';
 import { useStaffSession } from '../stores/staff-session';
+import { captureVerificationLocation } from '../services/guest-verification-link';
 
 export const router = createRouter({
     history: createWebHistory(),
     async scrollBehavior(to, _from, savedPosition) {
         if (savedPosition) return savedPosition;
         await nextTick();
+        if (to.name === 'manage-booking') return { top: 0 };
         if (to.hash)
             return {
                 el: to.hash,
@@ -22,6 +24,11 @@ export const router = createRouter({
         return { top: 0 };
     },
     routes: [
+        {
+            path: '/manage-booking',
+            name: 'manage-booking',
+            component: () => import('../views/public/ManageBookingView.vue'),
+        },
         {
             path: '/staff/bookings',
             name: 'staff-bookings',
@@ -67,6 +74,20 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+    if (
+        to.name === 'manage-booking' &&
+        ((to.hash && to.hash !== '#main-content') || to.fullPath.includes('?'))
+    ) {
+        captureVerificationLocation(
+            {
+                pathname: to.path,
+                hash: to.hash,
+                search: to.fullPath.includes('?') ? '?invalid' : '',
+            },
+            window.history,
+        );
+        return { name: 'manage-booking', replace: true };
+    }
     if (!to.meta.staffArea) return true;
     const session = useStaffSession(pinia);
     const authenticated = await session.ensure();

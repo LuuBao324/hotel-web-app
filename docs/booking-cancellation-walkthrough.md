@@ -4,11 +4,32 @@
 
 The public demo supports guest booking creation and protected staff workflows.
 Guest verification, agreement retrieval and cancellation are implemented and
-tested behind a local-only preview flag. The guest management page and external
-verification-email delivery are not implemented. Do not describe those guest
+tested behind a local-only preview flag. The Vue guest management page is now
+connected to that local flow; external verification-email delivery is not implemented. Do not describe those guest
 features as publicly released or claim a measured traffic capacity.
 
-## Follow one request through the code
+## Follow the frontend flow
+
+- `ManageBookingView.vue` renders lookup, explicit verification, accepted booking
+  details, cancellation review/confirmation and an unknown-result recovery state.
+  It follows the hotel's existing typography/colors and supports narrow screens.
+- `guest-verification-link.ts` runs before router creation, strips the private
+  fragment from URL/history and holds it in memory. It rejects ambiguous/query
+  credentials and preserves the accessible skip anchor. A GET never exchanges it.
+- `guest-booking-session.ts` coordinates requests without exposing credentials
+  in reactive view state. A revision counter prevents a late promise from
+  restoring private details after the view closes. Cancellation requires review;
+  an unknown result blocks another POST until a successful safe status read.
+- `guest-booking-api.ts` owns HTTP and runtime response validation, including
+  booking scope, date-ordered nights and exact BigInt price reconciliation. It
+  uses bearer headers, omitted cookies, no-store and no-referrer requests.
+
+The backend remains authoritative even if someone edits Vue state. Client
+validation improves feedback and avoids rendering malformed data; it cannot
+replace database authorization or the cancellation transaction below. Closing a
+view discards its credentials locally; it is not a remote logout endpoint.
+
+## Follow one request through the backend code
 
 1. `guest-bookings.routes.ts` applies no-store headers, throttling and the POST
    Origin/media-type guard. There is no authentication through cookies or a
@@ -125,8 +146,9 @@ Use statements supported by the implementation and be ready to open the tests:
   cancellation in a local preview, including row-level locking, expiry/revocation
   checks and transactional notification intent.
 
-For a demo/application deadline, prioritize completing the guest management UI,
-verifying one controlled external email-delivery path, and documenting the exact
+For a demo/application deadline, prioritize verifying one controlled external
+verification-email delivery path, releasing the guest flow only after that works,
+and documenting the exact
 public/demo boundary. Keep test evidence and setup instructions accessible in the
 repository. Rehearse explaining one final-room race, one rollback, and why token
 authorization is repeated after lock waits.

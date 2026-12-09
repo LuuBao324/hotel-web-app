@@ -2,10 +2,13 @@
 
 ## Implemented scope
 
-This increment provides local-only request, delivery, exchange, verified booking-read and cancellation APIs. It does not
-provide a guest management page. No external email is sent. The feature is disabled by default; startup
+This increment provides local-only request, delivery, exchange, verified booking-read and cancellation APIs, plus the Vue management page.
+No external email is sent. The feature is disabled by default; startup
 rejects enabling it in production or against a non-loopback database. Render
-continues to return 404 for these routes.
+continues to reject private guest routes while disabled. Public GET
+`/api/v1/bookings/access/status` returns `{ "data": { "enabled": false } }` with
+no-store so the frontend can hide unavailable navigation. This metadata is not
+authorization.
 
 ```text
 Reference + email
@@ -45,6 +48,43 @@ npm run dev
 For Postman, set `Origin` to the exact configured `WEB_ORIGIN` and
 `Content-Type: application/json`. The API port remains 3000 by default. A future
 browser page can use the existing Vite `/api` proxy.
+
+## Try the Vue flow locally
+
+Start the backend as above, then run `npm run dev --prefix frontend` from the
+repository root. Open `http://127.0.0.1:5173/manage-booking`. Keep `WEB_ORIGIN`
+at that exact origin so the Vite proxy forwards the expected Origin header.
+
+1. Create a fictional booking using the normal local checkout, and keep its
+   reference and recorded email.
+2. Open **Your stay / Manage your stay** and request verification. Matching and
+   nonmatching details show the same acknowledgement. The page explicitly marks
+   the local inbox preview and does not claim a real email was sent.
+3. Run `npm run verification:work -- --once` from `backend/`. Open the private
+   mailbox JSON locally and copy its complete link into the browser. Do not paste
+   that link into chat or commit the file.
+4. The page removes the fragment before Vue Router initializes. It does not
+   exchange the token automatically. Choose **Verify access** to consume it.
+5. Review accepted nightly prices, dates, contact details and policy. Choose
+   **Review cancellation**, then **Keep my stay** or **Yes, cancel my stay**.
+6. If a cancellation response is lost, use **Check booking status**. The UI does
+   not automatically repeat POST or announce cancellation without a valid receipt.
+7. Refresh, leave or close the private view to discard the page's credentials and
+   guest details. Reopening requires a fresh link. Closing the view is a local
+   privacy action, not server-side revocation; issued grants retain their expiry.
+
+Guest credentials live only in private JavaScript closures, not localStorage,
+sessionStorage, route parameters or a persistent Pinia store. Fragment cleanup
+also covers link navigation while the page is already open; duplicate or
+query-based credentials are rejected. A referrer policy protects requests before
+and after startup. Page disposal/pagehide aborts pending reads and prevents late
+responses from restoring cleared access. Aborting a POST is never treated as
+proof that the database transaction rolled back.
+
+When guest management is disabled, the menu and checkout link are hidden; direct
+navigation shows an unavailable page. A failed capability request has a retry
+state. The metadata request is shared within the current page lifetime and
+contains no guest information.
 
 ## API contracts
 
@@ -92,11 +132,12 @@ by Git and never served over HTTP. They contain private recipients and bearer
 links; do not share or commit them. Retention is manual. The worker logs aggregate
 counts only.
 
-The link targets the reserved future `/manage-booking` page and carries the token
-in the URL fragment, not a query string. **That page is not implemented yet.**
-For this preview, copy only the `bv1_...` fragment value from the private mailbox
-into the following POST request. Opening a link or making a GET does not consume
-it. Safe browser history/referrer handling is required before public use.
+The link targets `/manage-booking` and carries the token in the URL fragment,
+not a query string. The Vue page strips it from the address/router history,
+keeps it in memory, and exchanges it only after **Verify access** is clicked.
+For a Postman-only preview, copy its `bv1_...` fragment value into the following
+POST request. Opening a link or making a GET does not consume it. Public external
+delivery remains separate work.
 
 ### Exchange verification
 
@@ -114,7 +155,7 @@ A valid token returns HTTP 200, no-store, with `data.bookingId`,
 revoked, unknown, consumed or wrong-purpose tokens return the same 401. Exchange
 is limited to 30 attempts per IP per 15 minutes. A successful transaction consumes
 verification, revokes earlier management credentials for this booking and creates
-the new hash. The future web client must keep management credentials in memory.
+the new hash. The Vue client keeps management credentials in memory.
 Guest credentials cannot authenticate staff endpoints.
 
 ### Read the verified booking
