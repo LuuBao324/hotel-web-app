@@ -409,10 +409,14 @@ function startAnotherStay(): void {
                 </section>
                 <aside v-if="summaryStay" class="checkout-summary" aria-label="Your stay summary">
                     <img
-                        :src="roomImage(summaryName)"
+                        :src="roomImage(summaryName).src"
+                        :srcset="roomImage(summaryName).srcset"
+                        sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 700px) calc(100vw - 64px), (max-width: 900px) calc((100vw - 99px) / 2), (max-width: 1100px) calc((100vw - 149px) * 0.425), (max-width: 1392px) calc((100vw - 197px) * 0.425), 508px"
                         :alt="`Illustrative ${summaryName}`"
                         width="1536"
-                        height="1024"
+                        :height="roomImage(summaryName).height"
+                        loading="lazy"
+                        decoding="async"
                     />
                     <div class="checkout-summary-content">
                         <p class="eyebrow">YOUR STAY AT SEREIN</p>

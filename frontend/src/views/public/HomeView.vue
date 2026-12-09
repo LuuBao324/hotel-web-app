@@ -7,6 +7,7 @@ import { useRoomTypes } from '../../composables/useRoomTypes';
 import { useAvailability } from '../../composables/useAvailability';
 import type { StayQuery } from '../../types/availability';
 import { defaultStay, formatDate, stayFromQuery } from '../../utils/stay';
+import { courtyardImage } from '../../content/hotel';
 
 const route = useRoute();
 const router = useRouter();
@@ -69,7 +70,9 @@ watch(
         <section class="hero" aria-labelledby="hero-title">
             <img
                 class="hero-image"
-                src="/images/serein-courtyard.png"
+                :src="courtyardImage.src"
+                :srcset="courtyardImage.srcset"
+                sizes="100vw"
                 alt="Sunlight falling across a quiet tropical hotel courtyard and jade-green pool"
                 width="1536"
                 height="1024"
@@ -198,11 +201,14 @@ watch(
         <section id="the-neighbourhood" class="slow-section" aria-labelledby="slow-title">
             <div class="slow-image">
                 <img
-                    src="/images/serein-courtyard.png"
+                    :src="courtyardImage.src"
+                    :srcset="courtyardImage.srcset"
+                    sizes="(max-width: 540px) 100vw, 50vw"
                     alt="A quiet pool terrace framed by palms and warm stone"
                     width="1536"
                     height="1024"
                     loading="lazy"
+                    decoding="async"
                 /><span>THE SIMPLE PLEASURE OF STAYING A WHILE</span>
             </div>
             <div class="slow-content">

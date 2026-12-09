@@ -2,6 +2,13 @@
     "property": "Serein Saigon (fictional portfolio concept)",
     "mode": "Original generation using the built-in image generation tool",
     "usage": "Illustrative hotel interiors and architecture. No real property is represented.",
+    "delivery": {
+        "format": "WebP, quality 82, effort 6; source aspect ratios preserved",
+        "widths": [480, 960, 1536],
+        "filenamePattern": "<source-name>-<width>.v1.webp",
+        "regenerate": "Run npm run images:optimize from frontend; original PNGs are retained.",
+        "cacheRevision": "Increment v1 in the script and image URLs when replacing derivatives."
+    },
     "assets": [
         {
             "path": "serein-courtyard.png",

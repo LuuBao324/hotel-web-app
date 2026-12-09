@@ -26,11 +26,14 @@ defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableR
             :aria-label="`Explore ${room.name}`"
         >
             <img
-                :src="roomImage(room.name)"
+                :src="roomImage(room.name).src"
+                :srcset="roomImage(room.name).srcset"
+                sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 800px) calc((100vw - 96px) / 2), (max-width: 1100px) calc((100vw - 108px) / 3), (max-width: 1392px) calc((100vw - 172px) / 3), 407px"
                 :alt="`Illustrative interior for ${room.name}`"
                 width="1536"
-                height="1024"
+                :height="roomImage(room.name).height"
                 loading="lazy"
+                decoding="async"
             />
             <span class="room-photo-label"
                 >{{ room.maxGuests }} {{ room.maxGuests === 1 ? 'guest' : 'guests' }} maximum</span

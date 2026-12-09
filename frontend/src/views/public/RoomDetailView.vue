@@ -120,10 +120,12 @@ async function checkStay(query: StayQuery): Promise<void> {
                 <div class="detail-editorial">
                     <figure class="detail-gallery">
                         <img
-                            :src="roomImage(room.name)"
+                            :src="roomImage(room.name).src"
+                            :srcset="roomImage(room.name).srcset"
+                            sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 800px) calc(100vw - 64px), (max-width: 1100px) calc((100vw - 92px) * 0.6), (max-width: 1392px) calc((100vw - 157px) * 0.6), 741px"
                             :alt="`Illustrative ${room.name} with warm materials and natural light`"
                             width="1536"
-                            height="1024"
+                            :height="roomImage(room.name).height"
                             fetchpriority="high"
                         />
                         <figcaption>

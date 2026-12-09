@@ -3,6 +3,7 @@ import { reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import { useStaffSession } from '../../stores/staff-session';
+import { courtyardImage } from '../../content/hotel';
 
 const session = useStaffSession();
 const router = useRouter();
@@ -35,10 +36,13 @@ async function signIn(): Promise<void> {
         <main id="main-content" class="staff-login-layout">
             <section class="staff-login-story" aria-labelledby="staff-story-title">
                 <img
-                    src="/images/serein-courtyard.png"
+                    :src="courtyardImage.src"
+                    :srcset="courtyardImage.srcset"
+                    sizes="(max-width: 650px) 100vw, 53vw"
                     alt="The quiet tropical courtyard at the fictional Serein hotel"
                     width="1536"
                     height="1024"
+                    fetchpriority="high"
                 />
                 <div>
                     <p class="eyebrow">THE PEOPLE BEHIND THE STAY</p>
