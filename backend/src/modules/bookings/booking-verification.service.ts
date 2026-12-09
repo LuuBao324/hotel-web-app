@@ -1,5 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { NotificationChannel } from '../../generated/prisma/enums.js';
 import { createPostgresRateLimiter } from '../../shared/postgres-rate-limit.js';
 import { issueVerificationGrant } from './booking-access.service.js';
 import { verificationRequestSchema } from './booking-verification.schemas.js';
@@ -10,7 +11,11 @@ export function verificationToken(secret: string, grantId: string): string {
     return `bv1_${createHmac('sha256', secret).update(`booking-verification-v1:${grantId}`).digest('base64url')}`;
 }
 
-export function createBookingVerificationService(database: PrismaClient, secret: string) {
+export function createBookingVerificationService(
+    database: PrismaClient,
+    secret: string,
+    channel: NotificationChannel = 'LOCAL',
+) {
     const limit = createPostgresRateLimiter(database, secret, 'guest-verification-limit');
     return {
         async request(raw: unknown, ip: string): Promise<void> {
@@ -34,7 +39,7 @@ export function createBookingVerificationService(database: PrismaClient, secret:
                     token: verificationToken(secret, id),
                 });
                 // Use the database default clock, rather than Prisma's application-side timestamp.
-                await tx.$executeRaw`INSERT INTO booking_verification_deliveries (grant_id) VALUES (${id}::uuid)`;
+                await tx.$executeRaw`INSERT INTO booking_verification_deliveries (grant_id, delivery_channel) VALUES (${id}::uuid, ${channel}::notification_channel)`;
             });
         },
         async limitExchange(ip: string): Promise<void> {

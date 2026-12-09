@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { z } from 'zod';
+import { sendResendEmail } from './resend-transport.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { NotificationMessage } from './notification-message.js';
 import { NotificationFailure } from './notification-errors.js';
@@ -39,53 +39,17 @@ export function createResendDelivery(
             return false;
         });
         if (accepted) return;
-        let response: Response;
-        try {
-            response = await fetcher('https://api.resend.com/emails', {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${config.apiKey}`,
-                    'Content-Type': 'application/json',
-                    'Idempotency-Key': `hotel-notification/${message.outboxId}`,
-                },
-                body: JSON.stringify(payload),
-                signal: AbortSignal.timeout(20000),
-                redirect: 'error',
-            });
-        } catch {
-            throw new NotificationFailure('RESEND_UNAVAILABLE');
-        }
-        if (!response.ok) {
-            // Never log or persist provider response bodies, recipient addresses or credentials.
-            let retryable = response.status === 429 || response.status >= 500;
-            if (response.status === 409) {
-                try {
-                    const concurrent = z
-                        .object({ name: z.literal('concurrent_idempotent_requests') })
-                        .safeParse(await response.json());
-                    retryable = concurrent.success;
-                } catch {
-                    retryable = false;
-                }
-            }
-            throw new NotificationFailure(
-                retryable ? 'RESEND_UNAVAILABLE' : 'RESEND_REJECTED',
-                retryable,
-            );
-        }
-        let result: unknown;
-        try {
-            result = await response.json();
-        } catch {
-            throw new NotificationFailure('RESEND_UNAVAILABLE');
-        }
-        const receipt = z.object({ id: z.uuid() }).safeParse(result);
-        if (!receipt.success) throw new NotificationFailure('RESEND_UNAVAILABLE');
+        const providerId = await sendResendEmail(
+            config.apiKey,
+            payload,
+            `hotel-notification/${message.outboxId}`,
+            fetcher,
+        );
         // Save acceptance even if a slow sender lost its lease; the immutable digest prevents a different payload.
         const saved = await database.$executeRaw`
-            UPDATE outbox_events SET provider_message_id = ${receipt.data.id}::uuid
+            UPDATE outbox_events SET provider_message_id = ${providerId}::uuid
             WHERE id = ${message.outboxId}::uuid AND delivery_channel = 'RESEND' AND request_digest = ${digest}
-                AND (provider_message_id IS NULL OR provider_message_id = ${receipt.data.id}::uuid)`;
+                AND (provider_message_id IS NULL OR provider_message_id = ${providerId}::uuid)`;
         if (saved !== 1) throw new NotificationFailure('PROVIDER_REVIEW_REQUIRED', false);
     };
 }

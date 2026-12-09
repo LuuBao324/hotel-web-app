@@ -106,7 +106,7 @@ async function requestLink() {
         </section>
         <template v-else>
             <p class="manage-preview-note">
-                Preview mode · verification messages go to the local test inbox. No email is sent.
+                Private access · verification links are single-use and expire after 15 minutes.
             </p>
             <div
                 v-if="state.message && !state.requestSent"
@@ -177,7 +177,7 @@ async function requestLink() {
                     <template v-if="state.requestSent"
                         ><p role="status">
                             If your details match, verification instructions will be available in
-                            the preview inbox for the recorded email.
+                            the configured verification inbox for the recorded email.
                         </p>
                         <button class="text-link" @click="session.forget()">
                             Request another link

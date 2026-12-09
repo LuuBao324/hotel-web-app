@@ -50,7 +50,12 @@ app.get('/api/v1/bookings/access/status', (_req, res) => {
 if (env.GUEST_VERIFICATION_ENABLED && env.GUEST_VERIFICATION_SECRET) {
     app.use(
         '/api/v1/bookings/access',
-        createBookingVerificationRouter(prisma, env.GUEST_VERIFICATION_SECRET, env.WEB_ORIGIN),
+        createBookingVerificationRouter(
+            prisma,
+            env.GUEST_VERIFICATION_SECRET,
+            env.WEB_ORIGIN,
+            env.GUEST_VERIFICATION_CHANNEL,
+        ),
     );
     app.use(
         '/api/v1/bookings',

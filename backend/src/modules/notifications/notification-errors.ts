@@ -1,4 +1,5 @@
 export type NotificationErrorCode =
+    | 'GRANT_UNAVAILABLE'
     | 'MESSAGE_DATA_INVALID'
     | 'LOCAL_DELIVERY_FAILED'
     | 'LOCAL_MESSAGE_CONFLICT'

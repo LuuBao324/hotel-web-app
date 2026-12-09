@@ -1,11 +1,18 @@
-# Guest booking access: local verification preview
+# Guest booking access and verification delivery
 
 ## Implemented scope
 
-This increment provides local-only request, delivery, exchange, verified booking-read and cancellation APIs, plus the Vue management page.
-No external email is sent. The feature is disabled by default; startup
-rejects enabling it in production or against a non-loopback database. Render
-continues to reject private guest routes while disabled. Public GET
+Request, delivery, exchange, verified booking-read and cancellation APIs and the
+Vue management page are implemented. Local delivery is the default. One manually
+selected Resend verification email was accepted by the provider; the user confirmed
+inbox receipt and the local verification/read flow on December 9, 2026. Automated
+tests use mocked HTTP and do not send real email.
+
+The feature remains disabled by default. Production configuration requires HTTPS,
+RESEND delivery, the automatic worker, a guest secret and valid provider settings.
+Development/test verification still requires a loopback database. The automatic
+processor is implemented but has not been released or verified on Render. Private
+guest routes remain unavailable while the feature is disabled. Public GET
 `/api/v1/bookings/access/status` returns `{ "data": { "enabled": false } }` with
 no-store so the frontend can hide unavailable navigation. This metadata is not
 authorization.
@@ -15,8 +22,8 @@ Reference + email
     -> Shared PostgreSQL rate limits and matching booking lookup
     -> One transaction: revoke pending verification, insert grant hash + delivery intent
     -> Generic HTTP 202 for matching and nonmatching details
-    -> Manually run local worker
-    -> Private JSON mailbox containing a verification link
+    -> Local mailbox worker or opt-in automatic Resend worker
+    -> Private JSON mailbox or recorded guest email containing a verification link
     -> POST verification token to exchange endpoint
     -> Management credential for one booking, valid for 15 minutes
 ```
@@ -28,6 +35,8 @@ In the ignored `backend/.env`, set:
 
 ```dotenv
 GUEST_VERIFICATION_ENABLED=true
+GUEST_VERIFICATION_CHANNEL=LOCAL
+GUEST_VERIFICATION_WORKER_ENABLED=false
 GUEST_VERIFICATION_SECRET=replace-with-a-new-random-secret-of-at-least-64-characters
 WEB_ORIGIN=http://127.0.0.1:5173
 ```
@@ -59,7 +68,7 @@ at that exact origin so the Vite proxy forwards the expected Origin header.
    reference and recorded email.
 2. Open **Your stay / Manage your stay** and request verification. Matching and
    nonmatching details show the same acknowledgement. The page explicitly marks
-   the local inbox preview and does not claim a real email was sent.
+   instructions without claiming a real email has already been sent.
 3. Run `npm run verification:work -- --once` from `backend/`. Open the private
    mailbox JSON locally and copy its complete link into the browser. Do not paste
    that link into chat or commit the file.
@@ -136,8 +145,74 @@ The link targets `/manage-booking` and carries the token in the URL fragment,
 not a query string. The Vue page strips it from the address/router history,
 keeps it in memory, and exchanges it only after **Verify access** is clicked.
 For a Postman-only preview, copy its `bv1_...` fragment value into the following
-POST request. Opening a link or making a GET does not consume it. Public external
-delivery remains separate work.
+POST request. Opening a link or making a GET does not consume it. Public release
+remains a separate rollout step.
+
+### Opt-in Resend verification worker
+
+Migration `20261209000300_add_verification_resend_delivery` adds a persisted
+LOCAL/RESEND channel, first-attempt timestamp, request digest and provider receipt.
+Existing rows remain LOCAL. `GUEST_VERIFICATION_CHANNEL` is separate from
+`NOTIFICATION_CHANNEL`: changing booking-notification settings does not switch
+verification delivery. Restart the API after changing either setting; existing
+intent retains its channel.
+
+For an explicitly chosen test recipient only, configure the ignored backend
+environment with `GUEST_VERIFICATION_CHANNEL=RESEND`, `RESEND_API_KEY` and
+`RESEND_FROM_EMAIL`. Keep the local-database preview guards and use the same guest
+secret and WEB_ORIGIN in API and worker processes. Request verification for that
+test booking. Inspect its grant UUID locally, then select only that intent:
+
+```sh
+npm run verification:resend -- --id <grant UUID>
+```
+
+This command can send a real email. It does not drain other grants, retry in a
+loop or enable the feature. The LOCAL worker ignores RESEND intents and vice
+versa. Missing provider configuration is rejected before claiming an intent.
+There is no real sending in the automated tests.
+
+The adapter sends a stable `hotel-verification/<grant UUID>` idempotency key,
+freezes a digest of credentials and payload before I/O, and persists the provider
+UUID before worker acknowledgement. A stored receipt prevents a second provider
+request after lease loss. Changing sender, recipient, link origin or API key
+after an uncertain attempt fails with `PROVIDER_CONFIG_CHANGED`. Changing the
+guest secret fails earlier with `KEY_CHANGED`.
+
+Resend retains email idempotency keys for [24 hours](https://resend.com/changelog/idempotency-keys).
+Unknown attempts stop at 23 hours; the verification grant's original 15-minute
+expiry is also enforced and is never extended. The HTTP transport is shared
+with ordinary booking notifications: fixed HTTPS endpoint, no redirects,
+20-second timeout, retryable network/429/5xx/concurrent-idempotency failures,
+and permanent rejection for other provider errors. Responses and private
+message contents are not logged or stored as error text. Provider acceptance
+does not prove inbox delivery; delivery webhooks remain unimplemented.
+
+Revocation or expiry can occur after the final preflight while HTTP is in
+flight. An email may arrive with an unusable link; exchange always checks the
+current grant. The adapter never holds a database transaction open during HTTP.
+
+### Automatic verification processing
+
+`GUEST_VERIFICATION_WORKER_ENABLED=true` starts a verification processor after
+Express begins listening. It requires enabled RESEND guest verification and
+valid provider configuration. It handles verification intents only; ordinary
+confirmation/cancellation notifications retain their existing manual delivery.
+
+The loop awaits one attempt before starting another, pauses one second after an
+attempt and two seconds when idle, and waits five seconds after unexpected
+database errors. Durable intent, retry availability, attempt caps and expiring
+leases remain in PostgreSQL. Multiple processes claim with SKIP LOCKED; this is
+not a claim of globally rate-limited provider traffic or measured throughput.
+
+Shutdown stops new claims, aborts an idle wait and waits for the active delivery
+before disconnecting Prisma. A forced shutdown is still recovered through lease
+expiry and provider idempotency. The process has a 30-second shutdown deadline.
+
+This uses the current Express compute; there is no additional worker service or
+Redis. When Render Free sleeps, this processor sleeps too. Pending work is
+rechecked on startup and expired grants are rejected rather than extended.
+See [production rollout and limitations](deployment.md#enable-guest-management-after-deploy).
 
 ### Exchange verification
 
@@ -169,7 +244,7 @@ GET /api/v1/bookings/replace-with-the-booking-uuid
 Authorization: Bearer replace-with-the-private-bm1-token
 ```
 
-This route is mounted only when the local verification preview is enabled. It
+This route is mounted only when guest verification is enabled. It
 accepts no query parameters. Cookies, verification tokens, booking references and
 staff JWTs do not authenticate this route. Missing, invalid, expired, consumed,
 revoked or wrong-booking management credentials return the same 401 access
@@ -309,7 +384,7 @@ at issuance and is never extended by retry. Changing the secret makes pending
 delivery fail with `KEY_CHANGED`; request a fresh link rather than silently
 changing the previous delivery.
 
-Claims use `FOR UPDATE SKIP LOCKED`, with a 60-second lease committed before file
+Claims use `FOR UPDATE SKIP LOCKED`, with a 60-second lease committed before file/network
 I/O. Preflight checks purpose, expiry, consumption, revocation and lease ownership.
 Completion/failure updates require the current unexpired lease. Stale workers
 cannot acknowledge another worker's delivery. The existing atomic, no-overwrite
@@ -328,5 +403,11 @@ Real isolated PostgreSQL tests cover generic lookup responses, input/Origin
 validation, grant/intent rollback, local mailbox exchange, single-use scope,
 independent claims, lost acknowledgement, stable retries, expiry, resends, key
 changes, backoff/exhaustion, rate limits and application-clock skew. Default-off
-routing and production startup rejection are checked. No real provider email is
+routing and production configuration guards are checked. Provider tests cover
+channel isolation, stable uncertain retries, receipt persistence after lease
+loss, configuration changes, bounded retry windows, error classification and
+expiry between preflight and sending. Scheduler tests cover serial processing,
+error recovery, interruptible waits and waiting for an active send at shutdown.
+An isolated Express startup test verifies automatic delivery and graceful shutdown
+using mocked provider HTTP. No real provider email is
 sent or verified by these tests.

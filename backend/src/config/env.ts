@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { readResendConfig } from '../modules/notifications/resend.config.js';
 
 const envSchema = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -19,6 +20,11 @@ const envSchema = z.object({
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).default(0),
     BOOKING_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     NOTIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
+    GUEST_VERIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
+    GUEST_VERIFICATION_WORKER_ENABLED: z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
     GUEST_VERIFICATION_ENABLED: z
         .enum(['true', 'false'])
         .default('false')
@@ -40,13 +46,29 @@ export const env = envSchema.parse({
 if (env.NODE_ENV === 'production' && !env.WEB_ORIGIN.startsWith('https://')) {
     throw new Error('Production WEB_ORIGIN must use HTTPS.');
 }
+if (env.GUEST_VERIFICATION_ENABLED && !env.GUEST_VERIFICATION_SECRET) {
+    throw new Error('Guest verification requires GUEST_VERIFICATION_SECRET.');
+}
 if (
     env.GUEST_VERIFICATION_ENABLED &&
-    (env.NODE_ENV === 'production' ||
-        !env.GUEST_VERIFICATION_SECRET ||
-        !['localhost', '127.0.0.1', '[::1]'].includes(new URL(env.DATABASE_URL).hostname))
+    env.NODE_ENV !== 'production' &&
+    !['localhost', '127.0.0.1', '[::1]'].includes(new URL(env.DATABASE_URL).hostname)
 ) {
-    throw new Error(
-        'Guest verification preview requires a development/test environment, a loopback database and GUEST_VERIFICATION_SECRET.',
-    );
+    throw new Error('Development/test guest verification requires a loopback database.');
+}
+if (
+    env.GUEST_VERIFICATION_ENABLED &&
+    env.NODE_ENV === 'production' &&
+    (env.GUEST_VERIFICATION_CHANNEL !== 'RESEND' || !env.GUEST_VERIFICATION_WORKER_ENABLED)
+) {
+    throw new Error('Production guest verification requires RESEND and its automatic worker.');
+}
+if (env.GUEST_VERIFICATION_WORKER_ENABLED) {
+    if (!env.GUEST_VERIFICATION_ENABLED || env.GUEST_VERIFICATION_CHANNEL !== 'RESEND') {
+        throw new Error(
+            'The automatic verification worker requires enabled RESEND guest verification.',
+        );
+    }
+    // Validate before listening or claiming work. Never include credentials in startup errors.
+    readResendConfig(process.env);
 }

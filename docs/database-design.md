@@ -113,6 +113,10 @@ erDiagram
     }
     booking_verification_deliveries {
         uuid grant_id PK, FK
+        notification_channel delivery_channel
+        timestamptz delivery_started_at "Nullable"
+        varchar request_digest "Nullable"
+        uuid provider_message_id "Nullable"
         timestamptz available_at
         integer attempt_count
         uuid lease_token "Nullable"

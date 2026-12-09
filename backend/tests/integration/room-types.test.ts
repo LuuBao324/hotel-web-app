@@ -32,6 +32,8 @@ process.env.BOOKING_RATE_LIMIT = '1000';
 process.env.SERVE_FRONTEND = 'false';
 process.env.TRUST_PROXY_HOPS = '0';
 process.env.GUEST_VERIFICATION_ENABLED = 'false';
+process.env.GUEST_VERIFICATION_WORKER_ENABLED = 'false';
+process.env.GUEST_VERIFICATION_CHANNEL = 'LOCAL';
 delete process.env.GUEST_VERIFICATION_SECRET;
 assert.ok(configuredUrl, 'Configure DATABASE_URL before running integration tests.');
 

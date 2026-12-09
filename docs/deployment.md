@@ -115,13 +115,16 @@ they are not a claim that a public instance has already passed them.
 
 ## Current boundaries
 
-`NOTIFICATION_CHANNEL=LOCAL` preserves notification intent in the PostgreSQL
-outbox. No worker is launched by this deployment, and no guest email is sent.
+`NOTIFICATION_CHANNEL=LOCAL` preserves ordinary notification intent in the PostgreSQL
+outbox. Default deployment flags disable guest management and automatic email.
 The local mailbox worker is for development and cannot run in production mode.
 Resend delivery remains a separate, explicitly configured worker step; an API key
 alone does not enable automatic delivery.
 
-Guest verification and public booking retrieval/cancellation remain planned.
+Guest verification, retrieval/cancellation and automatic Resend verification
+processing are implemented behind explicit flags, but have not been released
+or verified on Render. A manually selected real email and local guest flow were
+confirmed during development; that does not establish public deployment behavior.
 The booking reference alone does not grant access to guest data. Staff workflows
 remain protected by the existing backend authentication and permissions.
 
@@ -129,3 +132,57 @@ Render currently runs one application instance. Stateless HTTP handling and
 PostgreSQL inventory transactions support later application replicas, but the
 free service has not been load-tested or demonstrated to provide high availability.
 Upgrade compute or split asset delivery only when actual traffic justifies it.
+
+## Enable guest management after deploy
+
+First deploy the code with both guest flags disabled. The existing start command
+runs pending non-destructive migrations before starting Express. Do not use
+`migrate reset`, seed production automatically or connect local preview workers
+to Neon.
+
+Configure these variables in Render's environment settings, keeping secrets out
+of Git and chat:
+
+```dotenv
+GUEST_VERIFICATION_ENABLED=true
+GUEST_VERIFICATION_CHANNEL=RESEND
+GUEST_VERIFICATION_WORKER_ENABLED=true
+GUEST_VERIFICATION_SECRET=replace-with-a-new-random-secret-at-least-64-characters
+RESEND_API_KEY=replace-with-your-private-provider-key
+RESEND_FROM_EMAIL=replace-with-your-verified-sender-email
+```
+
+Keep `WEB_ORIGIN` equal to the exact public HTTPS origin with no trailing slash.
+If omitted, Render's `RENDER_EXTERNAL_URL` supplies it. Use the same guest secret
+across replicas and deployments; rotating it invalidates pending verification
+links. Do not reuse the staff JWT secret. The Blueprint deliberately keeps both
+flags false for initial provisioning; applying those defaults again disables
+the feature.
+
+The test sender `onboarding@resend.dev` is restricted to the account's own email.
+Use a verified sender domain before sending to other guests; see
+[Resend's domain guidance](https://resend.com/docs/dashboard/domains/introduction).
+An API key passing local validation does not prove sender authorization or
+available quota.
+
+Save the settings together and redeploy. Startup rejects enabled production
+verification without its RESEND worker, HTTPS, secret or valid provider settings.
+The processor runs inside the web process and sends only verification emails;
+the normal notification outbox still follows `NOTIFICATION_CHANNEL` and its
+manual worker. No extra paid service is created.
+
+After rollout, check `/api/v1/bookings/access/status` returns enabled, request
+verification for your own test booking/email, and check inbox receipt, link origin,
+explicit exchange, accepted agreement and unauthorized access rejection. Test
+cancellation on a disposable booking. Never copy bearer links into logs or chat.
+Resend acceptance is distinct from inbox delivery; webhooks are not implemented.
+
+The in-process worker stops whenever the free web service sleeps or restarts.
+Intent stays in PostgreSQL; restart resumes due work and rejects expired links.
+If a link expires before processing, request a fresh one. This demo does not
+guarantee continuous or timely delivery. Always-on processing requires a later
+hosting decision; queue correctness does not depend on the process staying alive.
+
+To disable the feature, set both ENABLED flags to false and restart. This hides
+navigation and unmounts private guest routes; existing intent is retained. Do not
+delete booking or grant data as a rollout workaround.

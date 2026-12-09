@@ -16,6 +16,8 @@ import {
 import { createLocalMailbox } from '../../src/modules/notifications/local-mailbox.js';
 import { errorHandler } from '../../src/middleware/error-handler.js';
 import { execFileSync } from 'node:child_process';
+import { runVerificationResendChecks } from './verification-resend.checks.js';
+import { runVerificationProcessingChecks } from './verification-processing.checks.js';
 
 export async function runBookingVerificationChecks(
     context: TestContext,
@@ -376,30 +378,36 @@ export async function runBookingVerificationChecks(
                 assert.equal(await worker.processOne(), 'idle');
             },
         );
-        await context.test('production configuration cannot enable the local-only preview', () => {
-            assert.throws(() =>
-                execFileSync(
-                    process.execPath,
-                    [
-                        '--import',
-                        'tsx',
-                        '--input-type=module',
-                        '-e',
-                        "await import('./src/config/env.ts')",
-                    ],
-                    {
-                        env: {
-                            ...process.env,
-                            NODE_ENV: 'production',
-                            WEB_ORIGIN: 'https://demo.example',
-                            GUEST_VERIFICATION_ENABLED: 'true',
-                            GUEST_VERIFICATION_SECRET: secret,
+        await context.test(
+            'production configuration cannot enable verification without a Resend worker',
+            () => {
+                assert.throws(() =>
+                    execFileSync(
+                        process.execPath,
+                        [
+                            '--import',
+                            'tsx',
+                            '--input-type=module',
+                            '-e',
+                            "await import('./src/config/env.ts')",
+                        ],
+                        {
+                            env: {
+                                ...process.env,
+                                NODE_ENV: 'production',
+                                WEB_ORIGIN: 'https://demo.example',
+                                GUEST_VERIFICATION_ENABLED: 'true',
+                                GUEST_VERIFICATION_SECRET: secret,
+                                GUEST_VERIFICATION_WORKER_ENABLED: 'false',
+                            },
+                            stdio: 'pipe',
                         },
-                        stdio: 'pipe',
-                    },
-                ),
-            );
-        });
+                    ),
+                );
+            },
+        );
+        await runVerificationResendChecks(context, database, bookingId, secret);
+        await runVerificationProcessingChecks(context);
     } finally {
         await reset();
         await new Promise<void>((resolve, reject) =>

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { verificationToken } from './booking-verification.service.js';
 import { NotificationFailure } from '../notifications/notification-errors.js';
+import type { NotificationChannel } from '../../generated/prisma/enums.js';
 
 export interface VerificationMessage {
     outboxId: string;
@@ -16,14 +17,22 @@ type VerificationError =
     | 'GRANT_UNAVAILABLE'
     | 'LOCAL_DELIVERY_FAILED'
     | 'LOCAL_MESSAGE_CONFLICT'
-    | 'PROCESSING_FAILED';
+    | 'PROCESSING_FAILED'
+    | 'RESEND_UNAVAILABLE'
+    | 'RESEND_REJECTED'
+    | 'PROVIDER_REVIEW_REQUIRED'
+    | 'PROVIDER_CONFIG_CHANGED'
+    | 'LEASE_LOST';
 
 export function createVerificationWorker(
     database: PrismaClient,
     secret: string,
     origin: string,
-    deliver: (message: VerificationMessage) => Promise<void>,
+    deliver: (message: VerificationMessage, context: { leaseToken: string }) => Promise<void>,
+    options: { channel?: NotificationChannel; grantId?: string } = {},
 ) {
+    const channel = options.channel ?? 'LOCAL';
+    const grantId = options.grantId ?? null;
     return {
         async processOne(): Promise<'idle' | 'processed' | 'failed' | 'lease-lost'> {
             const lease = randomUUID();
@@ -33,6 +42,8 @@ export function createVerificationWorker(
                 WITH candidate AS (
                     SELECT grant_id, attempt_count FROM booking_verification_deliveries
                     WHERE processed_at IS NULL AND failed_at IS NULL AND available_at <= clock_timestamp()
+                        AND delivery_channel = ${channel}::notification_channel
+                        AND (${grantId}::uuid IS NULL OR grant_id = ${grantId}::uuid)
                         AND (lease_expires_at IS NULL OR lease_expires_at <= clock_timestamp())
                     ORDER BY available_at, grant_id LIMIT 1 FOR UPDATE SKIP LOCKED
                 )
@@ -64,23 +75,26 @@ export function createVerificationWorker(
                         else {
                             const link = new URL('/manage-booking', origin);
                             link.hash = `verification=${token}`;
-                            await deliver({
-                                outboxId: grant.id,
-                                to: grant.booking.guestEmail,
-                                subject: 'Verify access to your Serein booking',
-                                text: `Verification for booking ${grant.booking.reference}\n\n${link.href}\n\nExpires at ${grant.expiresAt.toISOString()}. This link can be used once.\nDevelopment preview: the management page is not implemented yet; exchange the fragment token through the local API.`,
-                            });
+                            await deliver(
+                                {
+                                    outboxId: grant.id,
+                                    to: grant.booking.guestEmail,
+                                    subject: 'Verify access to your Serein booking',
+                                    text: `Verification for booking ${grant.booking.reference}\n\n${link.href}\n\nExpires at ${grant.expiresAt.toISOString()}. This link can be used once.\nOpen the link and choose Verify access to review or cancel your stay. If you did not request this link, ignore this email.`,
+                                },
+                                { leaseToken: lease },
+                            );
                         }
                     }
                 }
             } catch (error) {
                 errorCode =
-                    error instanceof NotificationFailure &&
-                    (error.code === 'LOCAL_DELIVERY_FAILED' ||
-                        error.code === 'LOCAL_MESSAGE_CONFLICT')
+                    error instanceof NotificationFailure && error.code !== 'MESSAGE_DATA_INVALID'
                         ? error.code
                         : 'PROCESSING_FAILED';
-                retryable = errorCode !== 'LOCAL_MESSAGE_CONFLICT';
+                retryable =
+                    errorCode !== 'LOCAL_MESSAGE_CONFLICT' &&
+                    (error instanceof NotificationFailure ? error.retryable : true);
             }
             if (errorCode) {
                 const changed = await database.$executeRaw`

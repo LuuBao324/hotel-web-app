@@ -122,15 +122,19 @@ model BookingAccessGrant {
 }
 
 model BookingVerificationDelivery {
-  grantId        String             @id @map("grant_id") @db.Uuid
-  availableAt    DateTime           @default(now()) @map("available_at") @db.Timestamptz(3)
-  attemptCount   Int                @default(0) @map("attempt_count")
-  leaseToken     String?            @map("lease_token") @db.Uuid
-  leaseExpiresAt DateTime?          @map("lease_expires_at") @db.Timestamptz(3)
-  processedAt    DateTime?          @map("processed_at") @db.Timestamptz(3)
-  failedAt       DateTime?          @map("failed_at") @db.Timestamptz(3)
-  lastErrorCode  String?            @map("last_error_code") @db.VarChar(32)
-  grant          BookingAccessGrant @relation(fields: [grantId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "booking_verification_deliveries_grant_fkey")
+  grantId           String              @id @map("grant_id") @db.Uuid
+  deliveryChannel   NotificationChannel @default(LOCAL) @map("delivery_channel")
+  deliveryStartedAt DateTime?           @map("delivery_started_at") @db.Timestamptz(3)
+  requestDigest     String?             @map("request_digest") @db.VarChar(64)
+  providerMessageId String?             @map("provider_message_id") @db.Uuid
+  availableAt       DateTime            @default(now()) @map("available_at") @db.Timestamptz(3)
+  attemptCount      Int                 @default(0) @map("attempt_count")
+  leaseToken        String?             @map("lease_token") @db.Uuid
+  leaseExpiresAt    DateTime?           @map("lease_expires_at") @db.Timestamptz(3)
+  processedAt       DateTime?           @map("processed_at") @db.Timestamptz(3)
+  failedAt          DateTime?           @map("failed_at") @db.Timestamptz(3)
+  lastErrorCode     String?             @map("last_error_code") @db.VarChar(32)
+  grant             BookingAccessGrant  @relation(fields: [grantId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "booking_verification_deliveries_grant_fkey")
 
   @@map("booking_verification_deliveries")
 }
@@ -244,22 +248,22 @@ enum NotificationChannel {
 }
 
 model OutboxEvent {
-  id             String                @id @default(uuid()) @db.Uuid
-  bookingId      String                @map("booking_id") @db.Uuid
-  eventType      NotificationEventType  @map("event_type")
-  deliveryChannel NotificationChannel @default(LOCAL) @map("delivery_channel")
-  deliveryStartedAt DateTime? @map("delivery_started_at") @db.Timestamptz(3)
-  requestDigest String? @map("request_digest") @db.VarChar(64)
-  providerMessageId String? @map("provider_message_id") @db.Uuid
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  availableAt    DateTime              @default(now()) @map("available_at") @db.Timestamptz(3)
-  attemptCount   Int                   @default(0) @map("attempt_count")
-  leaseToken     String?               @map("lease_token") @db.Uuid
-  leaseExpiresAt DateTime?             @map("lease_expires_at") @db.Timestamptz(3)
-  processedAt    DateTime?             @map("processed_at") @db.Timestamptz(3)
-  failedAt       DateTime?             @map("failed_at") @db.Timestamptz(3)
-  lastErrorCode  String?               @map("last_error_code") @db.VarChar(40)
-  booking        Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "outbox_events_booking_fkey")
+  id                String                @id @default(uuid()) @db.Uuid
+  bookingId         String                @map("booking_id") @db.Uuid
+  eventType         NotificationEventType @map("event_type")
+  deliveryChannel   NotificationChannel   @default(LOCAL) @map("delivery_channel")
+  deliveryStartedAt DateTime?             @map("delivery_started_at") @db.Timestamptz(3)
+  requestDigest     String?               @map("request_digest") @db.VarChar(64)
+  providerMessageId String?               @map("provider_message_id") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  availableAt       DateTime              @default(now()) @map("available_at") @db.Timestamptz(3)
+  attemptCount      Int                   @default(0) @map("attempt_count")
+  leaseToken        String?               @map("lease_token") @db.Uuid
+  leaseExpiresAt    DateTime?             @map("lease_expires_at") @db.Timestamptz(3)
+  processedAt       DateTime?             @map("processed_at") @db.Timestamptz(3)
+  failedAt          DateTime?             @map("failed_at") @db.Timestamptz(3)
+  lastErrorCode     String?               @map("last_error_code") @db.VarChar(40)
+  booking           Booking               @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "outbox_events_booking_fkey")
 
   @@unique([bookingId, eventType], map: "outbox_events_logical_event_key")
   @@map("outbox_events")
