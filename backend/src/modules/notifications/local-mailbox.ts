@@ -5,8 +5,10 @@ import { z } from 'zod';
 import type { NotificationMessage } from './notification-message.js';
 import { NotificationFailure } from './notification-errors.js';
 
-export function createLocalMailbox(directory: string) {
-    return async (message: NotificationMessage): Promise<void> => {
+export function createLocalMailbox<Message extends { outboxId: string } = NotificationMessage>(
+    directory: string,
+) {
+    return async (message: Message): Promise<void> => {
         if (!z.uuid().safeParse(message.outboxId).success)
             throw new NotificationFailure('MESSAGE_DATA_INVALID');
         const destination = join(directory, `${message.outboxId}.json`);

@@ -7,6 +7,7 @@ import { createBookingAccessService } from '../../src/modules/bookings/booking-a
 import { HttpError } from '../../src/shared/errors/http-error.js';
 import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
 import { bookingPolicy } from '../../src/modules/bookings/booking-policy.js';
+import { runBookingVerificationChecks } from './booking-verification.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -67,6 +68,9 @@ export async function runBookingAccessChecks(
     const otherBooking = await fixtureBooking();
 
     async function reset() {
+        await database.bookingVerificationDelivery.deleteMany({
+            where: { grant: { bookingId: booking.id } },
+        });
         await database.bookingAccessGrant.deleteMany({ where: { bookingId: booking.id } });
     }
 
@@ -235,6 +239,7 @@ export async function runBookingAccessChecks(
                 await assert.rejects(first.issueVerification(randomUUID()), denied);
             },
         );
+        await runBookingVerificationChecks(context, database, url, booking.id, baseUrl);
     } finally {
         await reset();
         await other.$disconnect();

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { PrismaClient, Prisma } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
@@ -28,32 +28,46 @@ async function lockBooking(tx: Prisma.TransactionClient, bookingId: string): Pro
     if (!rows.length) denied();
 }
 
+export async function issueVerificationGrant(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    credential: { id: string; token: string },
+) {
+    if (
+        !bookingIdSchema.safeParse(bookingId).success ||
+        !z.uuid().safeParse(credential.id).success ||
+        !verificationSchema.safeParse(credential.token).success
+    )
+        denied();
+    await lockBooking(tx, bookingId);
+    const now = await clock(tx);
+    await tx.bookingAccessGrant.updateMany({
+        where: { bookingId, kind: 'VERIFICATION', consumedAt: null, revokedAt: null },
+        data: { revokedAt: now },
+    });
+    const expiresAt = new Date(now.getTime() + verificationLifetimeMs);
+    await tx.bookingAccessGrant.create({
+        data: {
+            id: credential.id,
+            bookingId,
+            kind: 'VERIFICATION',
+            tokenHash: digest(credential.token),
+            createdAt: now,
+            expiresAt,
+        },
+    });
+    return { token: credential.token, expiresAt };
+}
+
 export function createBookingAccessService(database: PrismaClient) {
     return {
         // Internal delivery boundary only: never return this token from a public lookup request.
         async issueVerification(bookingId: string) {
             if (!bookingIdSchema.safeParse(bookingId).success) denied();
             const token = `bv1_${randomBytes(32).toString('base64url')}`;
-            return database.$transaction(async (tx) => {
-                await lockBooking(tx, bookingId);
-                const now = await clock(tx);
-                // A resend replaces pending links, without signing out an already verified guest.
-                await tx.bookingAccessGrant.updateMany({
-                    where: { bookingId, kind: 'VERIFICATION', consumedAt: null, revokedAt: null },
-                    data: { revokedAt: now },
-                });
-                const expiresAt = new Date(now.getTime() + verificationLifetimeMs);
-                await tx.bookingAccessGrant.create({
-                    data: {
-                        bookingId,
-                        kind: 'VERIFICATION',
-                        tokenHash: digest(token),
-                        createdAt: now,
-                        expiresAt,
-                    },
-                });
-                return { token, expiresAt };
-            });
+            return database.$transaction((tx) =>
+                issueVerificationGrant(tx, bookingId, { id: randomUUID(), token }),
+            );
         },
 
         async exchangeVerification(raw: unknown) {

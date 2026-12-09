@@ -6,7 +6,7 @@ This design supports one hotel, one room per booking, English UI, VND, and immed
 
 ## 1 Entity relationships
 
-The target ERD below includes all 12 tables in one diagram. All 12 tables now have migrations, including nullable `booking_events.staff_user_id` and its FK, the notification outbox and internal booking access grants. Public guest verification and management remain planned. Resend transport is implemented and tested with mocked HTTP; live delivery is not yet verified. `auth_rate_limits` is an operational table for shared authentication throttling; it stores HMAC keys, not raw IP addresses or account inputs.
+The target ERD below includes all 13 tables in one diagram. All 13 tables now have migrations, including nullable `booking_events.staff_user_id` and its FK, the notification outbox, booking access grants and local verification delivery intent. A default-off local verification preview is implemented; public guest verification and management remain planned. Resend transport is implemented and tested with mocked HTTP; live delivery is not yet verified. `auth_rate_limits` is an operational table for shared throttling; it stores HMAC keys, not raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -111,6 +111,16 @@ erDiagram
         timestamptz consumed_at "Nullable"
         timestamptz revoked_at "Nullable"
     }
+    booking_verification_deliveries {
+        uuid grant_id PK, FK
+        timestamptz available_at
+        integer attempt_count
+        uuid lease_token "Nullable"
+        timestamptz lease_expires_at "Nullable"
+        timestamptz processed_at "Nullable"
+        timestamptz failed_at "Nullable"
+        varchar last_error_code "Nullable"
+    }
     idempotency_requests {
         uuid id PK
         varchar operation
@@ -147,6 +157,7 @@ erDiagram
     staff_users ||--o{ refresh_sessions : owns
     staff_users o|--o{ booking_events : performs
     bookings ||--o{ booking_access_grants : authorizes
+    booking_access_grants ||--o| booking_verification_deliveries : schedules
     refresh_sessions o|--o| refresh_sessions : replaces
     bookings o|--o| idempotency_requests : results_from
     bookings ||--o{ outbox_events : schedules
@@ -156,22 +167,23 @@ erDiagram
 
 This mapping describes the complete target. Foreign keys involving planned tables, including the event-to-staff link, are not installed by the booking-schema migration.
 
-| Child table             | Foreign-key columns                         | Referenced table and columns                   |
-| ----------------------- | ------------------------------------------- | ---------------------------------------------- |
-| `room_daily_rates`      | `(room_type_id)`                            | `room_types(id)`                               |
-| `room_inventory_days`   | `(room_type_id)`                            | `room_types(id)`                               |
-| `bookings`              | `(room_type_id)`                            | `room_types(id)`                               |
-| `booking_nights`        | `(booking_id, room_type_id)`                | `bookings(id, room_type_id)`                   |
-| `booking_nights`        | `(room_type_id, stay_date)`                 | `room_inventory_days(room_type_id, stay_date)` |
-| `booking_events`        | `(booking_id)`                              | `bookings(id)`                                 |
-| `booking_events`        | `(staff_user_id)`, nullable                 | `staff_users(id)`                              |
-| `refresh_sessions`      | `(staff_user_id)`                           | `staff_users(id)`                              |
-| `refresh_sessions`      | `(replacement_session_id)`, nullable unique | `refresh_sessions(id)`                         |
-| `booking_access_grants` | `(booking_id)`                              | `bookings(id)`                                 |
-| `idempotency_requests`  | `(booking_id)`, nullable unique             | `bookings(id)`                                 |
-| `outbox_events`         | `(booking_id)`                              | `bookings(id)`                                 |
+| Child table                       | Foreign-key columns                         | Referenced table and columns                   |
+| --------------------------------- | ------------------------------------------- | ---------------------------------------------- |
+| `room_daily_rates`                | `(room_type_id)`                            | `room_types(id)`                               |
+| `room_inventory_days`             | `(room_type_id)`                            | `room_types(id)`                               |
+| `bookings`                        | `(room_type_id)`                            | `room_types(id)`                               |
+| `booking_nights`                  | `(booking_id, room_type_id)`                | `bookings(id, room_type_id)`                   |
+| `booking_nights`                  | `(room_type_id, stay_date)`                 | `room_inventory_days(room_type_id, stay_date)` |
+| `booking_events`                  | `(booking_id)`                              | `bookings(id)`                                 |
+| `booking_events`                  | `(staff_user_id)`, nullable                 | `staff_users(id)`                              |
+| `refresh_sessions`                | `(staff_user_id)`                           | `staff_users(id)`                              |
+| `refresh_sessions`                | `(replacement_session_id)`, nullable unique | `refresh_sessions(id)`                         |
+| `booking_access_grants`           | `(booking_id)`                              | `bookings(id)`                                 |
+| `booking_verification_deliveries` | `(grant_id)`, primary key                   | `booking_access_grants(id)`                    |
+| `idempotency_requests`            | `(booking_id)`, nullable unique             | `bookings(id)`                                 |
+| `outbox_events`                   | `(booking_id)`                              | `bookings(id)`                                 |
 
-Composite primary keys are `room_daily_rates(room_type_id, stay_date)`, `room_inventory_days(room_type_id, stay_date)`, and `booking_nights(booking_id, stay_date)`. Every other entity has the single-column primary key `id`.
+Composite primary keys are `room_daily_rates(room_type_id, stay_date)`, `room_inventory_days(room_type_id, stay_date)`, and `booking_nights(booking_id, stay_date)`. The verification-delivery primary key is `grant_id` (also its FK); operational rate counters use `key`. Other entities use the single-column primary key `id`.
 
 Additional composite unique constraints are `bookings(id, room_type_id)` and `idempotency_requests(operation, idempotency_key)`. The former enables the booking-night FK to enforce that the allocated room type matches its parent booking. The latter allows different operations to use the same key while preventing duplicate submissions within an operation.
 
@@ -311,7 +323,7 @@ Reference plus email will initiate a generic verification response; possession o
 
 The internal `booking-access.service.ts` now issues 256-bit opaque verification credentials (`bv1_` prefix), valid for 15 minutes, then atomically consumes them to create 15-minute booking-scoped management credentials (`bm1_` prefix). Only SHA-256 hashes are stored. Token purpose and booking ID are checked independently; guest credentials cannot authenticate staff. Each issuance/exchange takes the same exclusive booking-row lock. A new issuance revokes pending verification links without revoking a verified session; a successful exchange revokes earlier management grants for that booking. A SQL-managed partial unique index permits only one unconsumed, unrevoked grant per booking/kind, including expired rows until replaced. Expiry/consumption/revocation/hash checks and a restricted booking FK protect stored state. All security timestamps come from PostgreSQL, with exchange time read after waiting for the booking lock. A failed management insertion rolls back verification consumption.
 
-This service is not mounted on an HTTP route and is not connected to the notification outbox yet. Its issuer is a trusted internal delivery boundary, not an API that returns verification tokens for a submitted reference/email. Delivery must handle retry identity and token expiry without logging tokens or persisting them in job payloads. The future frontend must avoid consuming links on GET (including email-scanner requests), remove link credentials from browser history, keep management credentials in memory, and use no-store responses. Future guest cancellation must revalidate its grant inside the inventory transaction after taking the existing room-type/booking/nightly locks; a prior authorization read alone is insufficient. Expired-grant retention/cleanup remains planned.
+The issuer remains a trusted internal delivery boundary, not an API that returns verification tokens for a submitted reference/email. A default-off local API now supports requests and POST exchange through a private mailbox. Migration `20261209000200_add_booking_verification_delivery` adds delivery intent keyed by its grant FK, with availability, bounded attempts, lease ownership and terminal/error fields. Grant creation/revocation and delivery intent commit together. The local worker reconstructs stable HMAC-derived tokens using a separate secret; jobs contain no plaintext credentials or PII. Claim/acknowledgement use database time and lease fencing. Production/non-loopback startup rejects this preview. See [API and worker details](guest-booking-access.md). The future frontend must avoid consuming links on GET (including email-scanner requests), remove link credentials from browser history, keep management credentials in memory, and use no-store responses. Future guest cancellation must revalidate its grant inside the inventory transaction after taking the existing room-type/booking/nightly locks; a prior authorization read alone is insufficient. Expired-grant retention/cleanup remains planned.
 
 ## 8 Durable notification intent
 
