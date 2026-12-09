@@ -11,7 +11,7 @@ tests use mocked HTTP and do not send real email.
 The feature remains disabled by default. Production configuration requires HTTPS,
 RESEND delivery, the automatic worker, a guest secret and valid provider settings.
 Development/test verification still requires a loopback database. The automatic
-processor is implemented but has not been released or verified on Render. Private
+processor is enabled on Render: one public request created intent and the production worker persisted provider acceptance. Production inbox receipt, token exchange and cancellation still await user verification. Private
 guest routes remain unavailable while the feature is disabled. Public GET
 `/api/v1/bookings/access/status` returns `{ "data": { "enabled": false } }` with
 no-store so the frontend can hide unavailable navigation. This metadata is not

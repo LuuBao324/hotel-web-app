@@ -21,11 +21,11 @@ services:
           - key: NOTIFICATION_CHANNEL
             value: LOCAL
           - key: GUEST_VERIFICATION_ENABLED
-            value: 'false'
+            sync: false
           - key: GUEST_VERIFICATION_CHANNEL
             value: RESEND
           - key: GUEST_VERIFICATION_WORKER_ENABLED
-            value: 'false'
+            sync: false
           - key: DATABASE_URL
             sync: false
           - key: STAFF_JWT_SECRET

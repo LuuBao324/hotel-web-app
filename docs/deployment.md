@@ -116,15 +116,17 @@ they are not a claim that a public instance has already passed them.
 ## Current boundaries
 
 `NOTIFICATION_CHANNEL=LOCAL` preserves ordinary notification intent in the PostgreSQL
-outbox. Default deployment flags disable guest management and automatic email.
+outbox. Guest management and automatic verification require explicit activation;
+the demo has now been activated through the Render environment settings.
 The local mailbox worker is for development and cannot run in production mode.
 Resend delivery remains a separate, explicitly configured worker step; an API key
 alone does not enable automatic delivery.
 
 Guest verification, retrieval/cancellation and automatic Resend verification
-processing are implemented behind explicit flags, but have not been released
-or verified on Render. A manually selected real email and local guest flow were
-confirmed during development; that does not establish public deployment behavior.
+processing are enabled on Render. A live request created durable intent, which
+the production worker processed with a persisted provider acceptance receipt.
+Production inbox receipt, token exchange and cancellation still require user
+verification. The full local flow was confirmed during development.
 The booking reference alone does not grant access to guest data. Staff workflows
 remain protected by the existing backend authentication and permissions.
 
@@ -155,9 +157,12 @@ RESEND_FROM_EMAIL=replace-with-your-verified-sender-email
 Keep `WEB_ORIGIN` equal to the exact public HTTPS origin with no trailing slash.
 If omitted, Render's `RENDER_EXTERNAL_URL` supplies it. Use the same guest secret
 across replicas and deployments; rotating it invalidates pending verification
-links. Do not reuse the staff JWT secret. The Blueprint deliberately keeps both
-flags false for initial provisioning; applying those defaults again disables
-the feature.
+links. Do not reuse the staff JWT secret. Both activation flags use `sync: false`
+so later Blueprint syncs preserve their dashboard values. For a new Blueprint,
+enter `false` for both prompts until configuration is ready. The application
+also defaults both flags to false if absent. Existing services are not prompted
+again; configure new variables directly in the dashboard. See the
+[Blueprint environment-variable reference](https://render.com/docs/blueprint-spec).
 
 The test sender `onboarding@resend.dev` is restricted to the account's own email.
 Use a verified sender domain before sending to other guests; see
