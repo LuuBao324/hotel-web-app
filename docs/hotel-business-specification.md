@@ -1,6 +1,6 @@
 # Hotel Website Business Specification
 
-Updated: 8 December 2026. Status: MVP business baseline.
+Updated: 9 December 2026. Status: MVP business baseline.
 
 ## 1 Product and release boundaries
 
@@ -76,6 +76,8 @@ The client retains one random idempotency key while retrying the same submission
 ### Retrieve and cancel
 
 The guest initiates verification with reference and email. Return a generic acknowledgement and deliver a short-lived single-use verification credential to the recorded email. Exchange it for access scoped to that booking; reference and email alone grant no access.
+
+The selected credential lifetimes are 15 minutes for the verification link and 15 minutes for the management session after exchange. A fresh link replaces pending links. Exchanging a valid link replaces previous management access for that booking. The internal token-storage/exchange foundation is implemented; the public request, email delivery, exchange UI and booking-management endpoints remain planned.
 
 After verification, display accepted prices and policies. For an eligible cancellation, show the outcome before submission. The backend rechecks status and the accepted deadline at commit time. Cancel the whole booking, release allocations once and retain history. A repeated authorized cancellation returns the existing result.
 

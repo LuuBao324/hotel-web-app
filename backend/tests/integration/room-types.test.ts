@@ -14,6 +14,7 @@ import { runStaffCancellationChecks } from './staff-cancellation.checks.js';
 import { runNotificationChecks } from './notifications.checks.js';
 import { runResendChecks } from './resend.checks.js';
 import { runDeploymentChecks } from './deployment.checks.js';
+import { runBookingAccessChecks } from './booking-access.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -644,4 +645,8 @@ test('Resend transport protects routing, retries, acceptance receipts and privac
 
 test('deployment preserves frontend routing and shared booking abuse limits', async (context) => {
     await runDeploymentChecks(context, database.prisma, testUrl.toString());
+});
+
+test('guest booking access grants isolate credentials and serialize verification exchanges', async (context) => {
+    await runBookingAccessChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

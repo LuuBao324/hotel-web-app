@@ -88,12 +88,36 @@ model Booking {
   events                 BookingEvent[]
   idempotencyRequest     IdempotencyRequest?
   outboxEvents           OutboxEvent[]
+  accessGrants           BookingAccessGrant[]
 
   @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
   @@index([roomTypeId], map: "bookings_room_type_idx")
   @@index([status, checkIn, id], map: "bookings_arrivals_idx")
   @@index([checkIn, id], map: "bookings_all_arrivals_idx")
   @@map("bookings")
+}
+
+enum BookingAccessKind {
+  VERIFICATION
+  MANAGEMENT
+
+  @@map("booking_access_kind")
+}
+
+model BookingAccessGrant {
+  id         String            @id @default(uuid()) @db.Uuid
+  bookingId  String            @map("booking_id") @db.Uuid
+  tokenHash  String            @unique @map("token_hash") @db.VarChar(64)
+  kind       BookingAccessKind
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?         @map("consumed_at") @db.Timestamptz(3)
+  revokedAt  DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  booking    Booking           @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "booking_access_grants_booking_fkey")
+
+  @@index([bookingId, kind], map: "booking_access_grants_booking_kind_idx")
+  @@index([expiresAt], map: "booking_access_grants_expiry_idx")
+  @@map("booking_access_grants")
 }
 
 model BookingNight {
