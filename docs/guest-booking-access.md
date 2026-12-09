@@ -2,8 +2,8 @@
 
 ## Implemented scope
 
-This increment provides local-only request, delivery, exchange and verified booking-read APIs. It does not
-provide a guest management page or guest cancellation endpoint. No external email is sent. The feature is disabled by default; startup
+This increment provides local-only request, delivery, exchange, verified booking-read and cancellation APIs. It does not
+provide a guest management page. No external email is sent. The feature is disabled by default; startup
 rejects enabling it in production or against a non-loopback database. Render
 continues to return 404 for these routes.
 
@@ -173,6 +173,84 @@ No schema migration is added for the read endpoint.
 Tests cover exact field exposure, accepted-price/policy preservation,
 cross-booking isolation, reference/cookie/query-token/staff-JWT rejection,
 revocation/replacement/expiry, shared read throttling and cancelled history.
+
+### Preview cancellation
+
+`GET /api/v1/bookings/:id/cancellation-preview`
+
+Supply the same booking-scoped management bearer token. The response is no-store
+and contains `bookingId`, `reference`, `status`, `canCancel`, `unavailableReason`,
+`deadlineAt`, `evaluatedAt` and `nightsToRelease`. Reasons are
+`ALREADY_CANCELLED`, `DEADLINE_PASSED` or null. Dates/times use the accepted policy
+snapshot and PostgreSQL time. Preview never releases rooms or guarantees a later
+cancellation will still be eligible. It has a separate 60-attempt/IP/15-minute
+budget.
+
+### Cancel the verified booking
+
+`POST /api/v1/bookings/:id/cancellation`
+
+```http
+POST /api/v1/bookings/replace-with-the-booking-uuid/cancellation
+Authorization: Bearer replace-with-the-private-bm1-token
+Origin: http://127.0.0.1:5173
+Content-Type: application/json
+
+{}
+```
+
+The configured Origin, JSON media type, UUID path and empty body are validated.
+Do not submit actor IDs, status, release counts or policy decisions. The server
+derives the guest actor from the verified token and writes the fixed audit reason
+`Cancelled by verified guest.` with a null `staff_user_id`. This does not create a
+guest account or let a caller impersonate staff. Malformed JSON/scalar JSON is
+rejected by the existing parser; unexpected object fields return 422.
+
+A successful cancellation returns HTTP 200 with no-store:
+
+```json
+{
+    "data": {
+        "bookingId": "the-booking-uuid",
+        "reference": "H-0123456789ABCDEF01234567",
+        "status": "CANCELLED",
+        "cancelledAt": "2026-12-09T10:00:00.000Z"
+    }
+}
+```
+
+Only the accepted cancellation deadline applies. At or after the deadline, an
+uncancelled booking returns 409 `CANCELLATION_DEADLINE_PASSED`. Inconsistent nightly
+allocations return 409 without partial changes. Missing, revoked, expired,
+wrong-purpose or wrong-booking credentials return 401, including authenticated
+replays of an already-cancelled booking after their credential expires. Invalid
+Origin is 403; unsupported media type is 415. The shared IP budget is 20 POST
+attempts per 15 minutes, including failures and idempotent replays. Lock timeout
+may return 503 `BOOKING_BUSY`; reload/retry the same booking, without assuming the
+previous operation succeeded.
+
+Staff and guest cancellation call the same transaction implementation. It takes
+the room-type shared lock, booking exclusive lock and ordered nightly inventory
+locks. Guest authority is checked again after waiting on these locks. A shared
+grant-row lock fences concurrent revocation until commit; expiry is evaluated
+using fresh database time after lock acquisition. A preview or earlier read is
+never sufficient authorization for the write. The transaction releases every
+night, changes status, appends one cancellation event and saves notification
+intent atomically. It preserves accepted prices/policy and all history. An
+authorized replay returns the original receipt and does not release inventory
+again. This uses the persisted booking state, not a new cancellation idempotency
+key.
+
+The local preview uses the configured booking notification channel to enqueue
+the ordinary cancellation event. Enqueuing failure rolls back the cancellation;
+a later delivery failure does not undo a committed cancellation. This endpoint
+does not send email, charge a penalty or issue refunds. It adds no schema
+migration and remains disabled on Render by the same preview guard.
+
+Real PostgreSQL tests cover guest/staff races, repeated cancellation, token
+revocation/expiry while waiting for parent/nightly/grant locks, a deadline passing
+after preview, outbox failure rollback and a final-room booking waiting for guest
+cancellation to release its nights. See the [code and system walkthrough](booking-cancellation-walkthrough.md).
 
 ## Durable intent and retry behavior
 

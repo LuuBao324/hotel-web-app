@@ -1,9 +1,23 @@
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { PrismaClient, NotificationChannel } from '../../generated/prisma/client.js';
 import { authorizeBookingManagement } from './booking-access.service.js';
 import { HttpError } from '../../shared/errors/http-error.js';
+import { createBookingCancellationService } from './booking-cancellation.service.js';
 
-export function createGuestBookingsService(database: PrismaClient) {
+export function createGuestBookingsService(
+    database: PrismaClient,
+    notificationChannel: NotificationChannel = 'LOCAL',
+) {
+    const cancellation = createBookingCancellationService(database, notificationChannel);
     return {
+        cancellationPreview(id: string, token: string) {
+            return cancellation.preview(id, { kind: 'GUEST', token });
+        },
+        cancel(id: string, token: string) {
+            return cancellation.cancel(id, 'Cancelled by verified guest.', {
+                kind: 'GUEST',
+                token,
+            });
+        },
         async detail(id: string, token: unknown) {
             return database.$transaction(
                 async (tx) => {

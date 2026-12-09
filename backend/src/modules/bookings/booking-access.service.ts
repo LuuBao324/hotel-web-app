@@ -77,6 +77,22 @@ export async function authorizeBookingManagement(
     return rows[0].bookingId;
 }
 
+export async function lockAndAuthorizeBookingManagement(
+    tx: Prisma.TransactionClient,
+    raw: unknown,
+    bookingId: unknown,
+): Promise<string> {
+    const parsed = managementSchema.safeParse(raw);
+    const id = bookingIdSchema.safeParse(bookingId);
+    if (!parsed.success || !id.success) denied();
+    const tokenHash = digest(parsed.data);
+    // Lock without an expiry predicate, then evaluate database time after any wait.
+    // The cancellation transaction already holds its room-type/booking/nightly locks.
+    await tx.$queryRaw`SELECT id FROM booking_access_grants
+        WHERE token_hash = ${tokenHash} AND booking_id = ${id.data}::uuid AND kind = 'MANAGEMENT' FOR SHARE`;
+    return authorizeBookingManagement(tx, parsed.data, id.data);
+}
+
 export function createBookingAccessService(database: PrismaClient) {
     return {
         // Internal delivery boundary only: never return this token from a public lookup request.

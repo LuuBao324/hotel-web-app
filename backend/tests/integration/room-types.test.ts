@@ -15,6 +15,7 @@ import { runNotificationChecks } from './notifications.checks.js';
 import { runResendChecks } from './resend.checks.js';
 import { runDeploymentChecks } from './deployment.checks.js';
 import { runBookingAccessChecks } from './booking-access.checks.js';
+import { runGuestCancellationChecks } from './guest-cancellation.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -651,4 +652,8 @@ test('deployment preserves frontend routing and shared booking abuse limits', as
 
 test('guest booking access grants isolate credentials and serialize verification exchanges', async (context) => {
     await runBookingAccessChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+
+test('verified guests cancel safely through the shared inventory transaction', async (context) => {
+    await runGuestCancellationChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

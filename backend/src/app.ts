@@ -48,7 +48,15 @@ if (env.GUEST_VERIFICATION_ENABLED && env.GUEST_VERIFICATION_SECRET) {
         '/api/v1/bookings/access',
         createBookingVerificationRouter(prisma, env.GUEST_VERIFICATION_SECRET, env.WEB_ORIGIN),
     );
-    app.use('/api/v1/bookings', createGuestBookingsRouter(prisma, env.GUEST_VERIFICATION_SECRET));
+    app.use(
+        '/api/v1/bookings',
+        createGuestBookingsRouter(
+            prisma,
+            env.GUEST_VERIFICATION_SECRET,
+            env.WEB_ORIGIN,
+            env.NOTIFICATION_CHANNEL,
+        ),
+    );
 }
 app.use(
     '/api/v1/staff/bookings',
