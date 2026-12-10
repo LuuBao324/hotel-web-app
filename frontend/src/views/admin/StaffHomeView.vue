@@ -1,46 +1,76 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import { useStaffSession } from '../../stores/staff-session';
-import type { StaffIdentity } from '../../services/staff-api';
+import { getStaffOverview, type StaffOverview } from '../../services/staff-overview';
+import { addDays, formatDate } from '../../utils/stay';
 
 const session = useStaffSession();
 const router = useRouter();
-const identity = ref<StaffIdentity | null>(null);
+const staffId = session.state.staff?.id;
+const permitted = computed(() => session.authenticated && session.state.staff?.id === staffId);
+const overview = ref<StaffOverview | null>(null);
+const selectedDate = ref('');
 const loading = ref(false);
 const error = ref('');
-
-async function checkIdentity(): Promise<void> {
-    if (loading.value) return;
-    identity.value = null;
-    loading.value = true;
-    error.value = '';
-    try {
-        const current = await session.profile();
-        if (current && session.authenticated) identity.value = current;
-    } catch (failure: unknown) {
-        error.value =
-            failure instanceof Error ? failure.message : 'We could not verify your staff access.';
-    } finally {
-        loading.value = false;
-    }
-}
-
+let revision = 0;
+let alive = true;
+onScopeDispose(() => {
+    alive = false;
+    revision++;
+    overview.value = null;
+});
 watch(
-    () => session.state.status,
-    (status) => {
-        if (status === 'anonymous' || status === 'uncertain') {
-            identity.value = null;
-            void router.replace({ name: 'staff-login' });
-        } else if (status === 'authenticated') {
-            void checkIdentity();
-        } else {
-            identity.value = null;
+    () => [session.state.status, session.state.staff?.id],
+    () => {
+        if (!permitted.value) {
+            revision++;
+            overview.value = null;
+            if (!session.busy) void router.replace({ name: 'staff-login' });
         }
     },
-    { immediate: true },
 );
+async function load(today = false): Promise<void> {
+    if (loading.value || !permitted.value) return;
+    const current = ++revision;
+    const date = today ? undefined : selectedDate.value || undefined;
+    loading.value = true;
+    error.value = '';
+    overview.value = null;
+    try {
+        const result = await session.authorized((token) => getStaffOverview(token, date));
+        if (!alive || current !== revision || !permitted.value) return;
+        overview.value = result;
+        selectedDate.value = result.date;
+    } catch (failure) {
+        if (alive && current === revision && permitted.value)
+            error.value =
+                failure instanceof Error ? failure.message : 'The workspace could not be loaded.';
+    } finally {
+        if (alive && current === revision) loading.value = false;
+    }
+}
+const arrivalQuery = computed(() =>
+    overview.value
+        ? {
+              arrivalFrom: overview.value.date,
+              arrivalTo: addDays(overview.value.date, 1),
+              status: 'CONFIRMED',
+          }
+        : {},
+);
+const updatedAt = computed(() =>
+    overview.value
+        ? new Intl.DateTimeFormat('en-GB', {
+              timeZone: 'Asia/Ho_Chi_Minh',
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+          }).format(new Date(overview.value.evaluatedAt))
+        : '',
+);
+void load(true);
 </script>
 
 <template>
@@ -49,79 +79,136 @@ watch(
             <header class="staff-welcome">
                 <p class="eyebrow">THE SEREIN WORKSPACE</p>
                 <h1>A good day<br />starts <em>here.</em></h1>
-                <p>Your staff session is ready. Let’s make every stay thoughtful.</p>
+                <p>A clear view of the stays ahead. One thoughtful detail at a time.</p>
             </header>
-            <div v-if="loading || session.busy" class="staff-session-loading" role="status">
-                <span class="loading-spinner"></span>Verifying your staff access…
+            <form class="operations-toolbar" @submit.prevent="load()">
+                <label for="operations-date"
+                    >Hotel date
+                    <input
+                        id="operations-date"
+                        v-model="selectedDate"
+                        type="date"
+                        required
+                        :disabled="loading"
+                /></label>
+                <button class="button button-dark" :disabled="loading || session.busy">
+                    View day
+                </button>
+                <button
+                    class="text-link"
+                    type="button"
+                    :disabled="loading || session.busy"
+                    @click="load(true)"
+                >
+                    Today
+                </button>
+                <span>Ho Chi Minh City · UTC+7</span>
+            </form>
+            <div v-if="loading" class="staff-session-loading" role="status">
+                <span class="loading-spinner"></span>Preparing your daily overview…
             </div>
             <section v-else-if="error" class="staff-session-card" role="alert">
                 <h2>A small pause.</h2>
                 <p>{{ error }}</p>
-                <button class="button button-dark" @click="checkIdentity">Try again</button>
+                <button class="button button-dark" @click="load()">Try again</button>
             </section>
-            <section
-                v-else-if="identity"
-                class="staff-session-card"
-                aria-labelledby="staff-identity-title"
-            >
-                <div class="staff-session-card-heading">
-                    <div>
-                        <p class="eyebrow">SIGNED IN</p>
-                        <h2 id="staff-identity-title">Your staff account.</h2>
-                    </div>
-                    <span class="staff-role-badge">{{
-                        identity.role === 'ADMIN' ? 'Administrator' : 'Receptionist'
-                    }}</span>
+            <template v-else-if="overview">
+                <div class="operations-heading">
+                    <p class="eyebrow">{{ formatDate(overview.date) }} · DAILY OVERVIEW</p>
+                    <span>Updated {{ updatedAt }} ICT</span>
                 </div>
-                <dl class="room-facts">
+                <dl class="operations-metrics">
                     <div>
-                        <dt>Email</dt>
-                        <dd>{{ identity.normalizedEmail }}</dd>
+                        <dt>Arrivals</dt>
+                        <dd>{{ overview.counts.arrivals }}</dd>
+                        <p>Confirmed stays starting today</p>
                     </div>
                     <div>
-                        <dt>Account status</dt>
-                        <dd>Active · verified by the server</dd>
+                        <dt>Departures</dt>
+                        <dd>{{ overview.counts.departures }}</dd>
+                        <p>Confirmed stays ending today</p>
+                    </div>
+                    <div>
+                        <dt>Reserved tonight</dt>
+                        <dd>{{ overview.counts.reservedRooms }}</dd>
+                        <p>Active room-night allocations</p>
+                    </div>
+                    <div>
+                        <dt>Remaining for sale</dt>
+                        <dd>{{ overview.counts.availableRooms }}</dd>
+                        <p>Published rooms with a daily rate</p>
                     </div>
                 </dl>
-                <p>
-                    {{
-                        identity.role === 'ADMIN'
-                            ? 'Your role is designated for catalogue, daily rate, inventory and booking management.'
-                            : 'Your role is designated for booking operations. Catalogue, rates and inventory are reserved for administrators.'
-                    }}
-                </p>
-                <div class="staff-next-step">
-                    <template v-if="identity.role === 'ADMIN'"
-                        ><p class="eyebrow">YOUR CATALOGUE</p>
-                        <h3>Every room, thoughtfully kept.</h3>
-                        <p>
-                            Create, edit and publish room types. Daily rates and inventory are
-                            managed separately.
+                <div class="operations-layout">
+                    <section class="operations-arrivals" aria-labelledby="arrivals-title">
+                        <div class="operations-section-heading">
+                            <div>
+                                <p class="eyebrow">THE ARRIVALS BOOK</p>
+                                <h2 id="arrivals-title">Expected today.</h2>
+                            </div>
+                            <RouterLink
+                                class="text-link"
+                                :to="{ name: 'staff-bookings', query: arrivalQuery }"
+                                >View arrivals →</RouterLink
+                            >
+                        </div>
+                        <p v-if="!overview.arrivals.length" class="operations-empty">
+                            No confirmed arrivals for this date. A little room to prepare for what
+                            comes next.
                         </p>
-                        <RouterLink class="button button-dark" :to="{ name: 'staff-room-types' }"
-                            >Manage room types</RouterLink
-                        ></template
-                    >
+                        <ul v-else class="operations-arrival-list">
+                            <li v-for="arrival in overview.arrivals" :key="arrival.id">
+                                <div>
+                                    <h3>{{ arrival.guestName }}</h3>
+                                    <p>
+                                        {{ arrival.roomNameSnapshot }} · {{ arrival.guests }} guests
+                                        · until {{ formatDate(arrival.checkOut) }}
+                                    </p>
+                                    <span class="booking-reference">{{ arrival.reference }}</span>
+                                </div>
+                                <RouterLink
+                                    class="text-link"
+                                    :aria-label="`Open booking ${arrival.reference}`"
+                                    :to="{
+                                        name: 'staff-bookings',
+                                        query: { ...arrivalQuery, reference: arrival.reference },
+                                    }"
+                                    >Open →</RouterLink
+                                >
+                            </li>
+                        </ul>
+                        <p v-if="overview.hasMoreArrivals" class="operations-note">
+                            Showing the first six arrivals. Open the arrivals book for the full
+                            list.
+                        </p>
+                    </section>
+                    <aside class="operations-actions" aria-labelledby="workspace-title">
+                        <p class="eyebrow">YOUR WORKSPACE</p>
+                        <h2 id="workspace-title">Make every stay<br /><em>thoughtful.</em></h2>
+                        <RouterLink :to="{ name: 'staff-bookings' }"
+                            >Booking operations <span>→</span></RouterLink
+                        >
+                        <RouterLink
+                            v-if="session.state.staff?.role === 'ADMIN'"
+                            :to="{ name: 'staff-room-types' }"
+                            >Rooms, rates &amp; inventory <span>→</span></RouterLink
+                        >
+                        <p class="operations-note">
+                            Counts describe reservations, not completed check-ins or check-outs.
+                            Cancelled stays are excluded. Availability can change before a booking
+                            is committed.
+                        </p>
+                    </aside>
                 </div>
-                <div class="staff-next-step">
-                    <p class="eyebrow">THE ARRIVALS BOOK</p>
-                    <h3>A place for every stay.</h3>
-                    <p>
-                        Find bookings by arrival, status or reference. Review guest details and
-                        accepted prices.
-                    </p>
-                    <RouterLink class="button button-dark" :to="{ name: 'staff-bookings' }"
-                        >View bookings</RouterLink
-                    >
-                </div>
-                <button
-                    class="text-link"
-                    :disabled="loading || session.busy"
-                    @click="checkIdentity"
+            </template>
+            <div v-if="session.state.staff" class="operations-account">
+                <span>{{ session.state.staff.normalizedEmail }}</span><span
+                    class="staff-role-badge"
+                    >{{
+                        session.state.staff.role === 'ADMIN' ? 'Administrator' : 'Receptionist'
+                    }}</span
                 >
-                    Check staff access again
-                </button>
-            </section>
+            </div>
         </main>
     </StaffShell>
 </template>

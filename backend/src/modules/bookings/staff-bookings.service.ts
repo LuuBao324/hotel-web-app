@@ -32,6 +32,63 @@ function summary(booking: Summary) {
 }
 export function createStaffBookingsService(database: PrismaClient) {
     return {
+        async overview(requestedDate?: string) {
+            return database.$transaction(
+                async (tx) => {
+                    const [clock] = await tx.$queryRaw<{ instant: Date; hotelDate: string }[]>`
+                    SELECT instant, (instant AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS "hotelDate"
+                    FROM (SELECT clock_timestamp() AS instant) AS current_clock`;
+                    if (!clock) throw new Error('Database clock unavailable.');
+                    const date = requestedDate ?? clock.hotelDate;
+                    const day = toCalendarDate(date);
+                    const where = {
+                        status: 'CONFIRMED',
+                        checkIn: day,
+                    } satisfies Prisma.BookingWhereInput;
+                    const arrivals = await tx.booking.count({ where });
+                    const departures = await tx.booking.count({
+                        where: { status: 'CONFIRMED', checkOut: day },
+                    });
+                    const reservedRooms = await tx.bookingNight.count({
+                        where: {
+                            stayDate: day,
+                            releasedAt: null,
+                            booking: { status: 'CONFIRMED' },
+                        },
+                    });
+                    const [inventory] = await tx.$queryRaw<{ availableRooms: number }[]>`
+                    SELECT COALESCE(SUM(GREATEST(i.allotment - i.blocked - COALESCE(n.reserved, 0), 0)), 0)::integer AS "availableRooms"
+                    FROM room_inventory_days i
+                    JOIN room_types r ON r.id = i.room_type_id AND r.is_published = true
+                    JOIN room_daily_rates rates ON rates.room_type_id = i.room_type_id AND rates.stay_date = i.stay_date
+                    LEFT JOIN (
+                        SELECT room_type_id, COUNT(*)::integer AS reserved FROM booking_nights
+                        WHERE stay_date = ${day}::date AND released_at IS NULL GROUP BY room_type_id
+                    ) n ON n.room_type_id = i.room_type_id
+                    WHERE i.stay_date = ${day}::date AND i.stop_sell = false`;
+                    const rows = await tx.booking.findMany({
+                        where,
+                        select: summaryFields,
+                        orderBy: { id: 'asc' },
+                        take: 6,
+                    });
+                    return {
+                        date,
+                        timeZone: 'Asia/Ho_Chi_Minh',
+                        evaluatedAt: clock.instant.toISOString(),
+                        counts: {
+                            arrivals,
+                            departures,
+                            reservedRooms,
+                            availableRooms: inventory?.availableRooms ?? 0,
+                        },
+                        arrivals: rows.map(summary),
+                        hasMoreArrivals: arrivals > rows.length,
+                    };
+                },
+                { isolationLevel: 'RepeatableRead' },
+            );
+        },
         async list(query: StaffBookingsQuery) {
             const where: Prisma.BookingWhereInput = {
                 checkIn: {

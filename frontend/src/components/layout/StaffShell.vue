@@ -23,6 +23,12 @@ async function signOut(): Promise<void> {
             >
             <span class="staff-area-label">STAFF AREA</span>
             <nav aria-label="Staff navigation">
+                <RouterLink
+                    v-if="session.authenticated"
+                    :to="{ name: 'staff-home' }"
+                    class="text-link"
+                    >Overview</RouterLink
+                >
                 <RouterLink :to="{ name: 'home' }" class="text-link">Hotel website</RouterLink>
                 <button
                     v-if="session.authenticated"

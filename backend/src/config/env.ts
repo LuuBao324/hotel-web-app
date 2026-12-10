@@ -20,6 +20,10 @@ const envSchema = z.object({
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).default(0),
     BOOKING_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     NOTIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
+    NOTIFICATION_WORKER_ENABLED: z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
     GUEST_VERIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
     GUEST_VERIFICATION_WORKER_ENABLED: z
         .enum(['true', 'false'])
@@ -63,12 +67,17 @@ if (
 ) {
     throw new Error('Production guest verification requires RESEND and its automatic worker.');
 }
+if (env.NOTIFICATION_WORKER_ENABLED && env.NOTIFICATION_CHANNEL !== 'RESEND') {
+    throw new Error('The automatic notification worker requires the RESEND channel.');
+}
 if (env.GUEST_VERIFICATION_WORKER_ENABLED) {
     if (!env.GUEST_VERIFICATION_ENABLED || env.GUEST_VERIFICATION_CHANNEL !== 'RESEND') {
         throw new Error(
             'The automatic verification worker requires enabled RESEND guest verification.',
         );
     }
+}
+if (env.GUEST_VERIFICATION_WORKER_ENABLED || env.NOTIFICATION_WORKER_ENABLED) {
     // Validate before listening or claiming work. Never include credentials in startup errors.
     readResendConfig(process.env);
 }

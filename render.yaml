@@ -19,7 +19,9 @@ services:
           - key: BOOKING_RATE_LIMIT
             value: '20'
           - key: NOTIFICATION_CHANNEL
-            value: LOCAL
+            sync: false
+          - key: NOTIFICATION_WORKER_ENABLED
+            sync: false
           - key: GUEST_VERIFICATION_ENABLED
             sync: false
           - key: GUEST_VERIFICATION_CHANNEL

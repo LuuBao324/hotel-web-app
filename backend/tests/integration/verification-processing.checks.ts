@@ -102,6 +102,20 @@ export async function runVerificationProcessingChecks(context: TestContext) {
                     { env: { ...base, ...overrides }, stdio: 'pipe' },
                 );
             assert.doesNotThrow(() => check({}));
+            assert.doesNotThrow(() =>
+                check({ NOTIFICATION_CHANNEL: 'RESEND', NOTIFICATION_WORKER_ENABLED: 'true' }),
+            );
+            assert.throws(() =>
+                check({ NOTIFICATION_CHANNEL: 'LOCAL', NOTIFICATION_WORKER_ENABLED: 'true' }),
+            );
+            assert.doesNotThrow(() =>
+                check({
+                    GUEST_VERIFICATION_ENABLED: 'false',
+                    GUEST_VERIFICATION_WORKER_ENABLED: 'false',
+                    NOTIFICATION_CHANNEL: 'RESEND',
+                    NOTIFICATION_WORKER_ENABLED: 'true',
+                }),
+            );
             for (const overrides of [
                 { GUEST_VERIFICATION_CHANNEL: 'LOCAL' },
                 { GUEST_VERIFICATION_WORKER_ENABLED: 'false' },

@@ -16,6 +16,8 @@ import {
     toCalendarDate,
 } from '../../src/shared/utils/stay-dates.js';
 import { hash } from 'argon2';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 export async function runResendChecks(context: TestContext, database: PrismaClient) {
     const store = createOutboxService(database);
@@ -316,6 +318,119 @@ export async function runResendChecks(context: TestContext, database: PrismaClie
             assert.ok(confirmation);
             await store.complete(event.id, confirmation.leaseToken);
             assert.equal((await store.claim('RESEND', cancellation.id))?.id, cancellation.id);
+        },
+    );
+    await context.test(
+        'a terminal confirmation failure does not block the cancellation notice forever',
+        async () => {
+            const { event } = await fixture();
+            const staff = await database.staffUser.create({
+                data: {
+                    normalizedEmail: `terminal-email-${randomUUID()}@example.test`,
+                    role: 'ADMIN',
+                    passwordHash: await hash('Fictional-email-admin-2027'),
+                },
+            });
+            await createStaffCancellationService(database, 'RESEND').cancel(
+                event.bookingId,
+                'Test-only cancellation',
+                staff.id,
+            );
+            const cancellation = await database.outboxEvent.findFirstOrThrow({
+                where: { bookingId: event.bookingId, eventType: 'BOOKING_CANCELLED' },
+            });
+            const confirmation = await store.claim('RESEND', event.id);
+            assert.ok(confirmation);
+            await store.fail(event.id, confirmation.leaseToken, 'RESEND_UNAVAILABLE', 1);
+            assert.equal(await store.claim('RESEND', cancellation.id), null);
+            const retried =
+                await database.$executeRaw`UPDATE outbox_events SET available_at = clock_timestamp() WHERE id = ${event.id}::uuid`;
+            assert.equal(retried, 1);
+            const final = await store.claim('RESEND', event.id);
+            assert.ok(final);
+            await store.fail(event.id, final.leaseToken, 'RESEND_REJECTED', 2, false);
+            assert.equal(await store.retryFailed(event.id), false);
+            const released = await store.claim('RESEND', cancellation.id);
+            assert.equal(released?.id, cancellation.id);
+            assert.ok(released);
+            assert.equal(await store.retryFailed(event.id), false);
+            await store.complete(cancellation.id, released.leaseToken);
+        },
+    );
+
+    await context.test(
+        'Express automatically sends confirmation then cancellation without manual commands',
+        async () => {
+            const { event } = await fixture();
+            // Keep unrelated test fixtures out of this process's due queue.
+            await database.$executeRaw`UPDATE outbox_events SET available_at = clock_timestamp() + INTERVAL '1 hour' WHERE id <> ${event.id}::uuid AND processed_at IS NULL`;
+            const staff = await database.staffUser.create({
+                data: {
+                    normalizedEmail: `automatic-email-${randomUUID()}@example.test`,
+                    role: 'ADMIN',
+                    passwordHash: await hash('Fictional-automatic-admin-2027'),
+                },
+            });
+            const script = `
+            import assert from 'node:assert/strict';
+            import { createServer } from 'node:net';
+            import { randomUUID } from 'node:crypto';
+            import { setTimeout as delay } from 'node:timers/promises';
+            const reservation=createServer();
+            await new Promise(resolve=>reservation.listen(0,'127.0.0.1',resolve));
+            process.env.PORT=String(reservation.address().port);
+            await new Promise(resolve=>reservation.close(resolve));
+            const subjects=[];
+            globalThis.fetch=async (url,init)=>{
+                assert.equal(url,'https://api.resend.com/emails');
+                const payload=JSON.parse(init.body);
+                assert.deepEqual(payload.to,['provider@example.test']);
+                subjects.push(payload.subject);
+                return Response.json({id:randomUUID()});
+            };
+            const {prisma}=await import('./src/config/database.ts');
+            const {createStaffCancellationService}=await import('./src/modules/bookings/staff-cancellation.service.ts');
+            await import('./src/server.ts');
+            const completed=async (type)=>{
+                const deadline=Date.now()+10000;
+                while(Date.now()<deadline){
+                    const row=await prisma.outboxEvent.findFirst({where:{bookingId:'${event.bookingId}',eventType:type}});
+                    if(row?.processedAt && row?.providerMessageId)return;
+                    await delay(25);
+                }
+                throw new Error('Automatic notification did not complete.');
+            };
+            try {
+                await completed('BOOKING_CONFIRMED');
+                await createStaffCancellationService(prisma,'RESEND').cancel('${event.bookingId}','Automatic notification fixture','${staff.id}');
+                await completed('BOOKING_CANCELLED');
+                assert.equal(subjects.length,2);
+                assert.match(subjects[0],/^Booking confirmed/);
+                assert.match(subjects[1],/^Booking cancelled/);
+            }finally{process.emit('SIGTERM');}
+        `;
+            await promisify(execFile)(
+                process.execPath,
+                ['--import', 'tsx', '--input-type=module', '-e', script],
+                {
+                    env: {
+                        ...process.env,
+                        NODE_ENV: 'test',
+                        NOTIFICATION_CHANNEL: 'RESEND',
+                        NOTIFICATION_WORKER_ENABLED: 'true',
+                        GUEST_VERIFICATION_ENABLED: 'false',
+                        GUEST_VERIFICATION_WORKER_ENABLED: 'false',
+                        RESEND_API_KEY: config.apiKey,
+                        RESEND_FROM_EMAIL: config.fromEmail,
+                    },
+                    timeout: 30000,
+                },
+            );
+            assert.equal(
+                (await database.booking.findUniqueOrThrow({ where: { id: event.bookingId } }))
+                    .status,
+                'CANCELLED',
+            );
         },
     );
 }

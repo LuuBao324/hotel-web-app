@@ -1810,6 +1810,185 @@ em {
 .staff-home {
     padding-block: 65px 85px;
 }
+.operations-toolbar,
+.operations-heading,
+.operations-section-heading,
+.operations-account {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+.operations-toolbar {
+    justify-content: flex-start;
+    padding-block: 22px;
+    border-block: 1px solid var(--line);
+    margin-bottom: 35px;
+}
+.operations-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.operations-toolbar input {
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    background: var(--paper, #faf9f5);
+    color: var(--ink);
+    font: inherit;
+}
+.operations-toolbar > span {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+.operations-heading {
+    margin-bottom: 16px;
+}
+.operations-heading > span,
+.operations-account,
+.operations-note {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.operations-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0 0 40px;
+    border: 1px solid var(--line);
+}
+.operations-metrics > div {
+    padding: 26px;
+    background: #f0f1eb;
+}
+.operations-metrics > div + div {
+    border-left: 1px solid var(--line);
+}
+.operations-metrics dt {
+    font-size: 0.85rem;
+    color: var(--olive);
+}
+.operations-metrics dd {
+    font-family: var(--font-display, Georgia, serif);
+    font-size: 3.5rem;
+    line-height: 1.2;
+    margin: 8px 0;
+}
+.operations-metrics p {
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+.operations-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr);
+    gap: 45px;
+}
+.operations-section-heading h2,
+.operations-actions h2 {
+    font-size: 2.2rem;
+    line-height: 1.15;
+    margin: 12px 0 24px;
+}
+.operations-arrival-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.operations-arrival-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 22px 0;
+    border-top: 1px solid var(--line);
+}
+.operations-arrival-list h3 {
+    margin: 0 0 6px;
+    font-size: 1.3rem;
+}
+.operations-arrival-list p {
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+.operations-arrival-list .booking-reference {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-top: 10px;
+    overflow-wrap: anywhere;
+}
+.operations-arrival-list .text-link {
+    flex-shrink: 0;
+}
+.operations-actions {
+    background: var(--olive);
+    color: #fbfaf6;
+    padding: 30px;
+    align-self: start;
+}
+.operations-actions .eyebrow,
+.operations-actions .operations-note {
+    color: #e6e8de;
+}
+.operations-actions > a {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    border-top: 1px solid #ffffff38;
+    padding-block: 18px;
+    text-decoration: none;
+}
+.operations-actions .operations-note {
+    margin-top: 22px;
+    line-height: 1.7;
+}
+.operations-empty {
+    padding: 35px 0;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+}
+.operations-account {
+    justify-content: flex-start;
+    margin-top: 45px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+    .operations-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .operations-metrics > div:nth-child(3) {
+        border-left: 0;
+    }
+    .operations-metrics > div:nth-child(n + 3) {
+        border-top: 1px solid var(--line);
+    }
+    .operations-layout {
+        grid-template-columns: 1fr;
+        gap: 30px;
+    }
+}
+@media (max-width: 520px) {
+    .operations-toolbar label {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .operations-toolbar > span {
+        width: 100%;
+        margin-left: 0;
+    }
+    .operations-metrics > div {
+        padding: 18px 14px;
+    }
+    .operations-metrics dd {
+        font-size: 2.8rem;
+    }
+    .operations-section-heading {
+        align-items: flex-start;
+    }
+}
 .staff-welcome {
     max-width: 650px;
     margin-bottom: 45px;

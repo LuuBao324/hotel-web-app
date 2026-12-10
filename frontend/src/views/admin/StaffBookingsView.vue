@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffBookingCancellation from '../../components/bookings/StaffBookingCancellation.vue';
 import { useStaffSession } from '../../stores/staff-session';
@@ -16,6 +16,7 @@ import { formatVnd } from '../../utils/stay';
 
 const session = useStaffSession();
 const router = useRouter();
+const route = useRoute();
 const staffId = session.state.staff?.id;
 const permitted = computed(
     () =>
@@ -32,10 +33,13 @@ const today = new Intl.DateTimeFormat('en-CA', {
 const weekEnd = new Date(`${today}T00:00:00Z`);
 weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 const form = reactive({
-    arrivalFrom: today,
-    arrivalTo: weekEnd.toISOString().slice(0, 10),
-    status: '',
-    reference: '',
+    arrivalFrom: typeof route.query.arrivalFrom === 'string' ? route.query.arrivalFrom : today,
+    arrivalTo:
+        typeof route.query.arrivalTo === 'string'
+            ? route.query.arrivalTo
+            : weekEnd.toISOString().slice(0, 10),
+    status: route.query.status === 'CONFIRMED' ? 'CONFIRMED' : '',
+    reference: typeof route.query.reference === 'string' ? route.query.reference : '',
 });
 const applied = ref<BookingFilters | null>(null);
 const bookings = ref<StaffBooking[]>([]);

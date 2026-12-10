@@ -11,7 +11,7 @@ tests use mocked HTTP and do not send real email.
 The feature remains disabled by default. Production configuration requires HTTPS,
 RESEND delivery, the automatic worker, a guest secret and valid provider settings.
 Development/test verification still requires a loopback database. The automatic
-processor is enabled on Render: one public request created intent and the production worker persisted provider acceptance. Production inbox receipt, token exchange and cancellation still await user verification. Private
+processor is enabled on Render: one public request created intent and the production worker persisted provider acceptance. The user confirmed production inbox receipt, token exchange and booking reads on December 10, 2026; production cancellation remains unverified. Private
 guest routes remain unavailable while the feature is disabled. Public GET
 `/api/v1/bookings/access/status` returns `{ "data": { "enabled": false } }` with
 no-store so the frontend can hide unavailable navigation. This metadata is not
@@ -196,8 +196,9 @@ current grant. The adapter never holds a database transaction open during HTTP.
 
 `GUEST_VERIFICATION_WORKER_ENABLED=true` starts a verification processor after
 Express begins listening. It requires enabled RESEND guest verification and
-valid provider configuration. It handles verification intents only; ordinary
-confirmation/cancellation notifications retain their existing manual delivery.
+valid provider configuration. It handles verification intents only. Ordinary confirmation/cancellation notifications
+have an independent NOTIFICATION_WORKER_ENABLED processor; both use the same
+shutdown lifecycle and provider transport.
 
 The loop awaits one attempt before starting another, pauses one second after an
 attempt and two seconds when idle, and waits five seconds after unexpected

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DAY_IN_MILLISECONDS, toCalendarDate } from '../../shared/utils/stay-dates.js';
 
 const uuid = z.uuid();
+export const staffOverviewQuerySchema = z.object({ date: z.iso.date().optional() }).strict();
 const cursor = z
     .string()
     .max(47)

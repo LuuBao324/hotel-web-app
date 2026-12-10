@@ -6,7 +6,7 @@ Updated: 9 December 2026. Status: MVP architecture baseline.
 
 Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
 
-The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Vue staff sign-in/session UI is implemented. ADMIN room-type and daily-rate/inventory management are implemented. Protected staff booking list/detail reads are implemented. Policy-eligible staff cancellation is implemented. Transactional outbox and local notification processing are implemented. An opt-in Resend adapter and single-event worker are implemented with mocked HTTP verification. The internal guest-access grant foundation is implemented. The demo is deployed on Render with Neon PostgreSQL. Guest retrieval/cancellation and opt-in automatic verification processing are implemented behind feature flags. One live verification email and its local guest flow were confirmed by the user. Render activation and automatic verification provider acceptance are verified. Production inbox receipt and the private flow await user verification; automatic ordinary booking notifications and provider webhooks remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
+The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Vue staff sign-in/session UI is implemented. ADMIN room-type and daily-rate/inventory management are implemented. Protected staff booking list/detail reads are implemented. Policy-eligible staff cancellation is implemented. Transactional outbox and local notification processing are implemented. An opt-in Resend adapter and single-event worker are implemented with mocked HTTP verification. The internal guest-access grant foundation is implemented. The demo is deployed on Render with Neon PostgreSQL. Guest retrieval/cancellation and opt-in automatic verification processing are implemented behind feature flags. One live verification email and its local guest flow were confirmed by the user. Render activation and automatic verification provider acceptance are verified. The user confirmed production inbox receipt, verification and booking reads; production cancellation remains unverified. Automatic ordinary notification processing is implemented behind an opt-in flag; provider webhooks remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
 
 ## 2 Runtime topology
 
@@ -60,7 +60,7 @@ The backend foundation implements five-minute HS256 JWTs and 30-day fixed refres
 
 Load the current staff status and role for every protected operation. PostgreSQL remains authoritative for disabled accounts and permission changes. Guest management requires a separate expiring booking-scoped credential after email verification; a public reference never authorizes access.
 
-The guest-access grant foundation is implemented: 15-minute single-use verification grants exchange atomically for 15-minute management credentials bound to one booking, with only token hashes stored. A default-off local preview adds verification request/exchange routes, transactional delivery intent, a manually run private mailbox worker and bearer-protected GET `/bookings/:id`. Authorization and booking data are read in one RepeatableRead transaction. Guest reads have no-store responses and separate shared throttling, and expose accepted agreement/contact fields without staff/internal records. Development/test verification requires a loopback database. Production activation requires HTTPS, RESEND, valid provider configuration and the automatic verification processor. Local guest cancellation preview and POST cancellation now share the staff cancellation transaction, with guest-grant locking and fresh authority/deadline checks after inventory-lock waits. The Vue management page is connected to this local flow, with early URL-fragment removal, memory-only credentials, explicit verification and cancellation-result recovery. The Resend verification adapter, single-grant CLI and opt-in in-process automatic verification processor are implemented. A manually selected live email and the local flow were confirmed by the user. Render activation and automatic provider acceptance are verified; production inbox receipt and the private management flow await user verification. See the [local API guide](guest-booking-access.md) and [database security design](database-design.md#7-staff-and-guest-security-records). Never return the issuer's raw verification credential from a reference/email lookup.
+The guest-access grant foundation is implemented: 15-minute single-use verification grants exchange atomically for 15-minute management credentials bound to one booking, with only token hashes stored. A default-off local preview adds verification request/exchange routes, transactional delivery intent, a manually run private mailbox worker and bearer-protected GET `/bookings/:id`. Authorization and booking data are read in one RepeatableRead transaction. Guest reads have no-store responses and separate shared throttling, and expose accepted agreement/contact fields without staff/internal records. Development/test verification requires a loopback database. Production activation requires HTTPS, RESEND, valid provider configuration and the automatic verification processor. Local guest cancellation preview and POST cancellation now share the staff cancellation transaction, with guest-grant locking and fresh authority/deadline checks after inventory-lock waits. The Vue management page is connected to this local flow, with early URL-fragment removal, memory-only credentials, explicit verification and cancellation-result recovery. The Resend verification adapter, single-grant CLI and opt-in in-process automatic verification processor are implemented. A manually selected live email and the local flow were confirmed by the user. Render activation and automatic provider acceptance are verified; the user confirmed production inbox receipt, verification and booking reads; production cancellation remains unverified. See the [local API guide](guest-booking-access.md) and [database security design](database-design.md#7-staff-and-guest-security-records). Never return the issuer's raw verification credential from a reference/email lookup.
 
 Use narrow CORS rules, validated environment variables, redacted logs and bounded request sizes. Identity throttling already uses atomic PostgreSQL counters shared across API instances. Counter/session retention maintenance and trusted ingress/IP configuration remain release work. The current web flow uses a same-origin proxy; native mobile refresh delivery and separate-origin CORS are not implemented.
 
@@ -95,3 +95,66 @@ Add readiness separately from the existing liveness endpoint. Before production,
 7. Run multi-instance correctness tests, load tests and demo verification.
 
 Deliver each item in smaller runnable increments. Do not generate all planned tables, services or infrastructure at once.
+
+## Daily staff overview
+
+GET /api/v1/staff/bookings/overview?date=2027-01-10 is implemented for ADMIN and
+RECEPTIONIST. The optional date must be a real ISO calendar day; unknown or
+repeated query fields are rejected. Without a date, PostgreSQL supplies today's
+Asia/Ho_Chi_Minh date, independently of the application host clock.
+
+The response contains date, timeZone, evaluatedAt, counts (arrivals, departures,
+reservedRooms, availableRooms), up to six confirmed arrival summaries and
+hasMoreArrivals. It excludes contact details, tokens and provider metadata. All
+counts and rows use one RepeatableRead transaction. Cancelled bookings are
+excluded; the departure day does not occupy inventory. Remaining-for-sale
+inventory excludes blocked units, active allocations, unpublished types,
+stop-sell days and dates without rates. These are reservation counts, not actual
+check-in/out or recognized revenue.
+
+The Vue staff home requests this protected endpoint through the existing staff
+session. It clears private results when identity changes, prevents late responses
+from restoring cleared data and projects validated response fields. The day picker
+and Today action use the hotel day; arrival links apply date/status/reference
+filters to the existing booking screen. No browser storage holds dashboard data.
+
+Migration 20261210000100_add_booking_departures_index adds a departures index
+and a SQL-managed partial index on active booking nights by date and room type.
+No existing booking data is reset. Authorization, cancellation exclusion,
+departure boundaries, sold/blocked inventory, missing rates, bounded lists and
+application-clock skew are covered by real PostgreSQL tests.
+
+## Portfolio review
+
+Review these flows before presenting the project:
+
+1. Search dates and guests, then explain why search availability is advisory.
+2. Submit checkout and follow controller -> service -> PostgreSQL transaction ->
+   booking, nightly allocations, accepted agreement, idempotency and outbox.
+3. Explain stable row-lock order and the final-room race/rollback tests.
+4. Request a guest link, follow grant hash + durable intent -> Resend worker ->
+   single-use exchange -> memory-only booking-scoped access -> cancellation.
+5. Sign in as staff, explain rotating refresh cookies and current server-side
+   permissions, then demonstrate dashboard, bookings and ADMIN inventory edits.
+6. Explain automatic email leases, retries, acceptance receipts and how an email
+   failure is isolated from committed inventory changes.
+7. Show CI and the Render/Neon demo; describe free-service sleep and the absence
+   of measured throughput or high-availability guarantees.
+
+Suitable CV statements, limited to implemented behavior:
+
+- Built a hotel booking application with Vue 3, TypeScript, Express, Prisma and
+  PostgreSQL, including dated room inventory and role-based staff operations.
+- Implemented transactional room allocation and cancellation with row locking,
+  accepted-price snapshots and persisted idempotency keys.
+- Added booking-scoped email verification and PostgreSQL-backed email processing
+  with expiring leases, retries and provider idempotency.
+- Added authenticated daily operations summaries and integration tests using an
+  isolated PostgreSQL database; automated builds and checks with GitHub Actions.
+
+Do not claim online payments, physical room assignment, native mobile delivery,
+continuous worker uptime, measured scaling throughput or production cancellation
+validation without the corresponding implementation or evidence. The user has
+confirmed production verification and booking reads; production cancellation
+still requires a disposable-booking check. Dashboard browser visuals and live
+ordinary notification delivery remain verification items for the latest increment.

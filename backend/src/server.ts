@@ -2,12 +2,16 @@ import { app } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/database.js';
 import { startVerificationProcessor } from './modules/bookings/booking-verification.processor.js';
+import { startNotificationProcessor } from './modules/notifications/notification.processor.js';
 
 const host = env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
-let processor: ReturnType<typeof startVerificationProcessor>;
+const processors: { stop(): Promise<void> }[] = [];
 const server = app.listen(env.PORT, host, () => {
     console.log(`Server is listening on ${host}:${env.PORT}`);
-    processor = startVerificationProcessor();
+    const verification = startVerificationProcessor();
+    const notifications = startNotificationProcessor();
+    if (verification) processors.push(verification);
+    if (notifications) processors.push(notifications);
 });
 
 server.on('error', (err) => {
@@ -26,7 +30,10 @@ function shutdown(): void {
     });
     void (async () => {
         try {
-            const results = await Promise.allSettled([httpClosed, processor?.stop()]);
+            const results = await Promise.allSettled([
+                httpClosed,
+                ...processors.map((processor) => processor.stop()),
+            ]);
             if (results.some((result) => result.status === 'rejected')) {
                 console.error('An HTTP or verification task failed during shutdown.');
                 process.exitCode = 1;

@@ -22,6 +22,7 @@ export function createStaffBookingsRouter(
         next();
     });
     router.use(requireStaff(identity, ['ADMIN', 'RECEPTIONIST']));
+    router.get('/overview', controller.overview);
     router.get('/', controller.list);
     router.get('/:id', controller.detail);
     router.get('/:id/cancellation-preview', controller.cancellationPreview);

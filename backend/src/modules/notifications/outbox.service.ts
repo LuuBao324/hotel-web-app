@@ -22,6 +22,7 @@ export function createOutboxService(database: PrismaClient) {
                                     AND confirmation.booking_id = o.booking_id
                                     AND confirmation.event_type = 'BOOKING_CONFIRMED'
                                     AND confirmation.processed_at IS NULL
+                                    AND confirmation.failed_at IS NULL
                             )
                         ORDER BY o.available_at, o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
                     )
@@ -62,10 +63,22 @@ export function createOutboxService(database: PrismaClient) {
             return count === 1;
         },
         async retryFailed(id: string): Promise<boolean> {
-            const count = await database.$executeRaw`
-                UPDATE outbox_events SET failed_at = NULL, attempt_count = 0, available_at = clock_timestamp(), last_error_code = NULL
-                WHERE id = ${id}::uuid AND processed_at IS NULL AND failed_at IS NOT NULL AND lease_token IS NULL`;
-            return count === 1;
+            return database.$transaction(async (tx) => {
+                // Serialize with cancellation creation; never reopen an older confirmation after cancellation.
+                const booking = await tx.$queryRaw<{ id: string }[]>`
+                    SELECT b.id FROM bookings b JOIN outbox_events o ON o.booking_id = b.id
+                    WHERE o.id = ${id}::uuid FOR UPDATE OF b`;
+                if (!booking.length) return false;
+                const count = await tx.$executeRaw`
+                UPDATE outbox_events o SET failed_at = NULL, attempt_count = 0, available_at = clock_timestamp(), last_error_code = NULL
+                WHERE o.id = ${id}::uuid AND o.processed_at IS NULL AND o.failed_at IS NOT NULL AND o.lease_token IS NULL
+                    AND NOT EXISTS (
+                        SELECT 1 FROM outbox_events cancellation
+                        WHERE o.event_type = 'BOOKING_CONFIRMED' AND cancellation.booking_id = o.booking_id
+                            AND cancellation.event_type = 'BOOKING_CANCELLED'
+                    )`;
+                return count === 1;
+            });
         },
     };
 }

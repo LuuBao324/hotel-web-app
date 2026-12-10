@@ -125,8 +125,9 @@ alone does not enable automatic delivery.
 Guest verification, retrieval/cancellation and automatic Resend verification
 processing are enabled on Render. A live request created durable intent, which
 the production worker processed with a persisted provider acceptance receipt.
-Production inbox receipt, token exchange and cancellation still require user
-verification. The full local flow was confirmed during development.
+The user confirmed production inbox receipt, token exchange and booking reads
+on December 10, 2026. Production cancellation still requires a disposable-booking
+check. The full local flow was confirmed during development.
 The booking reference alone does not grant access to guest data. Staff workflows
 remain protected by the existing backend authentication and permissions.
 
@@ -172,9 +173,9 @@ available quota.
 
 Save the settings together and redeploy. Startup rejects enabled production
 verification without its RESEND worker, HTTPS, secret or valid provider settings.
-The processor runs inside the web process and sends only verification emails;
-the normal notification outbox still follows `NOTIFICATION_CHANNEL` and its
-manual worker. No extra paid service is created.
+The verification processor runs inside the web process. Ordinary booking
+notifications have their own opt-in processor, described below. No extra paid
+service is created.
 
 After rollout, check `/api/v1/bookings/access/status` returns enabled, request
 verification for your own test booking/email, and check inbox receipt, link origin,
@@ -191,3 +192,32 @@ hosting decision; queue correctness does not depend on the process staying alive
 To disable the feature, set both ENABLED flags to false and restart. This hides
 navigation and unmounts private guest routes; existing intent is retained. Do not
 delete booking or grant data as a rollout workaround.
+
+## Automatic confirmation and cancellation emails
+
+The existing provider credentials can also serve ordinary booking notifications.
+Enable their separate processor explicitly:
+
+```dotenv
+NOTIFICATION_CHANNEL=RESEND
+NOTIFICATION_WORKER_ENABLED=true
+```
+
+Save together and redeploy. The channel is captured when each intent is created;
+old LOCAL rows remain LOCAL and are never automatically converted or sent. The
+worker processes pending RESEND rows, including earlier RESEND intent, so review
+that queue before enabling. Both settings use `sync: false` in the Blueprint;
+new services should start with LOCAL and false until sending is ready.
+
+The processor shares the tested polling/shutdown lifecycle and Resend transport
+with verification. Confirmation normally precedes cancellation. A confirmation
+that has failed permanently no longer blocks the cancellation notice forever;
+its failed record remains available for review. Manual retry cannot reopen an
+older confirmation once cancellation intent exists; retry serializes with the
+booking's cancellation transaction. Ordinary email failure does not undo booking
+or cancellation. Provider idempotency and stored receipts handle uncertain sends.
+
+Automatic ordinary notification delivery is tested with mocked HTTP. Live
+confirmation/cancellation inbox delivery is not yet verified, and production
+activation of this processor is a separate step. The verification processor
+remains independently controlled by its existing flags.

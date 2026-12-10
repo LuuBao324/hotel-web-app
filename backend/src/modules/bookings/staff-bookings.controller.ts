@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { staffBookingParamsSchema, staffBookingsQuerySchema } from './staff-bookings.schemas.js';
 import { staffCancellationSchema } from './staff-bookings.schemas.js';
+import { staffOverviewQuerySchema } from './staff-bookings.schemas.js';
 import type { createStaffCancellationService } from './staff-cancellation.service.js';
 import type { createStaffBookingsService } from './staff-bookings.service.js';
 
@@ -22,6 +23,12 @@ export function createStaffBookingsController(
     cancellation: ReturnType<typeof createStaffCancellationService>,
 ) {
     return {
+        async overview(req: Request, res: Response): Promise<void> {
+            const parsed = staffOverviewQuerySchema.safeParse(req.query);
+            if (!parsed.success)
+                throw new HttpError(422, 'VALIDATION_ERROR', 'Choose a valid hotel date.');
+            res.json({ data: await service.overview(parsed.data.date) });
+        },
         async cancellationPreview(req: Request, res: Response): Promise<void> {
             const { id } = validate(staffBookingParamsSchema, req.params);
             res.json({ data: await cancellation.preview(id) });

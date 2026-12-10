@@ -16,6 +16,7 @@ import { runResendChecks } from './resend.checks.js';
 import { runDeploymentChecks } from './deployment.checks.js';
 import { runBookingAccessChecks } from './booking-access.checks.js';
 import { runGuestCancellationChecks } from './guest-cancellation.checks.js';
+import { runStaffOverviewChecks } from './staff-overview.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -28,6 +29,7 @@ process.env.NODE_ENV = 'test';
 process.env.STAFF_JWT_SECRET = randomBytes(48).toString('base64url');
 process.env.WEB_ORIGIN = 'http://127.0.0.1:5173';
 process.env.NOTIFICATION_CHANNEL = 'LOCAL';
+process.env.NOTIFICATION_WORKER_ENABLED = 'false';
 process.env.BOOKING_RATE_LIMIT = '1000';
 process.env.SERVE_FRONTEND = 'false';
 process.env.TRUST_PROXY_HOPS = '0';
@@ -638,6 +640,9 @@ test('administrator room-type management preserves catalogue and booking invaria
 
 test('staff booking reads authorize access and preserve accepted agreements', async (context) => {
     await runStaffBookingsChecks(context, database.prisma, baseUrl);
+});
+test('staff daily overview summarizes dated bookings and inventory with private staff access', async (context) => {
+    await runStaffOverviewChecks(context, database.prisma, baseUrl);
 });
 
 test('staff cancellation releases allocations atomically and respects accepted policies', async (context) => {

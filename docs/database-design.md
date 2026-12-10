@@ -352,3 +352,11 @@ Before declaring the booking feature complete, run real PostgreSQL tests for the
 Proposed benchmark fixtures are 30 room types, 365 dated supply/rate rows per type, and 100,000 historical bookings. These are test inputs, not expected demand. Run search-heavy traffic and bursts against the final room with one and two API instances. Record dataset, hardware, pool settings, request mix, throughput, p50/p95/p99 latency, errors, database CPU, query plans and lock wait time. Use the results to agree numeric service targets; no throughput or availability guarantee has been established.
 
 Implement additive migrations in small increments, review constraints and query plans, and never reset non-disposable data. Rehearse backup restoration before any production use. This design provides an expansion path; completed load tests provide evidence of its operating limits.
+
+The staff daily overview uses one RepeatableRead snapshot for arrival/departure
+counts, active room-night allocations, sellable nightly inventory and a bounded
+arrival list. Migration `20261210000100_add_booking_departures_index` adds
+`bookings_departures_idx` on status/check-out/id and the SQL-managed partial
+`booking_nights_active_date_idx` on stay-date/room-type for unreleased nights.
+These supplement the existing arrival and inventory-lock lookup indexes; they
+are not evidence of measured dashboard throughput.
