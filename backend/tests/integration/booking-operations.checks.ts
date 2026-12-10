@@ -1,0 +1,536 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import type { TestContext } from 'node:test';
+import { hash, argon2id } from 'argon2';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../src/generated/prisma/client.js';
+import { createBookingOperationsService } from '../../src/modules/bookings/booking-operations.service.js';
+import { createBookingCancellationService } from '../../src/modules/bookings/booking-cancellation.service.js';
+import { createPhysicalRoomsService } from '../../src/modules/physical-rooms/physical-rooms.service.js';
+import { createIdentityService } from '../../src/modules/identity/identity.service.js';
+import {
+    addCalendarDays,
+    getStayDates,
+    toCalendarDate,
+} from '../../src/shared/utils/stay-dates.js';
+import type { BookingOperation } from '../../src/modules/bookings/booking-operations.schemas.js';
+
+export async function runBookingOperationsChecks(
+    context: TestContext,
+    db: PrismaClient,
+    url: string,
+    baseUrl: string,
+) {
+    const secret = process.env.STAFF_JWT_SECRET;
+    assert.ok(secret);
+    const password = 'Fictional-stay-operations-2027';
+    const passwordHash = await hash(password, { type: argon2id });
+    const admin = await db.staffUser.create({
+        data: { normalizedEmail: 'stay-admin@example.test', passwordHash, role: 'ADMIN' },
+    });
+    const receptionist = await db.staffUser.create({
+        data: {
+            normalizedEmail: 'stay-reception@example.test',
+            passwordHash,
+            role: 'RECEPTIONIST',
+        },
+    });
+    const identity = createIdentityService(db, secret);
+    const token = (await identity.login({ email: admin.normalizedEmail, password }, 'stay-tests'))
+        .accessToken;
+    const receptionToken = (
+        await identity.login({ email: receptionist.normalizedEmail, password }, 'stay-tests')
+    ).accessToken;
+    const service = createBookingOperationsService(db);
+    const otherDb = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: 3 }) });
+    const other = createBookingOperationsService(otherDb);
+    const [clock] = await db.$queryRaw<
+        { today: string }[]
+    >`SELECT (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today`;
+    const today = clock.today;
+    async function fixture(arrival = today, departure = addCalendarDays(today, 2)) {
+        const type = await db.roomType.create({
+            data: {
+                slug: `operations-${randomUUID()}`,
+                name: 'Fictional Operations Room',
+                description: 'Test only.',
+                pricePerNight: 1000000,
+                maxGuests: 2,
+                isPublished: true,
+            },
+        });
+        const room = await db.physicalRoom.create({
+            data: {
+                number: randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase(),
+                floor: 1,
+                roomTypeId: type.id,
+            },
+        });
+        const dates = getStayDates(arrival, departure);
+        await db.roomInventoryDay.createMany({
+            data: dates.map((date) => ({
+                roomTypeId: type.id,
+                stayDate: toCalendarDate(date),
+                allotment: 2,
+            })),
+        });
+        await db.roomDailyRate.createMany({
+            data: dates.map((date) => ({
+                roomTypeId: type.id,
+                stayDate: toCalendarDate(date),
+                pricePerNight: 1000000,
+            })),
+        });
+        async function book(from = arrival, to = departure) {
+            const bookedDates = getStayDates(from, to);
+            await db.roomInventoryDay.createMany({
+                data: bookedDates.map((date) => ({
+                    roomTypeId: type.id,
+                    stayDate: toCalendarDate(date),
+                    allotment: 2,
+                })),
+                skipDuplicates: true,
+            });
+            const booking = await db.booking.create({
+                data: {
+                    reference: `H-${randomUUID().replaceAll('-', '').slice(0, 24).toUpperCase()}`,
+                    roomTypeId: type.id,
+                    checkIn: toCalendarDate(from),
+                    checkOut: toCalendarDate(to),
+                    guests: 1,
+                    guestName: 'Fictional Operations Guest',
+                    guestEmail: 'operations@example.test',
+                    guestPhone: '+84000000000',
+                    roomNameSnapshot: type.name,
+                    createdAt: toCalendarDate(addCalendarDays(today, -10)),
+                    roomSubtotalVnd: BigInt(bookedDates.length * 1000000),
+                    totalVnd: BigInt(bookedDates.length * 1000000),
+                    policySnapshot: { version: 'test-v1', terms: 'Test only.' },
+                    cancellationDeadlineAt: toCalendarDate(addCalendarDays(today, 30)),
+                },
+            });
+            await db.bookingNight.createMany({
+                data: bookedDates.map((date) => ({
+                    bookingId: booking.id,
+                    roomTypeId: type.id,
+                    stayDate: toCalendarDate(date),
+                    priceVnd: 1000000,
+                })),
+            });
+            return booking;
+        }
+        return { type, room, dates, book, booking: await book() };
+    }
+    function input(
+        action: BookingOperation['action'],
+        expectedVersion = 1,
+        physicalRoomId?: number,
+    ): BookingOperation {
+        return {
+            operationId: randomUUID(),
+            action,
+            expectedVersion,
+            reason: 'Fictional staff operation.',
+            ...(physicalRoomId ? { physicalRoomId } : {}),
+        };
+    }
+    function request(
+        id: string,
+        body?: unknown,
+        credential: string | null = token,
+        origin = 'http://127.0.0.1:5173',
+        suffix = 'operations',
+    ) {
+        return fetch(`${baseUrl}/api/v1/staff/bookings/${id}/${suffix}`, {
+            method: body ? 'POST' : 'GET',
+            headers: {
+                ...(credential ? { Authorization: `Bearer ${credential}` } : {}),
+                ...(body ? { Origin: origin, 'Content-Type': 'application/json' } : {}),
+            },
+            ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+    }
+    try {
+        await context.test(
+            'staff and Origin boundaries reject forged lifecycle writes and strict inputs',
+            async () => {
+                const f = await fixture();
+                const body = input('ASSIGN_ROOM', 1, f.room.id);
+                assert.equal((await request(f.booking.id, body, null)).status, 401);
+                assert.equal(
+                    (await request(f.booking.id, undefined, null, undefined, 'room-options'))
+                        .status,
+                    401,
+                );
+                assert.equal(
+                    (await request(f.booking.id, body, token, 'https://untrusted.example')).status,
+                    403,
+                );
+                for (const data of [
+                    { ...body, action: 'CANCEL' },
+                    { ...body, expectedVersion: 0 },
+                    { ...body, reason: '' },
+                    { ...body, reason: 'x\u0000' },
+                    { ...body, operationId: 'bad' },
+                    { ...body, action: 'CHECK_IN' },
+                    { ...body, status: 'CHECKED_OUT' },
+                ])
+                    assert.equal((await request(f.booking.id, data)).status, 422);
+                assert.equal((await request(f.booking.id, body, receptionToken)).status, 200);
+            },
+        );
+        await context.test(
+            'assignment allocates every remaining night, preserves prices and replays once across database clients',
+            async () => {
+                const f = await fixture();
+                const body = input('ASSIGN_ROOM', 1, f.room.id);
+                const [first, replay] = await Promise.all([
+                    service.apply(f.booking.id, body, admin.id),
+                    other.apply(f.booking.id, body, admin.id),
+                ]);
+                assert.deepEqual(first, replay);
+                assert.equal(first.version, 2);
+                assert.equal(
+                    await db.bookingRoomNight.count({
+                        where: { bookingId: f.booking.id, releasedAt: null },
+                    }),
+                    f.dates.length,
+                );
+                assert.equal(
+                    await db.bookingEvent.count({ where: { operationId: body.operationId } }),
+                    1,
+                );
+                assert.equal(
+                    (await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } })).totalVnd,
+                    f.booking.totalVnd,
+                );
+                await assert.rejects(
+                    service.apply(f.booking.id, { ...body, reason: 'Changed payload' }, admin.id),
+                    { code: 'IDEMPOTENCY_CONFLICT' },
+                );
+                await assert.rejects(service.apply(f.booking.id, body, receptionist.id), {
+                    code: 'IDEMPOTENCY_CONFLICT',
+                });
+            },
+        );
+        await context.test(
+            'two bookings racing for the same physical room have one winner and no partial allocation',
+            async () => {
+                const f = await fixture();
+                const second = await f.book();
+                const results = await Promise.allSettled([
+                    service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id),
+                    other.apply(second.id, input('ASSIGN_ROOM', 1, f.room.id), receptionist.id),
+                ]);
+                assert.equal(results.filter((row) => row.status === 'fulfilled').length, 1);
+                assert.equal(
+                    await db.bookingRoomNight.count({
+                        where: { physicalRoomId: f.room.id, releasedAt: null },
+                    }),
+                    f.dates.length,
+                );
+                const failure = results.find((row) => row.status === 'rejected');
+                assert.ok(failure?.status === 'rejected');
+                assert.equal(failure.reason.code, 'ROOM_ASSIGNMENT_CONFLICT');
+            },
+        );
+        await context.test(
+            'room options exclude overlapping, inactive and wrong-type rooms but permit adjacent stays',
+            async () => {
+                const f = await fixture(addCalendarDays(today, 3), addCalendarDays(today, 5));
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                const adjacent = await f.book(addCalendarDays(today, 5), addCalendarDays(today, 6));
+                await service.apply(adjacent.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                const otherBooking = await f.book();
+                assert.equal((await service.roomOptions(otherBooking.id)).data.length, 0);
+                await service.apply(f.booking.id, input('UNASSIGN_ROOM', 2), admin.id);
+                assert.equal((await service.roomOptions(otherBooking.id)).data[0].id, f.room.id);
+                await db.physicalRoom.update({
+                    where: { id: f.room.id },
+                    data: { isActive: false },
+                });
+                assert.equal((await service.roomOptions(otherBooking.id)).data.length, 0);
+                await assert.rejects(
+                    service.apply(otherBooking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id),
+                    { code: 'ROOM_NOT_ELIGIBLE' },
+                );
+            },
+        );
+        await context.test(
+            'same-version actions cannot cross and directory changes cannot invalidate assigned rooms',
+            async () => {
+                const f = await fixture();
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                const directory = createPhysicalRoomsService(db);
+                await assert.rejects(
+                    directory.update(
+                        f.room.id,
+                        {
+                            number: f.room.number,
+                            floor: 1,
+                            roomTypeId: f.type.id,
+                            isActive: false,
+                            expectedVersion: 1,
+                        },
+                        admin.id,
+                    ),
+                    { code: 'ROOM_IN_USE' },
+                );
+                const results = await Promise.allSettled([
+                    service.apply(f.booking.id, input('CHECK_IN', 2), admin.id),
+                    other.apply(f.booking.id, input('UNASSIGN_ROOM', 2), receptionist.id),
+                ]);
+                assert.equal(results.filter((row) => row.status === 'fulfilled').length, 1);
+                const failure = results.find((row) => row.status === 'rejected');
+                assert.ok(failure?.status === 'rejected');
+                assert.equal(failure.reason.code, 'BOOKING_CHANGED');
+            },
+        );
+        await context.test(
+            'check-in requires a room and hotel dates; in-house moves preserve history and cannot remove the room',
+            async () => {
+                const f = await fixture();
+                await assert.rejects(service.apply(f.booking.id, input('CHECK_IN'), admin.id), {
+                    code: 'ROOM_REQUIRED',
+                });
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                const checkedIn = await service.apply(
+                    f.booking.id,
+                    input('CHECK_IN', 2),
+                    receptionist.id,
+                );
+                assert.equal(checkedIn.status, 'CHECKED_IN');
+                await assert.rejects(
+                    service.apply(f.booking.id, input('UNASSIGN_ROOM', 3), admin.id),
+                    { code: 'INVALID_BOOKING_STATE' },
+                );
+                const newRoom = await db.physicalRoom.create({
+                    data: {
+                        number: randomUUID().slice(0, 12).toUpperCase(),
+                        floor: 2,
+                        roomTypeId: f.type.id,
+                    },
+                });
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 3, newRoom.id), admin.id);
+                assert.equal(
+                    await db.bookingRoomNight.count({
+                        where: {
+                            bookingId: f.booking.id,
+                            physicalRoomId: f.room.id,
+                            releasedAt: { not: null },
+                        },
+                    }),
+                    f.dates.length,
+                );
+                assert.equal(
+                    (await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } }))
+                        .assignedRoomId,
+                    newRoom.id,
+                );
+                const cancellation = createBookingCancellationService(db);
+                assert.equal(
+                    (await cancellation.preview(f.booking.id, { kind: 'STAFF' })).unavailableReason,
+                    'NOT_CONFIRMED',
+                );
+                await assert.rejects(
+                    cancellation.cancel(f.booking.id, 'Invalid cancellation', {
+                        kind: 'STAFF',
+                        staffId: admin.id,
+                    }),
+                    { code: 'BOOKING_NOT_CANCELLABLE' },
+                );
+                const future = await fixture(addCalendarDays(today, 3), addCalendarDays(today, 4));
+                await service.apply(
+                    future.booking.id,
+                    input('ASSIGN_ROOM', 1, future.room.id),
+                    admin.id,
+                );
+                await assert.rejects(
+                    service.apply(future.booking.id, input('CHECK_IN', 2), admin.id),
+                    { code: 'STAY_DATE_INVALID' },
+                );
+            },
+        );
+        await context.test(
+            'early departure releases unused nightly capacity without changing accepted charges',
+            async () => {
+                const f = await fixture();
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                await service.apply(f.booking.id, input('CHECK_IN', 2), receptionist.id);
+                const body = input('CHECK_OUT', 3);
+                const receipt = await service.apply(f.booking.id, body, receptionist.id);
+                assert.equal(receipt.status, 'CHECKED_OUT');
+                assert.equal(
+                    await db.bookingNight.count({
+                        where: { bookingId: f.booking.id, releasedAt: null },
+                    }),
+                    0,
+                );
+                assert.equal(
+                    (await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } })).totalVnd,
+                    f.booking.totalVnd,
+                );
+                assert.deepEqual(await other.apply(f.booking.id, body, receptionist.id), receipt);
+            },
+        );
+        await context.test(
+            'overdue in-house guests block a new arrival until checkout, which is replay-safe and terminal',
+            async () => {
+                const f = await fixture(addCalendarDays(today, -2), today);
+                await db.booking.update({
+                    where: { id: f.booking.id },
+                    data: {
+                        status: 'CHECKED_IN',
+                        assignedRoomId: f.room.id,
+                        checkedInAt: toCalendarDate(addCalendarDays(today, -2)),
+                    },
+                });
+                await db.bookingRoomNight.createMany({
+                    data: f.dates.map((date) => ({
+                        bookingId: f.booking.id,
+                        stayDate: toCalendarDate(date),
+                        physicalRoomId: f.room.id,
+                    })),
+                });
+                const next = await f.book(today, addCalendarDays(today, 2));
+                await assert.rejects(
+                    service.apply(next.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id),
+                    { code: 'ROOM_STILL_OCCUPIED' },
+                );
+                const body = input('CHECK_OUT');
+                const receipt = await service.apply(f.booking.id, body, receptionist.id);
+                assert.equal(receipt.status, 'CHECKED_OUT');
+                assert.deepEqual(await other.apply(f.booking.id, body, receptionist.id), receipt);
+                await assert.rejects(service.apply(f.booking.id, input('CHECK_IN', 2), admin.id), {
+                    code: 'INVALID_BOOKING_STATE',
+                });
+                await service.apply(next.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+            },
+        );
+        await context.test(
+            'no-show releases capacity once, retains accepted money and cannot be cancelled or checked in',
+            async () => {
+                const f = await fixture(addCalendarDays(today, -1), addCalendarDays(today, 2));
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                const body = input('NO_SHOW', 2);
+                const receipt = await service.apply(f.booking.id, body, admin.id);
+                assert.equal(receipt.status, 'NO_SHOW');
+                assert.deepEqual(await other.apply(f.booking.id, body, admin.id), receipt);
+                assert.equal(
+                    await db.bookingNight.count({
+                        where: { bookingId: f.booking.id, releasedAt: null },
+                    }),
+                    0,
+                );
+                assert.equal(
+                    await db.bookingRoomNight.count({
+                        where: { bookingId: f.booking.id, releasedAt: null },
+                    }),
+                    0,
+                );
+                const saved = await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } });
+                assert.equal(saved.totalVnd, f.booking.totalVnd);
+                await assert.rejects(service.apply(f.booking.id, input('CHECK_IN', 3), admin.id), {
+                    code: 'INVALID_BOOKING_STATE',
+                });
+                const current = await fixture();
+                await assert.rejects(
+                    service.apply(current.booking.id, input('NO_SHOW'), admin.id),
+                    { code: 'STAY_DATE_INVALID' },
+                );
+            },
+        );
+        await context.test(
+            'cancellation releases physical allocations and stale operations cannot resurrect the booking',
+            async () => {
+                const f = await fixture(addCalendarDays(today, 3), addCalendarDays(today, 4));
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                await createBookingCancellationService(db).cancel(
+                    f.booking.id,
+                    'Fictional cancellation.',
+                    { kind: 'STAFF', staffId: receptionist.id },
+                );
+                assert.equal(
+                    await db.bookingRoomNight.count({
+                        where: { bookingId: f.booking.id, releasedAt: null },
+                    }),
+                    0,
+                );
+                await assert.rejects(service.apply(f.booking.id, input('CHECK_IN', 2), admin.id), {
+                    code: 'BOOKING_CHANGED',
+                });
+            },
+        );
+        await context.test(
+            'operation event failures roll back room assignment, booking version and all nightly rows',
+            async () => {
+                const f = await fixture();
+                await db.$executeRawUnsafe(
+                    `CREATE FUNCTION reject_stay_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.operation_id IS NOT NULL THEN RAISE EXCEPTION 'test operation failure'; END IF; RETURN NEW; END $$`,
+                );
+                await db.$executeRawUnsafe(
+                    'CREATE TRIGGER reject_stay_event BEFORE INSERT ON booking_events FOR EACH ROW EXECUTE FUNCTION reject_stay_event()',
+                );
+                try {
+                    await assert.rejects(
+                        service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id),
+                    );
+                } finally {
+                    await db.$executeRawUnsafe('DROP TRIGGER reject_stay_event ON booking_events');
+                    await db.$executeRawUnsafe('DROP FUNCTION reject_stay_event()');
+                }
+                assert.equal(
+                    (await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } })).version,
+                    1,
+                );
+                assert.equal(
+                    await db.bookingRoomNight.count({ where: { bookingId: f.booking.id } }),
+                    0,
+                );
+            },
+        );
+        await context.test(
+            'PostgreSQL rejects direct overlapping room allocations and impossible lifecycle states',
+            async () => {
+                const f = await fixture();
+                const second = await f.book();
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                await assert.rejects(
+                    db.bookingRoomNight.create({
+                        data: {
+                            bookingId: second.id,
+                            physicalRoomId: f.room.id,
+                            stayDate: toCalendarDate(f.dates[0]),
+                        },
+                    }),
+                );
+                await assert.rejects(
+                    db.booking.update({ where: { id: second.id }, data: { status: 'CHECKED_IN' } }),
+                );
+                await assert.rejects(
+                    db.bookingEvent.create({
+                        data: { bookingId: second.id, eventType: 'NO_SHOW', newStatus: 'NO_SHOW' },
+                    }),
+                );
+            },
+        );
+        await context.test(
+            'disabled staff cannot replay a successful operation or bypass the service permission check',
+            async () => {
+                const f = await fixture();
+                const body = input('ASSIGN_ROOM', 1, f.room.id);
+                await service.apply(f.booking.id, body, receptionist.id);
+                await db.staffUser.update({
+                    where: { id: receptionist.id },
+                    data: { isActive: false },
+                });
+                assert.equal((await request(f.booking.id, body, receptionToken)).status, 401);
+                await assert.rejects(other.apply(f.booking.id, body, receptionist.id), {
+                    code: 'INVALID_CREDENTIALS',
+                });
+            },
+        );
+    } finally {
+        await otherDb.$disconnect();
+    }
+}

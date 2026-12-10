@@ -56,7 +56,6 @@ const arrivalQuery = computed(() =>
         ? {
               arrivalFrom: overview.value.date,
               arrivalTo: addDays(overview.value.date, 1),
-              status: 'CONFIRMED',
           }
         : {},
 );

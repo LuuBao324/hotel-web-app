@@ -42,18 +42,21 @@ export function createStaffBookingsService(database: PrismaClient) {
                     const date = requestedDate ?? clock.hotelDate;
                     const day = toCalendarDate(date);
                     const where = {
-                        status: 'CONFIRMED',
+                        status: { in: ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'] },
                         checkIn: day,
                     } satisfies Prisma.BookingWhereInput;
                     const arrivals = await tx.booking.count({ where });
                     const departures = await tx.booking.count({
-                        where: { status: 'CONFIRMED', checkOut: day },
+                        where: {
+                            status: { in: ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'] },
+                            checkOut: day,
+                        },
                     });
                     const reservedRooms = await tx.bookingNight.count({
                         where: {
                             stayDate: day,
                             releasedAt: null,
-                            booking: { status: 'CONFIRMED' },
+                            booking: { status: { in: ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'] } },
                         },
                     });
                     const [inventory] = await tx.$queryRaw<{ availableRooms: number }[]>`
@@ -132,6 +135,12 @@ export function createStaffBookingsService(database: PrismaClient) {
                             cancellationDeadlineAt: true,
                             createdAt: true,
                             cancelledAt: true,
+                            version: true,
+                            roomTypeId: true,
+                            assignedRoom: { select: { id: true, number: true, floor: true } },
+                            checkedInAt: true,
+                            checkedOutAt: true,
+                            noShowAt: true,
                             nights: {
                                 select: { stayDate: true, priceVnd: true, releasedAt: true },
                                 orderBy: { stayDate: 'asc' },

@@ -107,7 +107,7 @@ export function createStaffRoomTypesService(database: PrismaClient) {
                             const incompatible = await tx.booking.findFirst({
                                 where: {
                                     roomTypeId: id,
-                                    status: 'CONFIRMED',
+                                    status: { in: ['CONFIRMED', 'CHECKED_IN'] },
                                     checkOut: { gt: today },
                                     guests: { gt: input.maxGuests },
                                 },

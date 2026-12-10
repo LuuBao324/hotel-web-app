@@ -2,11 +2,11 @@
 
 Updated: 10 December 2026. Status: implemented booking/chat schema and expanded delivery roadmap.
 
-The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations and a physical-room directory. Guest verification and booking reads are enabled on Render and confirmed by the user. Production cancellation and live ordinary notification delivery retain their documented verification gates. Physical-room assignment, guest accounts, housekeeping, billing and RAG knowledge models remain roadmap work. The room directory does not yet assign a room to a booking.
+The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations, physical-room assignment/moves and stay lifecycle operations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production operational writes and live ordinary notification delivery retain their documented verification gates. Guest accounts, housekeeping, billing and RAG knowledge models remain roadmap work.
 
 ## 1 Entity relationships
 
-The current ERD contains all 16 implemented tables, including conversations, chat messages and physical rooms. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
+The current ERD contains all 17 implemented tables, including physical-room nightly allocation history. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -68,6 +68,11 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz cancelled_at "Nullable"
+        integer version
+        integer assigned_room_id FK "Nullable"
+        timestamptz checked_in_at "Nullable"
+        timestamptz checked_out_at "Nullable"
+        timestamptz no_show_at "Nullable"
     }
     booking_nights {
         uuid booking_id PK, FK
@@ -84,6 +89,9 @@ erDiagram
         booking_status previous_status "Nullable"
         booking_status new_status
         varchar reason "Nullable"
+        uuid operation_id UK "Nullable"
+        varchar request_digest "Nullable"
+        jsonb result "Nullable"
         timestamptz created_at
     }
     staff_users {
@@ -164,6 +172,9 @@ erDiagram
 
     room_types ||--o{ room_daily_rates : has
     room_types ||--o{ physical_rooms : classifies
+    physical_rooms o|--o{ bookings : assigned_to
+    physical_rooms ||--o{ booking_room_nights : allocates
+    booking_nights ||--o{ booking_room_nights : has_history
     room_types ||--o{ room_inventory_days : has
     room_types ||--o{ bookings : receives
     bookings ||--|{ booking_nights : contains
@@ -184,6 +195,14 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz expires_at
+    }
+    booking_room_nights {
+        uuid id PK
+        uuid booking_id FK
+        date stay_date FK
+        integer physical_room_id FK
+        timestamptz created_at
+        timestamptz released_at "Nullable"
     }
     chat_messages {
         uuid id PK
@@ -208,6 +227,9 @@ This mapping describes the implemented schema. Foreign keys are installed by the
 | --------------------------------- | ------------------------------------------- | ---------------------------------------------- |
 | `room_daily_rates`                | `(room_type_id)`                            | `room_types(id)`                               |
 | `physical_rooms`                  | `(room_type_id)`                            | `room_types(id)`                               |
+| `bookings`                        | `(assigned_room_id)`, nullable              | `physical_rooms(id)`                           |
+| `booking_room_nights`             | `(booking_id, stay_date)`                   | `booking_nights(booking_id, stay_date)`        |
+| `booking_room_nights`             | `(physical_room_id)`                        | `physical_rooms(id)`                           |
 | `room_inventory_days`             | `(room_type_id)`                            | `room_types(id)`                               |
 | `bookings`                        | `(room_type_id)`                            | `room_types(id)`                               |
 | `booking_nights`                  | `(booking_id, room_type_id)`                | `bookings(id, room_type_id)`                   |

@@ -91,6 +91,25 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                 return await database.$transaction(
                     async (tx) => {
                         await authorize(tx, staffId);
+                        await tx.$queryRaw`SELECT id FROM physical_rooms WHERE id = ${id} FOR UPDATE`;
+                        const current = await tx.physicalRoom.findUnique({ where: { id } });
+                        if (!current) missing();
+                        if (
+                            (!input.isActive || input.roomTypeId !== current.roomTypeId) &&
+                            (await tx.booking.findFirst({
+                                where: {
+                                    assignedRoomId: id,
+                                    status: { in: ['CONFIRMED', 'CHECKED_IN'] },
+                                },
+                                select: { id: true },
+                            }))
+                        ) {
+                            throw new HttpError(
+                                409,
+                                'ROOM_IN_USE',
+                                'Move or remove active booking assignments before inactivating or changing this room type.',
+                            );
+                        }
                         await requireType(tx, input.roomTypeId);
                         const { expectedVersion, ...changes } = input;
                         // A conditional update serializes competing saves without silently overwriting one.

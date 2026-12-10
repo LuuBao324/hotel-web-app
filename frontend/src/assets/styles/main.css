@@ -2525,6 +2525,16 @@ em {
     font: inherit;
     font-size: 1rem;
 }
+.booking-cancellation textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+    resize: vertical;
+}
 .catalogue-editor label small {
     color: var(--muted);
     line-height: 1.7;

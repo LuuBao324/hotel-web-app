@@ -1,9 +1,10 @@
 import { isRecord } from './bookings.ts';
+import { isBookingStatus, type BookingStatus } from './booking-status.ts';
 
 export interface GuestBooking {
     id: string;
     reference: string;
-    status: 'CONFIRMED' | 'CANCELLED';
+    status: BookingStatus;
     checkIn: string;
     checkOut: string;
     guests: number;
@@ -28,7 +29,7 @@ export interface GuestPreview {
     reference: string;
     status: GuestBooking['status'];
     canCancel: boolean;
-    unavailableReason: 'ALREADY_CANCELLED' | 'DEADLINE_PASSED' | null;
+    unavailableReason: 'ALREADY_CANCELLED' | 'DEADLINE_PASSED' | 'NOT_CONFIRMED' | null;
     deadlineAt: string;
     evaluatedAt: string;
     nightsToRelease: number;
@@ -83,7 +84,7 @@ function booking(value: unknown): value is GuestBooking {
         isRecord(value) &&
         uuid(value.id) &&
         reference(value.reference) &&
-        (value.status === 'CONFIRMED' || value.status === 'CANCELLED') &&
+        isBookingStatus(value.status) &&
         calendarDate(value.checkIn) &&
         calendarDate(value.checkOut) &&
         value.checkOut > value.checkIn &&
@@ -263,7 +264,7 @@ export const guestBookingApi: GuestBookingTransport = {
             !isRecord(data) ||
             data.bookingId !== access.bookingId ||
             !reference(data.reference) ||
-            (data.status !== 'CONFIRMED' && data.status !== 'CANCELLED') ||
+            !isBookingStatus(data.status) ||
             typeof data.canCancel !== 'boolean' ||
             !timestamp(data.deadlineAt) ||
             !timestamp(data.evaluatedAt) ||
@@ -273,6 +274,7 @@ export const guestBookingApi: GuestBookingTransport = {
             data.nightsToRelease > 30 ||
             (data.unavailableReason !== null &&
                 data.unavailableReason !== 'ALREADY_CANCELLED' &&
+                data.unavailableReason !== 'NOT_CONFIRMED' &&
                 data.unavailableReason !== 'DEADLINE_PASSED')
         )
             return invalid();

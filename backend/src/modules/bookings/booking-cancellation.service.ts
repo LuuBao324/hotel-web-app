@@ -127,6 +127,12 @@ export function createBookingCancellationService(
                                 cancelledAt: booking.cancelledAt,
                             };
                         }
+                        if (booking.status !== 'CONFIRMED')
+                            throw new HttpError(
+                                409,
+                                'BOOKING_NOT_CANCELLABLE',
+                                'Only a confirmed booking can be cancelled.',
+                            );
                         const inventory = await tx.$queryRaw<{ stay_date: Date }[]>`
                         SELECT stay_date FROM room_inventory_days
                         WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date
@@ -175,8 +181,16 @@ export function createBookingCancellationService(
                         if (released.count !== dates.length) allocationConflict();
                         const cancelled = await tx.booking.update({
                             where: { id },
-                            data: { status: 'CANCELLED', cancelledAt: clock[0].now },
+                            data: {
+                                status: 'CANCELLED',
+                                cancelledAt: clock[0].now,
+                                version: { increment: 1 },
+                            },
                             select: receiptFields,
+                        });
+                        await tx.bookingRoomNight.updateMany({
+                            where: { bookingId: id, releasedAt: null },
+                            data: { releasedAt: clock[0].now },
                         });
                         await tx.bookingEvent.create({
                             data: {

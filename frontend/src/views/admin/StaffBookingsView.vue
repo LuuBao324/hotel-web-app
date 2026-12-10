@@ -3,6 +3,8 @@ import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffBookingCancellation from '../../components/bookings/StaffBookingCancellation.vue';
+import StaffBookingOperations from '../../components/bookings/StaffBookingOperations.vue';
+import { bookingStatusLabel } from '../../services/booking-status';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     staffBookingsApi,
@@ -208,6 +210,9 @@ void load();
                                     <option value="">All statuses</option>
                                     <option value="CONFIRMED">Confirmed</option>
                                     <option value="CANCELLED">Cancelled</option>
+                                    <option value="CHECKED_IN">Checked in</option>
+                                    <option value="CHECKED_OUT">Checked out</option>
+                                    <option value="NO_SHOW">No-show</option>
                                 </select></label
                             >
                             <label
@@ -255,9 +260,7 @@ void load();
                                 <span
                                     class="catalogue-status"
                                     :class="{ 'is-published': booking.status === 'CONFIRMED' }"
-                                    >{{
-                                        booking.status === 'CONFIRMED' ? 'Confirmed' : 'Cancelled'
-                                    }}</span
+                                    >{{ bookingStatusLabel(booking.status) }}</span
                                 >
                             </div>
                             <p class="catalogue-description">
@@ -362,9 +365,18 @@ void load();
                         <p v-if="selected.hasMoreEvents" class="checkout-note">
                             Showing the 20 most recent events.
                         </p>
+                        <StaffBookingOperations
+                            :key="`${selected.id}-${selected.version}`"
+                            :booking="selected"
+                            :disabled="cancelling || busy"
+                            @busy="cancelling = $event"
+                            @reload="open(selected.id)"
+                            @completed="open(selected.id)"
+                        />
                         <StaffBookingCancellation
-                            :key="selected.id"
+                            :key="`cancellation-${selected.id}-${selected.version}`"
                             :booking-id="selected.id"
+                            :disabled="cancelling || busy"
                             :status="selected.status"
                             @busy="cancelling = $event"
                             @cancelled="afterCancellation"

@@ -19,6 +19,7 @@ import { runGuestCancellationChecks } from './guest-cancellation.checks.js';
 import { runStaffOverviewChecks } from './staff-overview.checks.js';
 import { runConversationChecks } from './conversations.checks.js';
 import { runPhysicalRoomChecks } from './physical-rooms.checks.js';
+import { runBookingOperationsChecks } from './booking-operations.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -680,4 +681,8 @@ test('hotel conversations protect guest sessions, staff access and ordered idemp
 
 test('physical-room directory protects permissions, unique numbers and concurrent edits', async (context) => {
     await runPhysicalRoomChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+
+test('booking stay operations serialize assignment, arrival, departure and no-show', async (context) => {
+    await runBookingOperationsChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

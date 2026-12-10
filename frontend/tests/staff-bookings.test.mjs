@@ -22,6 +22,12 @@ const filters = {
 };
 const detail = {
     ...booking,
+    version: 1,
+    roomTypeId: 1,
+    assignedRoom: null,
+    checkedInAt: null,
+    checkedOutAt: null,
+    noShowAt: null,
     guestEmail: 'fictional@example.test',
     guestPhone: '+84000000000',
     roomSubtotalVnd: booking.totalVnd,

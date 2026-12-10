@@ -6,7 +6,8 @@ Implemented locally on 10 December 2026. Production rollout and browser visual v
 
 A room type is a sellable category such as Deluxe. A physical room is a specific
 space such as 301. This increment adds the room directory needed before assigning
-rooms to stays, check-in/out and housekeeping. It does not implement those workflows.
+rooms to stays, check-in/out and housekeeping. A subsequent increment now implements
+[assignment, moves and stay operations](booking-stay-operations.md).
 AI/RAG work is deferred at the user's request.
 
 ADMIN can create rooms and update their number, floor, type and active state.
@@ -25,9 +26,9 @@ maintenance block, availability guarantee or statement that the room is empty.
 Creating, reclassifying or inactivating a physical room does not change rates,
 nightly allotment, blocked nights, existing bookings or accepted prices. Admins
 continue to manage sellable supply through the inventory calendar. Do not infer
-sellable capacity by counting directory rows. Before room assignment is released,
-it needs its own overlap constraints, shared transaction protocol and rules for
-reclassification/inactivation of assigned rooms.
+sellable capacity by counting directory rows. Assignment now has its own overlap
+constraints and shared transactions. Directory writes reject inactivation or
+reclassification while a room is assigned to a confirmed or checked-in booking.
 
 ## HTTP contract
 

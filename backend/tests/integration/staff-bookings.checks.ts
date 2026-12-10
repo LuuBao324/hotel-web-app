@@ -252,7 +252,7 @@ export async function runStaffBookingsChecks(
             '',
             range + '&limit=51',
             range + '&limit=1&limit=2',
-            range + '&status=CHECKED_IN',
+            range + '&status=UNRECOGNIZED',
             range + '&reference=H-123',
             range + '&cursor=invalid',
             range + '&include=guest',

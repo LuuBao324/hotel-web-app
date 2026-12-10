@@ -2,6 +2,7 @@
 import { computed, onMounted, onScopeDispose, reactive } from 'vue';
 import { RouterLink } from 'vue-router';
 import { guestBookingApi } from '../../services/guest-booking-api';
+import { bookingStatusLabel } from '../../services/booking-status';
 import {
     createGuestBookingSession,
     emptyGuestBookingState,
@@ -238,9 +239,7 @@ async function requestLink() {
                         <span class="eyebrow">{{ state.booking.reference }}</span><span
                             class="manage-status"
                             :class="{ 'is-cancelled': state.booking.status === 'CANCELLED' }"
-                            >{{
-                                state.booking.status === 'CANCELLED' ? 'Cancelled' : 'Confirmed'
-                            }}</span
+                            >{{ bookingStatusLabel(state.booking.status) }}</span
                         >
                     </div>
                     <h2 id="stay-title">{{ state.booking.room.name }}</h2>
@@ -320,6 +319,12 @@ async function requestLink() {
                             collected.
                         </p></template
                     >
+                    <p v-else-if="state.booking.status !== 'CONFIRMED'">
+                        Your booking is
+                        {{ bookingStatusLabel(state.booking.status).toLowerCase() }}. Online
+                        cancellation is unavailable for this state. Contact the hotel for
+                        assistance.
+                    </p>
                     <template v-else>
                         <p>{{ state.booking.policy.terms }}</p>
                         <p class="manage-deadline">

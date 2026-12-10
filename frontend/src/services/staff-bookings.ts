@@ -1,9 +1,10 @@
 import { StaffApiError } from './staff-api.ts';
+import { isBookingStatus, type BookingStatus } from './booking-status.ts';
 
 export interface StaffBooking {
     id: string;
     reference: string;
-    status: 'CONFIRMED' | 'CANCELLED';
+    status: BookingStatus;
     checkIn: string;
     checkOut: string;
     guests: number;
@@ -13,13 +14,26 @@ export interface StaffBooking {
     currency: 'VND';
 }
 export interface BookingEvent {
-    eventType: 'CREATED' | 'CANCELLED';
-    previousStatus: 'CONFIRMED' | 'CANCELLED' | null;
-    newStatus: 'CONFIRMED' | 'CANCELLED';
+    eventType:
+        | 'CREATED'
+        | 'CANCELLED'
+        | 'ROOM_ASSIGNED'
+        | 'ROOM_UNASSIGNED'
+        | 'CHECKED_IN'
+        | 'CHECKED_OUT'
+        | 'NO_SHOW';
+    previousStatus: BookingStatus | null;
+    newStatus: BookingStatus;
     reason: string | null;
     createdAt: string;
 }
 export interface StaffBookingDetail extends StaffBooking {
+    version: number;
+    roomTypeId: number;
+    assignedRoom: { id: number; number: string; floor: number } | null;
+    checkedInAt: string | null;
+    checkedOutAt: string | null;
+    noShowAt: string | null;
     guestEmail: string;
     guestPhone: string;
     roomSubtotalVnd: string;
@@ -42,7 +56,7 @@ export interface CancellationPreview {
     reference: string;
     status: StaffBooking['status'];
     canCancel: boolean;
-    unavailableReason: 'ALREADY_CANCELLED' | 'DEADLINE_PASSED' | null;
+    unavailableReason: 'ALREADY_CANCELLED' | 'DEADLINE_PASSED' | 'NOT_CONFIRMED' | null;
     deadlineAt: string;
     evaluatedAt: string;
     nightsToRelease: number;
@@ -70,7 +84,7 @@ function money(value: unknown): value is string {
     return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value);
 }
 function status(value: unknown): value is StaffBooking['status'] {
-    return value === 'CONFIRMED' || value === 'CANCELLED';
+    return isBookingStatus(value);
 }
 function summary(value: unknown): value is StaffBooking {
     return (
@@ -94,6 +108,23 @@ function detail(value: unknown): value is StaffBookingDetail {
     return (
         summary(value) &&
         record(value) &&
+        typeof value.version === 'number' &&
+        Number.isSafeInteger(value.version) &&
+        value.version > 0 &&
+        typeof value.roomTypeId === 'number' &&
+        Number.isSafeInteger(value.roomTypeId) &&
+        value.roomTypeId > 0 &&
+        (value.assignedRoom === null ||
+            (record(value.assignedRoom) &&
+                typeof value.assignedRoom.id === 'number' &&
+                Number.isSafeInteger(value.assignedRoom.id) &&
+                value.assignedRoom.id > 0 &&
+                typeof value.assignedRoom.number === 'string' &&
+                typeof value.assignedRoom.floor === 'number' &&
+                Number.isInteger(value.assignedRoom.floor))) &&
+        [value.checkedInAt, value.checkedOutAt, value.noShowAt].every(
+            (time) => time === null || timestamp(time),
+        ) &&
         typeof value.guestEmail === 'string' &&
         typeof value.guestPhone === 'string' &&
         money(value.roomSubtotalVnd) &&
@@ -121,7 +152,15 @@ function detail(value: unknown): value is StaffBookingDetail {
         value.events.every(
             (event) =>
                 record(event) &&
-                (event.eventType === 'CREATED' || event.eventType === 'CANCELLED') &&
+                [
+                    'CREATED',
+                    'CANCELLED',
+                    'ROOM_ASSIGNED',
+                    'ROOM_UNASSIGNED',
+                    'CHECKED_IN',
+                    'CHECKED_OUT',
+                    'NO_SHOW',
+                ].some((type) => type === event.eventType) &&
                 (event.previousStatus === null || status(event.previousStatus)) &&
                 status(event.newStatus) &&
                 (event.reason === null || typeof event.reason === 'string') &&
@@ -211,6 +250,7 @@ export const staffBookingsApi = {
             !(
                 value.unavailableReason === null ||
                 value.unavailableReason === 'ALREADY_CANCELLED' ||
+                value.unavailableReason === 'NOT_CONFIRMED' ||
                 value.unavailableReason === 'DEADLINE_PASSED'
             ) ||
             !timestamp(value.deadlineAt) ||

@@ -91,6 +91,8 @@ async function request(
         const code =
             record(result) && typeof result.code === 'string' ? result.code : 'REQUEST_FAILED';
         const messages: Record<string, string> = {
+            ROOM_IN_USE:
+                'Move or remove active booking assignments before inactivating this room or changing its type.',
             ROOM_NUMBER_CONFLICT:
                 'This room number is already used, including inactive rooms. Refresh the directory to check it.',
             PHYSICAL_ROOM_CHANGED:

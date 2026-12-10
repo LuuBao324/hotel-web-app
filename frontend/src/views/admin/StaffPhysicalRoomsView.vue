@@ -255,8 +255,8 @@ onScopeDispose(() => {
             </header>
             <p class="checkout-note">
                 This directory records the hotel's physical rooms. Sellable rooms for each night are
-                managed separately in the inventory calendar. Room assignment and housekeeping are
-                not available yet.
+                managed separately in the inventory calendar. Assign physical rooms from booking
+                details. Housekeeping readiness is not tracked yet.
             </p>
             <div v-if="error" class="checkout-error" role="alert">
                 {{ error }}

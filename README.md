@@ -12,10 +12,16 @@ covers guest accounts, physical room operations, housekeeping, rate plans,
 payments, reporting and conversational AI. These planned modules are not all
 implemented. The existing booking application is the foundation for that work.
 
-The latest increment adds a physical-room directory at `/staff/physical-rooms`.
+The latest increment adds room assignment/moves, check-in, checkout (including early
+departure) and no-show with PostgreSQL overlap protection, versioned actions and
+persisted operation receipts. See [booking stay operations](docs/booking-stay-operations.md)
+for rules, API and verification boundaries. Browser visuals and production
+operational writes remain unverified.
+
+The physical-room directory is at `/staff/physical-rooms`.
 ADMIN can add/edit room numbers, floors, room types and active state; RECEPTIONIST
-can read them. This does not change nightly sales inventory or assign rooms to
-bookings. See [physical-room management](docs/physical-room-management.md) for the
+can read them. Directory edits do not change nightly sales inventory. Staff assign
+rooms from booking details. See [physical-room management](docs/physical-room-management.md) for the
 API, concurrency rules and migration. AI/RAG work is deferred while operational
 features are built.
 
@@ -29,7 +35,7 @@ The one-hotel MVP includes catalogue/search, atomic pay-at-hotel booking, verifi
 guest booking management, staff identity, catalogue/calendar management, staff
 booking operations and a daily operations dashboard. Confirmation/cancellation
 and verification emails have separate opt-in automatic processors backed by
-PostgreSQL intent and leases. No online payment or physical room assignment exists.
+PostgreSQL intent and leases. Online payments are not implemented.
 
 The daily dashboard and automatic ordinary notification processor are also
 implemented. Tests cover their authorization, dated inventory counts, event order,

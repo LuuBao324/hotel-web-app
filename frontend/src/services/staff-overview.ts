@@ -61,7 +61,7 @@ export function parseStaffOverview(value: unknown): StaffOverview {
             typeof row.roomNameSnapshot !== 'string' ||
             row.roomNameSnapshot.length > 120 ||
             row.checkIn !== hotelDate ||
-            row.status !== 'CONFIRMED' ||
+            !['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'].some((status) => status === row.status) ||
             !date(row.checkOut) ||
             row.checkOut <= hotelDate ||
             !count(row.guests) ||

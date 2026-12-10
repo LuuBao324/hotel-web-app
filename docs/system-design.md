@@ -152,7 +152,11 @@ Suitable CV statements, limited to implemented behavior:
 - Added authenticated daily operations summaries and integration tests using an
   isolated PostgreSQL database; automated builds and checks with GitHub Actions.
 
-Do not claim online payments, physical room assignment, native mobile delivery,
+Physical room assignment, room moves and stay lifecycle actions are now implemented
+with database tests; see [stay operations](booking-stay-operations.md). Browser and
+production operation checks remain separate.
+
+Do not claim online payments, native mobile delivery,
 continuous worker uptime, measured scaling throughput or production cancellation
 validation without the corresponding implementation or evidence. The user has
 confirmed production verification and booking reads; production cancellation

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, watch } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
+import type { BookingStatus } from '../../services/booking-status';
 import {
     staffBookingsApi,
     type CancellationPreview,
     type CancellationReceipt,
 } from '../../services/staff-bookings';
 
-const props = defineProps<{ bookingId: string; status: 'CONFIRMED' | 'CANCELLED' }>();
+const props = defineProps<{ bookingId: string; status: BookingStatus; disabled?: boolean }>();
 const emit = defineEmits<{
     cancelled: [receipt: CancellationReceipt];
     reload: [];
@@ -31,7 +32,7 @@ function current(): boolean {
     return alive && session.authenticated && session.state.staff?.id === staffId;
 }
 async function review(): Promise<void> {
-    if (busy.value || session.busy || !current() || uncertain.value) return;
+    if (busy.value || props.disabled || session.busy || !current() || uncertain.value) return;
     busy.value = true;
     error.value = '';
     acknowledged.value = false;
@@ -53,6 +54,7 @@ async function cancel(): Promise<void> {
     const reviewed = preview.value;
     if (
         !reviewed?.canCancel ||
+        props.disabled ||
         busy.value ||
         session.busy ||
         !current() ||
@@ -98,6 +100,9 @@ function hotelTime(value: string): string {
         <h3 id="cancellation-title">Cancellation</h3>
         <p v-if="status === 'CANCELLED'">
             This booking is already cancelled. Its accepted prices and history are retained.
+        </p>
+        <p v-else-if="status !== 'CONFIRMED'">
+            Cancellation is unavailable for this booking state.
         </p>
         <template v-else>
             <p>

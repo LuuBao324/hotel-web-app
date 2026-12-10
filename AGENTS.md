@@ -49,7 +49,9 @@ their own concrete configuration and authorization.
 
 The user deferred AI/RAG on December 10, 2026 to prioritize hotel operations.
 The physical-room directory is implemented with ADMIN writes, staff reads and
-versioned edits. Assignment, check-in/out and housekeeping remain subsequent work.
+versioned edits. Assignment/moves, check-in/out (including early departure) and
+no-show are implemented with versioned, idempotent staff actions and PostgreSQL
+room-night overlap constraints. Housekeeping and booking date changes remain work.
 Directory status changes do not alter nightly sales inventory.
 
 Deliver one hotel with English UI, VND pricing, and one room per booking.

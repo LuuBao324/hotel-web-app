@@ -37,6 +37,8 @@ model PhysicalRoom {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   roomType   RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignedBookings Booking[]
+  roomNights BookingRoomNight[]
 
   @@index([roomTypeId, id])
   @@map("physical_rooms")
@@ -68,6 +70,9 @@ model RoomDailyRate {
 enum BookingStatus {
   CONFIRMED
   CANCELLED
+  CHECKED_IN
+  CHECKED_OUT
+  NO_SHOW
 
   @@map("booking_status")
 }
@@ -75,6 +80,11 @@ enum BookingStatus {
 enum BookingEventType {
   CREATED
   CANCELLED
+  ROOM_ASSIGNED
+  ROOM_UNASSIGNED
+  CHECKED_IN
+  CHECKED_OUT
+  NO_SHOW
 
   @@map("booking_event_type")
 }
@@ -99,6 +109,12 @@ model Booking {
   createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
   cancelledAt            DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  version                Int                 @default(1)
+  checkedInAt            DateTime?           @map("checked_in_at") @db.Timestamptz(3)
+  checkedOutAt           DateTime?           @map("checked_out_at") @db.Timestamptz(3)
+  noShowAt               DateTime?           @map("no_show_at") @db.Timestamptz(3)
+  assignedRoomId         Int?                @map("assigned_room_id")
+  assignedRoom           PhysicalRoom?       @relation(fields: [assignedRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   roomType               RoomType            @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "bookings_room_type_fkey")
   nights                 BookingNight[]
   events                 BookingEvent[]
@@ -111,6 +127,7 @@ model Booking {
   @@index([status, checkIn, id], map: "bookings_arrivals_idx")
   @@index([status, checkOut, id], map: "bookings_departures_idx")
   @@index([checkIn, id], map: "bookings_all_arrivals_idx")
+  @@index([assignedRoomId, status])
   @@map("bookings")
 }
 
@@ -164,9 +181,24 @@ model BookingNight {
   releasedAt DateTime?        @map("released_at") @db.Timestamptz(3)
   booking    Booking          @relation(fields: [bookingId, roomTypeId], references: [id, roomTypeId], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_booking_fkey")
   inventory  RoomInventoryDay @relation(fields: [roomTypeId, stayDate], references: [roomTypeId, stayDate], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_inventory_fkey")
+  roomAllocations BookingRoomNight[]
 
   @@id([bookingId, stayDate])
   @@map("booking_nights")
+}
+
+model BookingRoomNight {
+  id             String @id @default(uuid()) @db.Uuid
+  bookingId      String @map("booking_id") @db.Uuid
+  stayDate       DateTime @map("stay_date") @db.Date
+  physicalRoomId Int @map("physical_room_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  releasedAt     DateTime? @map("released_at") @db.Timestamptz(3)
+  bookingNight   BookingNight @relation(fields: [bookingId, stayDate], references: [bookingId, stayDate], onDelete: Restrict, onUpdate: Restrict)
+  physicalRoom   PhysicalRoom @relation(fields: [physicalRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([bookingId, stayDate])
+  @@map("booking_room_nights")
 }
 
 model BookingEvent {
@@ -176,6 +208,9 @@ model BookingEvent {
   previousStatus BookingStatus?   @map("previous_status")
   newStatus      BookingStatus    @map("new_status")
   reason         String?          @db.VarChar(500)
+  operationId    String?          @unique @map("operation_id") @db.Uuid
+  requestDigest  String?          @map("request_digest") @db.VarChar(64)
+  result         Json?            @db.JsonB
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   booking        Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict, map: "booking_events_booking_fkey")
   staffUserId    String?          @map("staff_user_id") @db.Uuid

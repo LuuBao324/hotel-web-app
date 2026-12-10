@@ -31,7 +31,8 @@ function acknowledgement(booking: BookingAcknowledgement) {
     return {
         bookingId: booking.id,
         reference: booking.reference,
-        status: booking.status,
+        // An idempotent replay acknowledges the original creation, not a later stay transition.
+        status: 'CONFIRMED' as const,
         totalVnd: booking.totalVnd.toString(),
         currency: booking.currency,
     };
