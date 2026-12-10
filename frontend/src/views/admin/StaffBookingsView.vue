@@ -5,7 +5,7 @@ import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffBookingCancellation from '../../components/bookings/StaffBookingCancellation.vue';
 import StaffBookingOperations from '../../components/bookings/StaffBookingOperations.vue';
 import StaffBookingChange from '../../components/bookings/StaffBookingChange.vue';
-import { bookingStatusLabel } from '../../services/booking-status';
+import { bookingStatusLabel, isBookingStatus } from '../../services/booking-status';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     staffBookingsApi,
@@ -14,7 +14,9 @@ import {
     type StaffBooking,
     type StaffBookingDetail,
     type CancellationReceipt,
+    type BookingEvent,
 } from '../../services/staff-bookings';
+import type { BookingAction } from '../../services/booking-operations';
 import { formatVnd } from '../../utils/stay';
 
 const session = useStaffSession();
@@ -41,12 +43,50 @@ const form = reactive({
         typeof route.query.arrivalTo === 'string'
             ? route.query.arrivalTo
             : weekEnd.toISOString().slice(0, 10),
-    status: route.query.status === 'CONFIRMED' ? 'CONFIRMED' : '',
+    status: isBookingStatus(route.query.status) ? route.query.status : '',
     reference: typeof route.query.reference === 'string' ? route.query.reference : '',
 });
 const applied = ref<BookingFilters | null>(null);
 const bookings = ref<StaffBooking[]>([]);
 const selected = ref<StaffBookingDetail | null>(null);
+const detailTab = ref<'overview' | 'operations' | 'history'>('overview');
+const detailTabs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'operations', label: 'Operations' },
+    { id: 'history', label: 'History' },
+] as const;
+function eventTitle(type: BookingEvent['eventType']): string {
+    const labels: Record<BookingEvent['eventType'], string> = {
+        CREATED: 'Reservation confirmed',
+        CANCELLED: 'Reservation cancelled',
+        ROOM_ASSIGNED: 'Room assigned',
+        ROOM_UNASSIGNED: 'Room assignment removed',
+        CHECKED_IN: 'Guest checked in',
+        CHECKED_OUT: 'Guest checked out',
+        NO_SHOW: 'Guest marked as no-show',
+        STAY_CHANGED: 'Stay dates changed',
+    };
+    return labels[type];
+}
+function afterOperation(action: BookingAction) {
+    if (!selected.value || !permitted.value) return;
+    const messages: Record<BookingAction, string> = {
+        ASSIGN_ROOM: 'Physical room assignment saved.',
+        UNASSIGN_ROOM: 'Room assignment removed. The reservation remains confirmed.',
+        CHECK_IN: 'Guest checked in successfully.',
+        CHECK_OUT: 'Guest checked out. The physical room and unused nights have been released.',
+        NO_SHOW: 'No-show recorded. Reserved inventory has been released.',
+    };
+    cancellationSuccess.value = messages[action];
+    cancelling.value = false;
+    void open(selected.value.id);
+}
+function afterDateChange() {
+    if (!selected.value || !permitted.value) return;
+    cancellationSuccess.value = 'Stay dates updated. Assign a physical room for the new dates.';
+    cancelling.value = false;
+    void open(selected.value.id);
+}
 const nextCursor = ref<string | null>(null);
 const busy = ref(false);
 const cancelling = ref(false);
@@ -135,14 +175,42 @@ async function open(id: string): Promise<void> {
     if (busy.value || cancelling.value || session.busy || !permitted.value) return;
     busy.value = true;
     error.value = '';
+    if (selected.value?.id !== id) {
+        detailTab.value = 'overview';
+        cancellationSuccess.value = '';
+    }
     selected.value = null;
     try {
         const detail = await session.authorized((token) => staffBookingsApi.detail(token, id));
         if (!alive || !permitted.value) return;
         selected.value = detail;
-        bookings.value = bookings.value.map((booking) =>
-            booking.id === detail.id ? { ...booking, status: detail.status } : booking,
+        const updated = bookings.value.map((booking) =>
+            booking.id === detail.id
+                ? {
+                      ...booking,
+                      status: detail.status,
+                      checkIn: detail.checkIn,
+                      checkOut: detail.checkOut,
+                      totalVnd: detail.totalVnd,
+                      roomNameSnapshot: detail.roomNameSnapshot,
+                      guestName: detail.guestName,
+                      guests: detail.guests,
+                  }
+                : booking,
         );
+        const filters = applied.value;
+        bookings.value = updated
+            .filter(
+                (booking) =>
+                    !filters ||
+                    (booking.checkIn >= filters.arrivalFrom &&
+                        booking.checkIn < filters.arrivalTo &&
+                        (!filters.status || booking.status === filters.status)),
+            )
+            .sort(
+                (left, right) =>
+                    left.checkIn.localeCompare(right.checkIn) || left.id.localeCompare(right.id),
+            );
         await nextTick();
         detailHeading.value?.focus();
     } catch (value) {
@@ -252,6 +320,7 @@ void load();
                             v-for="booking in bookings"
                             :key="booking.id"
                             class="catalogue-row"
+                            :class="{ 'is-selected': selected?.id === booking.id }"
                         >
                             <div class="catalogue-row-top">
                                 <div>
@@ -259,8 +328,8 @@ void load();
                                     <h2>{{ booking.guestName }}</h2>
                                 </div>
                                 <span
-                                    class="catalogue-status"
-                                    :class="{ 'is-published': booking.status === 'CONFIRMED' }"
+                                    class="booking-state"
+                                    :class="`booking-state-${booking.status.toLowerCase()}`"
                                     >{{ bookingStatusLabel(booking.status) }}</span
                                 >
                             </div>
@@ -294,140 +363,268 @@ void load();
                         class="staff-session-card booking-detail"
                         aria-labelledby="booking-detail-title"
                     >
-                        <p class="eyebrow">THE ACCEPTED STAY</p>
-                        <h2 id="booking-detail-title" ref="detailHeading" tabindex="-1">
-                            {{ selected.reference }}
-                        </h2>
-                        <p>{{ selected.status }} · {{ selected.roomNameSnapshot }}</p>
-                        <dl class="room-facts">
+                        <header class="booking-detail-header">
                             <div>
-                                <dt>Guest</dt>
-                                <dd>{{ selected.guestName }}</dd>
+                                <p class="eyebrow">RESERVATION DETAILS</p>
+                                <h2 id="booking-detail-title" ref="detailHeading" tabindex="-1">
+                                    {{ selected.guestName }}
+                                </h2>
+                                <p class="booking-detail-reference">{{ selected.reference }}</p>
                             </div>
-                            <div>
-                                <dt>Email</dt>
-                                <dd>{{ selected.guestEmail }}</dd>
+                            <button
+                                class="booking-detail-close"
+                                :disabled="busy || cancelling"
+                                aria-label="Close booking details"
+                                @click="selected = null"
+                            >
+                                <span aria-hidden="true">×</span>
+                            </button>
+                        </header>
+                        <div class="booking-detail-summary">
+                            <span
+                                class="booking-state"
+                                :class="`booking-state-${selected.status.toLowerCase()}`"
+                                >{{ bookingStatusLabel(selected.status) }}</span><span>{{
+                                selected.roomNameSnapshot
+                            }}</span
+                            ><span>{{ selected.guests }} guest(s)</span>
+                        </div>
+                        <nav class="booking-detail-tabs" aria-label="Booking detail sections">
+                            <button
+                                v-for="tab in detailTabs"
+                                :key="tab.id"
+                                :aria-pressed="detailTab === tab.id"
+                                :class="{ 'is-active': detailTab === tab.id }"
+                                :disabled="busy || cancelling"
+                                @click="detailTab = tab.id"
+                            >
+                                {{ tab.label }}
+                            </button>
+                        </nav>
+                        <div v-show="detailTab === 'overview'" class="booking-detail-panel">
+                            <div class="booking-stay-summary">
+                                <div>
+                                    <span class="eyebrow">ARRIVAL</span
+                                    ><strong>{{ selected.checkIn }}</strong>
+                                </div>
+                                <span aria-hidden="true">→</span>
+                                <div>
+                                    <span class="eyebrow">DEPARTURE</span
+                                    ><strong>{{ selected.checkOut }}</strong>
+                                </div>
                             </div>
-                            <div>
-                                <dt>Phone</dt>
-                                <dd>{{ selected.guestPhone }}</dd>
+                            <dl class="booking-contact-facts">
+                                <div>
+                                    <dt>Email address</dt>
+                                    <dd>{{ selected.guestEmail }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Phone number</dt>
+                                    <dd>{{ selected.guestPhone }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Physical room</dt>
+                                    <dd>
+                                        {{
+                                            selected.assignedRoom
+                                                ? `${selected.assignedRoom.number} · Floor ${selected.assignedRoom.floor}`
+                                                : 'Not assigned'
+                                        }}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Reservation created</dt>
+                                    <dd>{{ hotelTime(selected.createdAt) }}</dd>
+                                </div>
+                            </dl>
+                            <div class="booking-total-card">
+                                <div>
+                                    <span class="eyebrow">ACCEPTED TOTAL</span
+                                    ><strong
+                                        >{{ amount(selected.totalVnd) }} <small>VND</small></strong
+                                    >
+                                </div>
+                                <span>Pay at the hotel</span>
                             </div>
-                            <div>
-                                <dt>Stay</dt>
-                                <dd>{{ selected.checkIn }} → {{ selected.checkOut }}</dd>
-                            </div>
-                            <div>
-                                <dt>Guests</dt>
-                                <dd>{{ selected.guests }}</dd>
-                            </div>
-                            <div>
-                                <dt>Total / room subtotal</dt>
-                                <dd>
-                                    {{ amount(selected.totalVnd) }} /
-                                    {{ amount(selected.roomSubtotalVnd) }} VND
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Created · hotel time</dt>
-                                <dd>{{ hotelTime(selected.createdAt) }}</dd>
-                            </div>
-                            <div>
-                                <dt>Cancellation deadline · hotel time</dt>
-                                <dd>{{ hotelTime(selected.cancellationDeadlineAt) }}</dd>
-                            </div>
-                        </dl>
-                        <h3>Accepted nightly prices</h3>
-                        <ul class="booking-night-list">
-                            <li v-for="night in selected.nights" :key="night.date">
-                                <span
-                                    >{{ night.date
-                                    }}{{ night.releasedAt ? ' · released' : '' }}</span
-                                ><strong>{{ formatVnd(night.priceVnd) }} VND</strong>
-                            </li>
-                        </ul>
-                        <h3>Accepted cancellation policy</h3>
-                        <p class="booking-policy">{{ selected.policySnapshot.terms }}</p>
-                        <p class="checkout-note">
-                            Policy {{ selected.policySnapshot.version }}. Catalogue and rate edits
-                            do not change this agreement.
-                        </p>
-                        <h3>Recent history</h3>
-                        <ol class="booking-history">
-                            <li v-for="(event, index) in selected.events" :key="index">
-                                <strong>{{ event.eventType }}</strong> ·
-                                {{ hotelTime(event.createdAt) }}
-                                <p>
-                                    {{ event.previousStatus ?? 'New booking' }} →
-                                    {{ event.newStatus }}
-                                </p>
-                                <p v-if="event.reason">{{ event.reason }}</p>
-                            </li>
-                        </ol>
-                        <p v-if="selected.hasMoreEvents" class="checkout-note">
-                            Showing the 20 most recent events.
-                        </p>
-                        <h3>Accepted agreement history</h3>
-                        <p v-if="!selected.agreements.length">
-                            No historical date changes have been recorded.
-                        </p>
-                        <details v-for="agreement in selected.agreements" :key="agreement.version">
-                            <summary>
-                                Version {{ agreement.version }} · {{ agreement.snapshot.checkIn }} →
-                                {{ agreement.snapshot.checkOut }} ·
-                                {{ amount(agreement.snapshot.totalVnd) }} VND
-                            </summary>
-                            <p>
-                                {{ agreement.reason || 'Original accepted agreement' }} ·
-                                {{ hotelTime(agreement.createdAt) }}
-                            </p>
-                            <ul>
-                                <li
-                                    v-for="night in agreement.snapshot.nightlyRates"
-                                    :key="night.date"
-                                >
-                                    {{ night.date }} · {{ amount(night.priceVnd) }} VND
+                            <h3>Nightly breakdown</h3>
+                            <ul class="booking-night-list">
+                                <li v-for="night in selected.nights" :key="night.date">
+                                    <span
+                                        >{{ night.date
+                                        }}<small
+                                            v-if="night.releasedAt"
+                                            class="booking-released-label"
+                                            >Inventory released</small
+                                        ></span
+                                    ><strong>{{ formatVnd(night.priceVnd) }} VND</strong>
                                 </li>
                             </ul>
-                            <p>
-                                {{ agreement.snapshot.policy.terms }}<br />Cancellation deadline:
-                                {{ hotelTime(agreement.snapshot.cancellationDeadlineAt) }}
+                            <div class="booking-policy-card">
+                                <span class="eyebrow">CANCELLATION POLICY</span>
+                                <p class="booking-policy">{{ selected.policySnapshot.terms }}</p>
+                                <p class="booking-policy-deadline">
+                                    Accepted deadline<strong>{{
+                                        hotelTime(selected.cancellationDeadlineAt)
+                                    }}</strong
+                                    ><small>Ho Chi Minh City time</small>
+                                </p>
+                            </div>
+                            <button
+                                class="button button-dark booking-open-operations"
+                                :disabled="busy || cancelling"
+                                @click="detailTab = 'operations'"
+                            >
+                                Manage this stay <span aria-hidden="true">→</span>
+                            </button>
+                        </div>
+                        <div v-show="detailTab === 'operations'" class="booking-detail-panel">
+                            <StaffBookingOperations
+                                :key="`${selected.id}-${selected.version}`"
+                                :booking="selected"
+                                :disabled="cancelling || busy"
+                                @busy="cancelling = $event"
+                                @reload="open(selected.id)"
+                                @completed="afterOperation"
+                            />
+                            <details
+                                v-if="selected.status === 'CONFIRMED'"
+                                class="booking-secondary-action"
+                            >
+                                <summary>
+                                    <span
+                                        ><strong>Change stay dates</strong
+                                        ><small
+                                            >Review a new quote and the guest’s acceptance.</small
+                                        ></span
+                                    ><span aria-hidden="true">+</span>
+                                </summary>
+                                <StaffBookingChange
+                                    :key="`change-${selected.id}-${selected.version}`"
+                                    :booking="selected"
+                                    :disabled="cancelling || busy"
+                                    @busy="cancelling = $event"
+                                    @reload="open(selected.id)"
+                                    @completed="afterDateChange"
+                                />
+                            </details>
+                            <details
+                                v-if="selected.status === 'CONFIRMED'"
+                                class="booking-secondary-action is-destructive"
+                            >
+                                <summary>
+                                    <span
+                                        ><strong>Cancel reservation</strong
+                                        ><small
+                                            >Check the accepted policy before releasing the
+                                            stay.</small
+                                        ></span
+                                    ><span aria-hidden="true">+</span>
+                                </summary>
+                                <StaffBookingCancellation
+                                    :key="`cancellation-${selected.id}-${selected.version}`"
+                                    :booking-id="selected.id"
+                                    :disabled="cancelling || busy"
+                                    :status="selected.status"
+                                    @busy="cancelling = $event"
+                                    @cancelled="afterCancellation"
+                                    @reload="open(selected.id)"
+                                />
+                            </details>
+                        </div>
+                        <div v-show="detailTab === 'history'" class="booking-detail-panel">
+                            <header class="workflow-heading">
+                                <div>
+                                    <p class="eyebrow">THE RESERVATION RECORD</p>
+                                    <h3>Activity</h3>
+                                </div>
+                                <span class="booking-time-zone">Hotel time · GMT+7</span>
+                            </header>
+                            <ol class="booking-activity-list">
+                                <li v-for="(event, index) in selected.events" :key="index">
+                                    <span class="booking-activity-dot" aria-hidden="true"></span>
+                                    <div>
+                                        <strong>{{ eventTitle(event.eventType) }}</strong><time
+                                            :datetime="event.createdAt"
+                                            >{{ hotelTime(event.createdAt) }}</time
+                                        >
+                                        <p
+                                            v-if="
+                                                event.previousStatus &&
+                                                event.previousStatus !== event.newStatus
+                                            "
+                                            class="booking-activity-transition"
+                                        >
+                                            {{ bookingStatusLabel(event.previousStatus) }} →
+                                            {{ bookingStatusLabel(event.newStatus) }}
+                                        </p>
+                                        <p v-if="event.reason" class="booking-activity-note">
+                                            {{ event.reason }}
+                                        </p>
+                                    </div>
+                                </li>
+                            </ol>
+                            <p v-if="selected.hasMoreEvents" class="checkout-note">
+                                Showing the 20 most recent activities.
                             </p>
-                        </details>
-                        <p v-if="selected.hasMoreAgreements" class="checkout-note">
-                            Showing the 10 most recent accepted agreements.
-                        </p>
-                        <StaffBookingChange
-                            :key="`change-${selected.id}-${selected.version}`"
-                            :booking="selected"
-                            :disabled="cancelling || busy"
-                            @busy="cancelling = $event"
-                            @reload="open(selected.id)"
-                            @completed="open(selected.id)"
-                        />
-                        <StaffBookingOperations
-                            :key="`${selected.id}-${selected.version}`"
-                            :booking="selected"
-                            :disabled="cancelling || busy"
-                            @busy="cancelling = $event"
-                            @reload="open(selected.id)"
-                            @completed="open(selected.id)"
-                        />
-                        <StaffBookingCancellation
-                            :key="`cancellation-${selected.id}-${selected.version}`"
-                            :booking-id="selected.id"
-                            :disabled="cancelling || busy"
-                            :status="selected.status"
-                            @busy="cancelling = $event"
-                            @cancelled="afterCancellation"
-                            @reload="open(selected.id)"
-                        />
-                        <button
-                            class="text-link"
-                            :disabled="busy || cancelling"
-                            @click="selected = null"
-                        >
-                            Close details
-                        </button>
+                            <h3>Accepted agreements</h3>
+                            <p class="checkout-note">
+                                Previous dates, nightly rates and terms remain available after an
+                                accepted change.
+                            </p>
+                            <p v-if="!selected.agreements.length" class="operation-help">
+                                No historical date changes have been recorded.
+                            </p>
+                            <details
+                                v-for="(agreement, index) in selected.agreements"
+                                :key="agreement.version"
+                                class="booking-agreement"
+                            >
+                                <summary>
+                                    <span
+                                        ><strong
+                                            >{{ agreement.snapshot.checkIn }} →
+                                            {{ agreement.snapshot.checkOut }}</strong
+                                        ><small
+                                            >{{
+                                                index === 0
+                                                    ? 'Latest agreement'
+                                                    : 'Earlier agreement'
+                                            }}
+                                            · Version {{ agreement.version }}</small
+                                        ></span
+                                    ><strong
+                                        >{{ amount(agreement.snapshot.totalVnd) }}
+                                        <small>VND</small></strong
+                                    >
+                                </summary>
+                                <div class="booking-agreement-body">
+                                    <p>{{ agreement.reason || 'Original accepted agreement' }}</p>
+                                    <p class="checkout-note">
+                                        Recorded {{ hotelTime(agreement.createdAt) }}
+                                    </p>
+                                    <ul class="booking-night-list">
+                                        <li
+                                            v-for="night in agreement.snapshot.nightlyRates"
+                                            :key="night.date"
+                                        >
+                                            <span>{{ night.date }}</span><strong
+                                                >{{ amount(night.priceVnd) }} VND</strong
+                                            >
+                                        </li>
+                                    </ul>
+                                    <p class="booking-policy">
+                                        {{ agreement.snapshot.policy.terms }}
+                                    </p>
+                                    <p class="checkout-note">
+                                        Cancellation deadline:
+                                        {{ hotelTime(agreement.snapshot.cancellationDeadlineAt) }}
+                                    </p>
+                                </div>
+                            </details>
+                            <p v-if="selected.hasMoreAgreements" class="checkout-note">
+                                Showing the 10 most recent accepted agreements.
+                            </p>
+                        </div>
                     </section>
                 </div>
             </template>

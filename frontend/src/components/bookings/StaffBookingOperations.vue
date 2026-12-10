@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     bookingOperationsApi,
@@ -10,10 +10,14 @@ import {
 import { StaffBookingApiError, type StaffBookingDetail } from '../../services/staff-bookings';
 
 const props = defineProps<{ booking: StaffBookingDetail; disabled?: boolean }>();
-const emit = defineEmits<{ busy: [value: boolean]; reload: []; completed: [] }>();
+const emit = defineEmits<{
+    busy: [value: boolean];
+    reload: [];
+    completed: [action: BookingAction];
+}>();
 const session = useStaffSession();
 const staffId = session.state.staff?.id;
-const action = ref<BookingAction>('ASSIGN_ROOM');
+const action = ref<BookingAction | null>(null);
 const roomId = ref('');
 const reason = ref('');
 const acknowledged = ref(false);
@@ -21,9 +25,118 @@ const busy = ref(false);
 const stale = ref(false);
 const error = ref('');
 const rooms = ref<RoomOption[]>([]);
+const roomsLoaded = ref(false);
+const loadingRooms = ref(false);
 const nextCursor = ref<number | null>(null);
 const pending = ref<BookingOperation | null>(null);
 const available = computed(() => ['CONFIRMED', 'CHECKED_IN'].includes(props.booking.status));
+const actions = computed(() => {
+    const ids: BookingAction[] =
+        props.booking.status === 'CHECKED_IN'
+            ? ['CHECK_OUT', 'ASSIGN_ROOM']
+            : [
+                  'ASSIGN_ROOM',
+                  'CHECK_IN',
+                  ...(props.booking.assignedRoom ? ['UNASSIGN_ROOM' as const] : []),
+                  'NO_SHOW',
+              ];
+    return ids.map((id) => ({
+        id,
+        ...presentation[id],
+        blocked: id === 'CHECK_IN' && !props.booking.assignedRoom,
+    }));
+});
+const presentation: Record<
+    BookingAction,
+    { title: string; description: string; confirm: string; consequence: string }
+> = {
+    ASSIGN_ROOM: {
+        title: props.booking.assignedRoom ? 'Change room' : 'Assign room',
+        description: 'Choose a physical room for the remaining nights.',
+        confirm: 'Confirm room assignment',
+        consequence:
+            'The selected room will be reserved for every remaining night. The accepted price stays unchanged.',
+    },
+    UNASSIGN_ROOM: {
+        title: 'Remove assignment',
+        description: 'Keep the reservation and choose a room later.',
+        confirm: 'Remove room assignment',
+        consequence:
+            'The physical room will be released. This booking remains confirmed and keeps its room-type inventory.',
+    },
+    CHECK_IN: {
+        title: 'Check in guest',
+        description: 'Record the guest’s arrival at reception.',
+        confirm: 'Confirm check-in',
+        consequence:
+            'The booking will be marked checked in. Confirm that the assigned room is prepared and the guest’s arrival has been reviewed.',
+    },
+    CHECK_OUT: {
+        title: 'Check out guest',
+        description: 'Record departure and release the physical room.',
+        confirm: 'Confirm check-out',
+        consequence:
+            'The stay will be closed. Any unused nights will be released, including early departure. The accepted charge stays unchanged; this does not record a payment or refund.',
+    },
+    NO_SHOW: {
+        title: 'Mark as no-show',
+        description: 'For a guest who did not arrive on the arrival day.',
+        confirm: 'Confirm no-show',
+        consequence:
+            'After the arrival hotel day has ended, this closes the booking and releases its inventory. It cannot be checked in later or reopened.',
+    },
+};
+const selectedAction = computed(() => (action.value ? presentation[action.value] : null));
+const selectedRoom = computed(() => rooms.value.find((room) => String(room.id) === roomId.value));
+const actionHeading = ref<HTMLHeadingElement | null>(null);
+const operationsHeading = ref<HTMLHeadingElement | null>(null);
+const confirmationLabel = computed(() => {
+    if (action.value === 'ASSIGN_ROOM')
+        return selectedRoom.value
+            ? `I confirm room ${selectedRoom.value.number} for the remaining nights.`
+            : 'I reviewed this booking and confirm the room assignment.';
+    if (action.value === 'CHECK_IN')
+        return 'I confirm the guest’s arrival and that the assigned room is prepared.';
+    if (action.value === 'CHECK_OUT')
+        return 'I confirm departure. Unused nights will be released and the accepted charge will stay unchanged.';
+    if (action.value === 'NO_SHOW')
+        return 'I confirm that this guest did not arrive. This closes the reservation.';
+    return 'I confirm removal of the physical-room assignment. The reservation will remain confirmed.';
+});
+const dangerous = computed(() => action.value === 'NO_SHOW' || action.value === 'UNASSIGN_ROOM');
+const submitLabel = computed(() =>
+    action.value === 'ASSIGN_ROOM' && selectedRoom.value
+        ? `${props.booking.assignedRoom ? 'Move to' : 'Assign'} room ${selectedRoom.value.number}`
+        : (selectedAction.value?.confirm ?? 'Confirm'),
+);
+const ready = computed(
+    () =>
+        acknowledged.value &&
+        reason.value.trim().length > 0 &&
+        reason.value.trim().length <= 300 &&
+        (action.value !== 'ASSIGN_ROOM' || !!selectedRoom.value),
+);
+function hotelTime(value: string) {
+    return new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
+async function chooseAction(id: BookingAction) {
+    if (busy.value || props.disabled || pending.value || stale.value) return;
+    action.value = id;
+    error.value = '';
+    roomId.value = '';
+    reason.value = '';
+    acknowledged.value = false;
+    await nextTick();
+    actionHeading.value?.focus();
+    if (id === 'ASSIGN_ROOM') await loadRooms();
+}
+async function cancelSelection() {
+    if (busy.value || props.disabled || pending.value) return;
+    action.value = null;
+    error.value = '';
+    await nextTick();
+    operationsHeading.value?.focus();
+}
 let alive = true;
 function current() {
     return alive && session.authenticated && session.state.staff?.id === staffId;
@@ -39,7 +152,13 @@ onScopeDispose(() => {
 async function loadRooms(more = false) {
     if (busy.value || props.disabled || pending.value || !current()) return;
     busy.value = true;
+    loadingRooms.value = true;
     error.value = '';
+    if (!more) {
+        rooms.value = [];
+        roomsLoaded.value = false;
+        roomId.value = '';
+    }
     try {
         const page = await session.authorized((token) =>
             bookingOperationsApi.rooms(
@@ -56,12 +175,16 @@ async function loadRooms(more = false) {
               ]
             : page.data;
         nextCursor.value = page.nextCursor;
+        roomsLoaded.value = true;
     } catch (failure) {
         if (current())
             error.value =
                 failure instanceof Error ? failure.message : 'Room options could not be loaded.';
     } finally {
-        if (alive) busy.value = false;
+        if (alive) {
+            busy.value = false;
+            loadingRooms.value = false;
+        }
     }
 }
 async function submit() {
@@ -75,6 +198,7 @@ async function submit() {
     )
         return;
     if (!pending.value) {
+        if (!action.value) return;
         const text = reason.value.trim();
         if (
             !acknowledged.value ||
@@ -104,7 +228,7 @@ async function submit() {
         if (current()) {
             pending.value = null;
             busy.value = false;
-            emit('completed');
+            emit('completed', request.action);
         }
     } catch (failure) {
         if (current()) {
@@ -124,123 +248,227 @@ async function submit() {
 </script>
 
 <template>
-    <section class="booking-cancellation" aria-labelledby="stay-operations-title">
-        <h3 id="stay-operations-title">Stay operations</h3>
-        <p>
-            Assigned room:
-            <strong>{{
-                booking.assignedRoom
-                    ? `${booking.assignedRoom.number} · floor ${booking.assignedRoom.floor}`
-                    : 'Not assigned'
-            }}</strong>
-        </p>
-        <p v-if="booking.checkedInAt">
-            Checked in:
+    <section class="stay-operations" aria-labelledby="stay-operations-title">
+        <header class="workflow-heading">
+            <div>
+                <p class="eyebrow">AT THE FRONT DESK</p>
+                <h3 id="stay-operations-title" ref="operationsHeading" tabindex="-1">
+                    Manage this stay
+                </h3>
+            </div>
+            <button
+                class="text-link"
+                :disabled="busy || disabled || session.busy"
+                @click="emit('reload')"
+            >
+                Refresh details
+            </button>
+        </header>
+        <div class="assigned-room-card">
+            <span class="assigned-room-number">{{ booking.assignedRoom?.number ?? '—' }}</span>
+            <div>
+                <span class="eyebrow">{{
+                    booking.assignedRoom ? 'ASSIGNED ROOM' : 'ROOM NOT ASSIGNED'
+                }}</span>
+                <p>
+                    {{
+                        booking.assignedRoom
+                            ? `${booking.roomNameSnapshot} · Floor ${booking.assignedRoom.floor}`
+                            : 'Choose a physical room before checking the guest in.'
+                    }}
+                </p>
+            </div>
+        </div>
+        <dl
+            v-if="booking.checkedInAt || booking.checkedOutAt || booking.noShowAt"
+            class="stay-milestones"
+        >
+            <div v-if="booking.checkedInAt">
+                <dt>Checked in</dt>
+                <dd>{{ hotelTime(booking.checkedInAt) }}</dd>
+            </div>
+            <div v-if="booking.checkedOutAt">
+                <dt>Checked out</dt>
+                <dd>{{ hotelTime(booking.checkedOutAt) }}</dd>
+            </div>
+            <div v-if="booking.noShowAt">
+                <dt>No-show recorded</dt>
+                <dd>{{ hotelTime(booking.noShowAt) }}</dd>
+            </div>
+        </dl>
+        <p v-if="!available" class="operation-terminal">
+            This stay is
             {{
-                new Date(booking.checkedInAt).toLocaleString('en-GB', {
-                    timeZone: 'Asia/Ho_Chi_Minh',
-                })
-            }}
+                booking.status === 'CANCELLED'
+                    ? 'cancelled'
+                    : booking.status === 'NO_SHOW'
+                      ? 'recorded as a no-show'
+                      : 'completed'
+            }}. Review its accepted agreement and activity in History.
         </p>
-        <p v-if="booking.checkedOutAt">
-            Checked out:
-            {{
-                new Date(booking.checkedOutAt).toLocaleString('en-GB', {
-                    timeZone: 'Asia/Ho_Chi_Minh',
-                })
-            }}
-        </p>
-        <p v-if="booking.noShowAt">
-            No-show recorded:
-            {{
-                new Date(booking.noShowAt).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })
-            }}
-        </p>
-        <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-        <form v-if="available" @submit.prevent="submit">
-            <fieldset :disabled="busy || disabled || session.busy || stale || !!pending">
-                <div class="guest-fields">
-                    <label
-                        >Action<select v-model="action">
-                            <option value="ASSIGN_ROOM">
-                                {{
-                                    booking.status === 'CHECKED_IN'
-                                        ? 'Move to another room'
-                                        : 'Assign a room'
-                                }}
-                            </option>
-                            <option v-if="booking.status === 'CONFIRMED'" value="UNASSIGN_ROOM">
-                                Remove room assignment
-                            </option>
-                            <option v-if="booking.status === 'CONFIRMED'" value="CHECK_IN">
-                                Check in
-                            </option>
-                            <option v-if="booking.status === 'CHECKED_IN'" value="CHECK_OUT">
-                                Check out
-                            </option>
-                            <option v-if="booking.status === 'CONFIRMED'" value="NO_SHOW">
-                                Mark no-show
-                            </option>
-                        </select></label
+        <template v-else>
+            <div v-if="!action" class="stay-action-grid" aria-label="Available stay actions">
+                <button
+                    v-for="item in actions"
+                    :key="item.id"
+                    class="stay-action-card"
+                    :class="{ 'is-caution': item.id === 'NO_SHOW' || item.id === 'UNASSIGN_ROOM' }"
+                    :disabled="busy || disabled || session.busy || stale || item.blocked"
+                    @click="chooseAction(item.id)"
+                >
+                    <span class="stay-action-title"
+                        >{{ item.title }}<span aria-hidden="true">↗</span></span
+                    ><span class="stay-action-description">{{
+                        item.blocked ? 'Assign a physical room first.' : item.description
+                    }}</span>
+                </button>
+            </div>
+            <div
+                v-if="action && selectedAction"
+                class="stay-action-editor"
+                :class="{ 'is-caution': dangerous }"
+            >
+                <header class="stay-action-editor-heading">
+                    <div>
+                        <span class="eyebrow">{{
+                            pending ? 'AWAITING CONFIRMATION' : 'REVIEW BEFORE CONFIRMING'
+                        }}</span>
+                        <h4 ref="actionHeading" tabindex="-1">{{ selectedAction.title }}</h4>
+                    </div>
+                    <button
+                        class="text-link"
+                        :disabled="busy || disabled || !!pending"
+                        @click="cancelSelection"
                     >
-                    <template v-if="action === 'ASSIGN_ROOM'"
-                        ><button class="text-link" type="button" @click="loadRooms()">
-                            Load / refresh eligible rooms</button
-                        ><label
-                            >Physical room<select v-model="roomId" required>
-                                <option disabled value="">Choose a room</option>
-                                <option
+                        Back to actions
+                    </button>
+                </header>
+                <p class="operation-consequence">{{ selectedAction.consequence }}</p>
+                <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+                <p v-if="stale" class="operation-help">
+                    This booking needs to be refreshed before another action.
+                </p>
+                <form v-if="!pending" @submit.prevent="submit">
+                    <fieldset :disabled="busy || disabled || session.busy || stale">
+                        <template v-if="action === 'ASSIGN_ROOM'">
+                            <div class="operation-room-heading">
+                                <h5>Choose a room</h5>
+                                <button type="button" class="text-link" @click="loadRooms()">
+                                    Refresh rooms
+                                </button>
+                            </div>
+                            <p v-if="loadingRooms" class="operation-help" role="status">
+                                Finding rooms for the remaining nights…
+                            </p>
+                            <div
+                                v-else-if="roomsLoaded && !rooms.length"
+                                class="operation-empty"
+                                role="status"
+                            >
+                                <strong>No eligible rooms found.</strong>
+                                <p>
+                                    Rooms must be active, match the booked type and be available for
+                                    every remaining night. Check the physical-room directory or
+                                    refresh after an allocation changes.
+                                </p>
+                            </div>
+                            <div
+                                v-else
+                                class="operation-room-grid"
+                                aria-label="Eligible physical rooms"
+                            >
+                                <label
                                     v-for="room in rooms"
                                     :key="room.id"
-                                    :value="String(room.id)"
+                                    class="operation-room-choice"
+                                    :class="{ 'is-selected': roomId === String(room.id) }"
+                                    ><input
+                                        v-model="roomId"
+                                        type="radio"
+                                        name="assigned-room"
+                                        :value="String(room.id)"
+                                        required
+                                    /><span
+                                        ><strong>{{ room.number }}</strong
+                                        ><small>Floor {{ room.floor }}</small></span
+                                    ><span
+                                        v-if="booking.assignedRoom?.id === room.id"
+                                        class="operation-current-room"
+                                        >Current</span
+                                    ></label
                                 >
-                                    {{ room.number }} · floor {{ room.floor }}
-                                </option>
-                            </select></label
-                        ><button
-                            v-if="nextCursor"
-                            type="button"
-                            class="text-link"
-                            @click="loadRooms(true)"
+                            </div>
+                            <button
+                                v-if="nextCursor"
+                                type="button"
+                                class="text-link operation-more"
+                                @click="loadRooms(true)"
+                            >
+                                Show more rooms
+                            </button>
+                        </template>
+                        <div class="guest-fields operation-note-field">
+                            <label
+                                ><span class="operation-field-label"
+                                    >Reception note
+                                    <span class="field-optional">Required</span></span
+                                ><textarea
+                                    v-model="reason"
+                                    required
+                                    maxlength="300"
+                                    rows="3"
+                                    placeholder="Record what was reviewed with the guest."
+                                ></textarea></label
+                            ><span class="operation-character-count">{{ reason.length }}/300</span>
+                        </div>
+                        <label class="operation-ack"
+                            ><input v-model="acknowledged" type="checkbox" required /><span>{{
+                                confirmationLabel
+                            }}</span></label
                         >
-                            Load more rooms
-                        </button></template
+                        <div class="operation-form-footer">
+                            <button
+                                class="button"
+                                :class="dangerous ? 'button-cancel' : 'button-dark'"
+                                type="submit"
+                                :disabled="!ready"
+                            >
+                                {{
+                                    busy && !loadingRooms ? 'Saving…' : submitLabel
+                                }}</button><button
+                                type="button"
+                                class="text-link"
+                                @click="cancelSelection"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </fieldset>
+                </form>
+                <div v-else class="operation-pending" role="status">
+                    <strong>The result has not been confirmed.</strong>
+                    <p>
+                        Retry sends this exact operation again. It will not create a second action.
+                        You can also refresh the booking to check its current state.
+                    </p>
+                    <button
+                        class="button button-dark"
+                        :disabled="busy || disabled || session.busy"
+                        @click="submit"
                     >
-                    <label
-                        >Reason / staff note<textarea
-                            v-model="reason"
-                            required
-                            maxlength="300"
-                            rows="3"
-                        ></textarea>
-                    </label>
-                    <label class="cancellation-ack"
-                        ><input v-model="acknowledged" type="checkbox" required /> I reviewed this
-                        booking and confirm the selected action.</label
+                        {{ busy ? 'Checking…' : 'Retry this operation' }}</button><button
+                        class="text-link"
+                        :disabled="busy || disabled || session.busy"
+                        @click="emit('reload')"
                     >
+                        Check booking status
+                    </button>
                 </div>
-                <p class="checkout-note">
-                    Hotel dates use Ho Chi Minh City time. Check-in requires an assigned room.
-                    Checkout releases unused nights, including early departure; the accepted charge
-                    stays unchanged and no refund is issued. Mark no-show after the arrival day
-                    ends; it releases reserved inventory. No payment is recorded by these actions.
-                </p>
-                <button class="button button-dark" type="submit">Apply action</button>
-            </fieldset>
-        </form>
-        <p v-else>
-            This booking has reached a terminal state. Its history and accepted prices are retained.
+            </div>
+        </template>
+        <p class="operation-time-note">
+            All stay dates and times use Ho Chi Minh City time. Stay actions do not record a payment
+            or refund.
         </p>
-        <button
-            v-if="pending"
-            class="button button-dark"
-            :disabled="busy || session.busy"
-            @click="submit"
-        >
-            {{ busy ? 'Checking…' : 'Retry the same operation' }}
-        </button>
-        <button class="text-link" :disabled="busy || session.busy" @click="emit('reload')">
-            Reload booking details
-        </button>
     </section>
 </template>

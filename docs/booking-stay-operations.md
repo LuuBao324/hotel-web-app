@@ -85,6 +85,17 @@ reason and explicitly confirm. Vue preserves an immutable pending UUID/payload f
 an explicit retry after lost acknowledgements. Success reloads authoritative
 details; conflicts require reload. Network failures are not blindly resubmitted.
 
+Staff details are grouped into Overview, Operations and History. Overview shows
+the guest, accepted dates, assigned room, price breakdown and policy. Operations
+uses explicit action cards rather than a generic action dropdown. Selecting room
+assignment loads live eligible room choices; the final button names the chosen
+room or stay action. Check-in is visibly unavailable until a room is assigned.
+Each action explains its effect before confirmation, and a successful action
+reloads authoritative details with a specific success message. Date changes and
+cancellation use separate expandable workflows. History uses readable event names
+and expandable accepted agreements. Switching sections preserves unsubmitted forms
+and pending operation identity; controls are disabled during an active request.
+
 ## Transactions, history and setup
 
 Lock order: staff for sharing, room type for sharing, booking for update, physical
