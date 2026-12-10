@@ -10,6 +10,7 @@ import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/util
 import { bookingInputSchema, idempotencyKeySchema, type BookingInput } from './bookings.schemas.js';
 import { calculateRoomSubtotal } from './booking-pricing.js';
 import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
+import { agreementSnapshotSchema, ensureCurrentAgreement } from './booking-agreements.js';
 
 export type BookingPolicy = {
     version: string;
@@ -102,7 +103,19 @@ export function createBookingService(
                         'This key was used for a different request.',
                     );
                 }
-                if (request.booking) return acknowledgement(request.booking);
+                if (request.booking) {
+                    const original = await tx.bookingAgreement.findFirst({
+                        where: { bookingId: request.booking.id },
+                        orderBy: { version: 'asc' },
+                    });
+                    const receipt = acknowledgement(request.booking);
+                    return original
+                        ? {
+                              ...receipt,
+                              totalVnd: agreementSnapshotSchema.parse(original.snapshot).totalVnd,
+                          }
+                        : receipt;
+                }
                 if (claimed !== 1) throw new Error('Incomplete persisted booking request.');
 
                 await tx.$queryRaw`
@@ -207,6 +220,7 @@ export function createBookingService(
                         priceVnd: rate.pricePerNight,
                     })),
                 });
+                await ensureCurrentAgreement(tx, booking.id);
                 await tx.bookingEvent.create({
                     data: {
                         bookingId: booking.id,

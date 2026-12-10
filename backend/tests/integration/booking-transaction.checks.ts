@@ -100,6 +100,9 @@ export async function runBookingTransactionChecks(
                         where: { booking: { roomTypeId: f.room.id } },
                     });
                     await tx.bookingNight.deleteMany({ where: { roomTypeId: f.room.id } });
+                    await tx.bookingAgreement.deleteMany({
+                        where: { booking: { roomTypeId: f.room.id } },
+                    });
                     await tx.booking.deleteMany({ where: { roomTypeId: f.room.id } });
                     await tx.roomDailyRate.deleteMany({ where: { roomTypeId: f.room.id } });
                     await tx.roomInventoryDay.deleteMany({ where: { roomTypeId: f.room.id } });

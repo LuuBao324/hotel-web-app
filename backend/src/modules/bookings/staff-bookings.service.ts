@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { toCalendarDate } from '../../shared/utils/stay-dates.js';
 import type { StaffBookingsQuery } from './staff-bookings.schemas.js';
+import { agreementSnapshotSchema } from './booking-agreements.js';
 
 const summaryFields = {
     id: true,
@@ -141,6 +142,16 @@ export function createStaffBookingsService(database: PrismaClient) {
                             checkedInAt: true,
                             checkedOutAt: true,
                             noShowAt: true,
+                            agreements: {
+                                select: {
+                                    version: true,
+                                    snapshot: true,
+                                    reason: true,
+                                    createdAt: true,
+                                },
+                                orderBy: { version: 'desc' },
+                                take: 11,
+                            },
                             nights: {
                                 select: { stayDate: true, priceVnd: true, releasedAt: true },
                                 orderBy: { stayDate: 'asc' },
@@ -164,16 +175,27 @@ export function createStaffBookingsService(database: PrismaClient) {
                             'BOOKING_NOT_FOUND',
                             'The requested booking does not exist.',
                         );
-                    const { nights, events, roomSubtotalVnd, ...details } = booking;
+                    const { nights, events, agreements, roomSubtotalVnd, ...details } = booking;
                     return {
                         ...details,
                         ...summary(booking),
                         roomSubtotalVnd: roomSubtotalVnd.toString(),
-                        nights: nights.map((night) => ({
-                            date: night.stayDate.toISOString().slice(0, 10),
-                            priceVnd: night.priceVnd,
-                            releasedAt: night.releasedAt,
+                        agreements: agreements.slice(0, 10).map((agreement) => ({
+                            ...agreement,
+                            snapshot: agreementSnapshotSchema.parse(agreement.snapshot),
                         })),
+                        hasMoreAgreements: agreements.length > 10,
+                        nights: nights
+                            .filter(
+                                (night) =>
+                                    night.stayDate >= booking.checkIn &&
+                                    night.stayDate < booking.checkOut,
+                            )
+                            .map((night) => ({
+                                date: night.stayDate.toISOString().slice(0, 10),
+                                priceVnd: night.priceVnd,
+                                releasedAt: night.releasedAt,
+                            })),
                         events: events.slice(0, 20),
                         hasMoreEvents: events.length > 20,
                     };

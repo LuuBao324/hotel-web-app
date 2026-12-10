@@ -12,7 +12,12 @@ covers guest accounts, physical room operations, housekeeping, rate plans,
 payments, reporting and conversational AI. These planned modules are not all
 implemented. The existing booking application is the foundation for that work.
 
-The latest increment adds room assignment/moves, check-in, checkout (including early
+The latest increment adds staff date amendments with live requoting, explicit guest
+acceptance, atomic capacity changes and immutable agreement history. Original
+confirmation messages and creation receipts retain their accepted dates/prices.
+See [booking date changes](docs/booking-date-changes.md) for the API and limitations.
+
+Room assignment/moves, check-in, checkout (including early
 departure) and no-show with PostgreSQL overlap protection, versioned actions and
 persisted operation receipts. See [booking stay operations](docs/booking-stay-operations.md)
 for rules, API and verification boundaries. Browser visuals and production

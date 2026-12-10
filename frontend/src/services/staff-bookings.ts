@@ -1,5 +1,6 @@
 import { StaffApiError } from './staff-api.ts';
 import { isBookingStatus, type BookingStatus } from './booking-status.ts';
+import { isAgreementSnapshot, type AgreementSnapshot } from './booking-agreements.ts';
 
 export interface StaffBooking {
     id: string;
@@ -21,7 +22,8 @@ export interface BookingEvent {
         | 'ROOM_UNASSIGNED'
         | 'CHECKED_IN'
         | 'CHECKED_OUT'
-        | 'NO_SHOW';
+        | 'NO_SHOW'
+        | 'STAY_CHANGED';
     previousStatus: BookingStatus | null;
     newStatus: BookingStatus;
     reason: string | null;
@@ -44,6 +46,13 @@ export interface StaffBookingDetail extends StaffBooking {
     nights: { date: string; priceVnd: number; releasedAt: string | null }[];
     events: BookingEvent[];
     hasMoreEvents: boolean;
+    agreements: {
+        version: number;
+        snapshot: AgreementSnapshot;
+        reason: string | null;
+        createdAt: string;
+    }[];
+    hasMoreAgreements: boolean;
 }
 export interface BookingFilters {
     arrivalFrom: string;
@@ -135,6 +144,19 @@ function detail(value: unknown): value is StaffBookingDetail {
         timestamp(value.createdAt) &&
         (value.cancelledAt === null || timestamp(value.cancelledAt)) &&
         typeof value.hasMoreEvents === 'boolean' &&
+        typeof value.hasMoreAgreements === 'boolean' &&
+        Array.isArray(value.agreements) &&
+        value.agreements.length <= 10 &&
+        value.agreements.every(
+            (agreement) =>
+                record(agreement) &&
+                typeof agreement.version === 'number' &&
+                Number.isSafeInteger(agreement.version) &&
+                agreement.version > 0 &&
+                isAgreementSnapshot(agreement.snapshot) &&
+                (agreement.reason === null || typeof agreement.reason === 'string') &&
+                timestamp(agreement.createdAt),
+        ) &&
         Array.isArray(value.nights) &&
         value.nights.length <= 30 &&
         value.nights.length > 0 &&
@@ -160,6 +182,7 @@ function detail(value: unknown): value is StaffBookingDetail {
                     'CHECKED_IN',
                     'CHECKED_OUT',
                     'NO_SHOW',
+                    'STAY_CHANGED',
                 ].some((type) => type === event.eventType) &&
                 (event.previousStatus === null || status(event.previousStatus)) &&
                 status(event.newStatus) &&

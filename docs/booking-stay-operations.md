@@ -111,7 +111,8 @@ SQL constraints and disabled staff. Frontend tests cover acknowledgement identit
 retry behavior, runtime validation and authorization. Browser visuals and production
 operational writes remain separate checks.
 
-Date/occupancy amendments, guest accounts, housekeeping, payment records/invoices,
+Staff date amendments are now implemented in [booking date changes](booking-date-changes.md).
+Occupancy amendments, guest accounts, housekeeping, payment records/invoices,
 online payments/refunds, multi-room reservations and external PMS remain further
 work. This module adds the core stay lifecycle; the expanded hotel system is not
 declared complete.

@@ -46,6 +46,8 @@ const detail = {
         },
     ],
     hasMoreEvents: false,
+    agreements: [],
+    hasMoreAgreements: false,
 };
 test('staff booking reads send bounded applied filters, a cursor and the private bearer header', async () => {
     const original = globalThis.fetch;

@@ -68,10 +68,16 @@ export function createGuestBookingsService(
                             phone: booking.guestPhone,
                         },
                         room: { name: booking.roomNameSnapshot },
-                        nightlyRates: booking.nights.map((night) => ({
-                            date: night.stayDate.toISOString().slice(0, 10),
-                            priceVnd: night.priceVnd.toString(),
-                        })),
+                        nightlyRates: booking.nights
+                            .filter(
+                                (night) =>
+                                    night.stayDate >= booking.checkIn &&
+                                    night.stayDate < booking.checkOut,
+                            )
+                            .map((night) => ({
+                                date: night.stayDate.toISOString().slice(0, 10),
+                                priceVnd: night.priceVnd.toString(),
+                            })),
                         roomSubtotalVnd: booking.roomSubtotalVnd.toString(),
                         totalVnd: booking.totalVnd.toString(),
                         currency: booking.currency,

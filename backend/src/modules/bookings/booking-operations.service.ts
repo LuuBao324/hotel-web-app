@@ -303,7 +303,9 @@ export function createBookingOperationsService(database: PrismaClient) {
                                     'The physical-room allocation is incomplete. Reassign the room before check-in.',
                                 );
                             newStatus = 'CHECKED_IN';
-                            timestamps.checkedInAt = time.now;
+                            timestamps.checkedInAt = new Date(
+                                Math.max(time.now.getTime(), booking.createdAt.getTime()),
+                            );
                         } else if (action === 'CHECK_OUT') {
                             if (booking.status !== 'CHECKED_IN')
                                 conflict(
@@ -314,7 +316,12 @@ export function createBookingOperationsService(database: PrismaClient) {
                             await tx.$queryRaw`SELECT stay_date FROM room_inventory_days WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date ORDER BY room_type_id, stay_date FOR UPDATE`;
                             const departureTime = await clock(tx);
                             newStatus = 'CHECKED_OUT';
-                            timestamps.checkedOutAt = departureTime.now;
+                            timestamps.checkedOutAt = new Date(
+                                Math.max(
+                                    departureTime.now.getTime(),
+                                    booking.checkedInAt?.getTime() ?? booking.createdAt.getTime(),
+                                ),
+                            );
                             await tx.bookingNight.updateMany({
                                 where: {
                                     bookingId: id,
@@ -344,7 +351,10 @@ export function createBookingOperationsService(database: PrismaClient) {
                                 booking.checkOut.toISOString().slice(0, 10),
                             );
                             const nights = await tx.bookingNight.findMany({
-                                where: { bookingId: id },
+                                where: {
+                                    bookingId: id,
+                                    stayDate: { gte: booking.checkIn, lt: booking.checkOut },
+                                },
                                 orderBy: { stayDate: 'asc' },
                                 select: { stayDate: true, releasedAt: true },
                             });
@@ -381,7 +391,9 @@ export function createBookingOperationsService(database: PrismaClient) {
                                 data: { releasedAt: finalTime.now },
                             });
                             newStatus = 'NO_SHOW';
-                            timestamps.noShowAt = finalTime.now;
+                            timestamps.noShowAt = new Date(
+                                Math.max(finalTime.now.getTime(), booking.createdAt.getTime()),
+                            );
                         }
                         const saved = await tx.booking.update({
                             where: { id },
@@ -421,7 +433,11 @@ export function createBookingOperationsService(database: PrismaClient) {
                                 operationId: input.operationId,
                                 requestDigest: digest,
                                 result: receipt,
-                                createdAt: time.now,
+                                createdAt:
+                                    timestamps.checkedOutAt ??
+                                    timestamps.checkedInAt ??
+                                    timestamps.noShowAt ??
+                                    time.now,
                             },
                         });
                         return receipt;

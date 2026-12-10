@@ -85,6 +85,7 @@ enum BookingEventType {
   CHECKED_IN
   CHECKED_OUT
   NO_SHOW
+  STAY_CHANGED
 
   @@map("booking_event_type")
 }
@@ -121,6 +122,7 @@ model Booking {
   idempotencyRequest     IdempotencyRequest?
   outboxEvents           OutboxEvent[]
   accessGrants           BookingAccessGrant[]
+  agreements             BookingAgreement[]
 
   @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
   @@index([roomTypeId], map: "bookings_room_type_idx")
@@ -239,6 +241,7 @@ model StaffUser {
   refreshSessions RefreshSession[]
   bookingEvents   BookingEvent[]
   chatMessages    ChatMessage[]
+  bookingAgreements BookingAgreement[]
 
   @@map("staff_users")
 }
@@ -317,9 +320,30 @@ model OutboxEvent {
   failedAt          DateTime?             @map("failed_at") @db.Timestamptz(3)
   lastErrorCode     String?               @map("last_error_code") @db.VarChar(40)
   booking           Booking               @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "outbox_events_booking_fkey")
+  agreementId       String?               @map("agreement_id") @db.Uuid
+  agreement         BookingAgreement?     @relation(fields: [agreementId, bookingId], references: [id, bookingId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([bookingId, eventType], map: "outbox_events_logical_event_key")
+  @@index([agreementId])
   @@map("outbox_events")
+}
+
+model BookingAgreement {
+  id          String @id @default(uuid()) @db.Uuid
+  bookingId   String @map("booking_id") @db.Uuid
+  version     Int
+  snapshot    Json @db.JsonB
+  staffUserId String? @map("staff_user_id") @db.Uuid
+  reason      String? @db.VarChar(300)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  booking     Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staffUser   StaffUser? @relation(fields: [staffUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outboxEvents OutboxEvent[]
+
+  @@unique([bookingId, version])
+  @@unique([id, bookingId])
+  @@index([staffUserId])
+  @@map("booking_agreements")
 }
 
 enum ConversationStatus {

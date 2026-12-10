@@ -6,7 +6,7 @@ The current database supports one-hotel bookings, dated inventory/rates, accepte
 
 ## 1 Entity relationships
 
-The current ERD contains all 17 implemented tables, including physical-room nightly allocation history. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
+The current ERD contains all 18 implemented tables, including physical-room nightly allocation history and immutable accepted agreements. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -153,6 +153,7 @@ erDiagram
         timestamptz completed_at "Nullable"
     }
     outbox_events {
+        uuid agreement_id FK "Nullable"
         uuid id PK
         uuid booking_id FK
         notification_event_type event_type "Unique with booking_id"
@@ -204,6 +205,18 @@ erDiagram
         timestamptz created_at
         timestamptz released_at "Nullable"
     }
+    booking_agreements {
+        uuid id PK
+        uuid booking_id FK
+        integer version
+        jsonb snapshot
+        uuid staff_user_id FK "Nullable"
+        varchar reason "Nullable"
+        timestamptz created_at
+    }
+    bookings ||--o{ booking_agreements : accepts
+    staff_users o|--o{ booking_agreements : records
+    booking_agreements o|--o{ outbox_events : renders
     chat_messages {
         uuid id PK
         uuid conversation_id FK
@@ -223,31 +236,41 @@ erDiagram
 
 This mapping describes the implemented schema. Foreign keys are installed by their respective versioned migrations; the original booking migration alone does not install later staff, access, chat or physical-room relations.
 
-| Child table                       | Foreign-key columns                         | Referenced table and columns                   |
-| --------------------------------- | ------------------------------------------- | ---------------------------------------------- |
-| `room_daily_rates`                | `(room_type_id)`                            | `room_types(id)`                               |
-| `physical_rooms`                  | `(room_type_id)`                            | `room_types(id)`                               |
-| `bookings`                        | `(assigned_room_id)`, nullable              | `physical_rooms(id)`                           |
-| `booking_room_nights`             | `(booking_id, stay_date)`                   | `booking_nights(booking_id, stay_date)`        |
-| `booking_room_nights`             | `(physical_room_id)`                        | `physical_rooms(id)`                           |
-| `room_inventory_days`             | `(room_type_id)`                            | `room_types(id)`                               |
-| `bookings`                        | `(room_type_id)`                            | `room_types(id)`                               |
-| `booking_nights`                  | `(booking_id, room_type_id)`                | `bookings(id, room_type_id)`                   |
-| `booking_nights`                  | `(room_type_id, stay_date)`                 | `room_inventory_days(room_type_id, stay_date)` |
-| `booking_events`                  | `(booking_id)`                              | `bookings(id)`                                 |
-| `booking_events`                  | `(staff_user_id)`, nullable                 | `staff_users(id)`                              |
-| `refresh_sessions`                | `(staff_user_id)`                           | `staff_users(id)`                              |
-| `refresh_sessions`                | `(replacement_session_id)`, nullable unique | `refresh_sessions(id)`                         |
-| `booking_access_grants`           | `(booking_id)`                              | `bookings(id)`                                 |
-| `booking_verification_deliveries` | `(grant_id)`, primary key                   | `booking_access_grants(id)`                    |
-| `idempotency_requests`            | `(booking_id)`, nullable unique             | `bookings(id)`                                 |
-| `outbox_events`                   | `(booking_id)`                              | `bookings(id)`                                 |
-| `chat_messages`                   | `(conversation_id)`                         | `conversations(id)`                            |
-| `chat_messages`                   | `(staff_user_id)`, nullable                 | `staff_users(id)`                              |
+| Child table                       | Foreign-key columns                              | Referenced table and columns                   |
+| --------------------------------- | ------------------------------------------------ | ---------------------------------------------- |
+| `room_daily_rates`                | `(room_type_id)`                                 | `room_types(id)`                               |
+| `physical_rooms`                  | `(room_type_id)`                                 | `room_types(id)`                               |
+| `bookings`                        | `(assigned_room_id)`, nullable                   | `physical_rooms(id)`                           |
+| `booking_room_nights`             | `(booking_id, stay_date)`                        | `booking_nights(booking_id, stay_date)`        |
+| `booking_room_nights`             | `(physical_room_id)`                             | `physical_rooms(id)`                           |
+| `room_inventory_days`             | `(room_type_id)`                                 | `room_types(id)`                               |
+| `bookings`                        | `(room_type_id)`                                 | `room_types(id)`                               |
+| `booking_nights`                  | `(booking_id, room_type_id)`                     | `bookings(id, room_type_id)`                   |
+| `booking_nights`                  | `(room_type_id, stay_date)`                      | `room_inventory_days(room_type_id, stay_date)` |
+| `booking_events`                  | `(booking_id)`                                   | `bookings(id)`                                 |
+| `booking_events`                  | `(staff_user_id)`, nullable                      | `staff_users(id)`                              |
+| `refresh_sessions`                | `(staff_user_id)`                                | `staff_users(id)`                              |
+| `refresh_sessions`                | `(replacement_session_id)`, nullable unique      | `refresh_sessions(id)`                         |
+| `booking_access_grants`           | `(booking_id)`                                   | `bookings(id)`                                 |
+| `booking_verification_deliveries` | `(grant_id)`, primary key                        | `booking_access_grants(id)`                    |
+| `idempotency_requests`            | `(booking_id)`, nullable unique                  | `bookings(id)`                                 |
+| `outbox_events`                   | `(booking_id)`                                   | `bookings(id)`                                 |
+| `outbox_events`                   | `(agreement_id, booking_id)`, nullable agreement | `booking_agreements(id, booking_id)`           |
+| `booking_agreements`              | `(booking_id)`                                   | `bookings(id)`                                 |
+| `booking_agreements`              | `(staff_user_id)`, nullable                      | `staff_users(id)`                              |
+| `chat_messages`                   | `(conversation_id)`                              | `conversations(id)`                            |
+| `chat_messages`                   | `(staff_user_id)`, nullable                      | `staff_users(id)`                              |
 
 Composite primary keys are `room_daily_rates(room_type_id, stay_date)`, `room_inventory_days(room_type_id, stay_date)`, and `booking_nights(booking_id, stay_date)`. The verification-delivery primary key is `grant_id` (also its FK); operational rate counters use `key`. Other entities use the single-column primary key `id`.
 
 Additional composite unique constraints are `bookings(id, room_type_id)` and `idempotency_requests(operation, idempotency_key)`. The former enables the booking-night FK to enforce that the allocated room type matches its parent booking. The latter allows different operations to use the same key while preventing duplicate submissions within an operation.
+
+Accepted agreements also have unique `(booking_id, version)` and `(id, booking_id)`
+keys. The latter supports the notification-to-agreement FK, so an event cannot use
+another booking's accepted agreement. Agreement snapshots contain accepted dates,
+nightly prices and policy, not copied guest contact data. PostgreSQL rejects updates
+to these snapshots. See [date changes](booking-date-changes.md) for current versus
+historical nightly allocations and original notification receipts.
 
 For example, Deluxe on 10 December is identified by the pair `(room_type_id, stay_date)`. Neither column is unique alone. A booking night must reference that exact pair, not merely any inventory row for Deluxe. The allocation has no FK to the current daily rate because its accepted price is an immutable snapshot.
 

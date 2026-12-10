@@ -138,7 +138,10 @@ export function createBookingCancellationService(
                         WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date
                         ORDER BY room_type_id, stay_date FOR UPDATE`;
                         const nights = await tx.bookingNight.findMany({
-                            where: { bookingId: id },
+                            where: {
+                                bookingId: id,
+                                stayDate: { gte: booking.checkIn, lt: booking.checkOut },
+                            },
                             orderBy: { stayDate: 'asc' },
                         });
                         const dates = getStayDates(
@@ -174,23 +177,28 @@ export function createBookingCancellationService(
                                 'CANCELLATION_DEADLINE_PASSED',
                                 'The accepted cancellation deadline has passed. This booking was not cancelled.',
                             );
+                        // Clock corrections must not place a recorded cancellation before creation.
+                        // Deadline authorization above still uses fresh, unclamped database time.
+                        const recordedAt = new Date(
+                            Math.max(clock[0].now.getTime(), booking.createdAt.getTime()),
+                        );
                         const released = await tx.bookingNight.updateMany({
                             where: { bookingId: id, releasedAt: null },
-                            data: { releasedAt: clock[0].now },
+                            data: { releasedAt: recordedAt },
                         });
                         if (released.count !== dates.length) allocationConflict();
                         const cancelled = await tx.booking.update({
                             where: { id },
                             data: {
                                 status: 'CANCELLED',
-                                cancelledAt: clock[0].now,
+                                cancelledAt: recordedAt,
                                 version: { increment: 1 },
                             },
                             select: receiptFields,
                         });
                         await tx.bookingRoomNight.updateMany({
                             where: { bookingId: id, releasedAt: null },
-                            data: { releasedAt: clock[0].now },
+                            data: { releasedAt: recordedAt },
                         });
                         await tx.bookingEvent.create({
                             data: {
@@ -200,7 +208,7 @@ export function createBookingCancellationService(
                                 newStatus: 'CANCELLED',
                                 reason,
                                 staffUserId: actor.kind === 'STAFF' ? actor.staffId : null,
-                                createdAt: clock[0].now,
+                                createdAt: recordedAt,
                             },
                         });
                         await enqueueBookingNotification(

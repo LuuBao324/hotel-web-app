@@ -357,9 +357,18 @@ export async function runBookingOperationsChecks(
                 const f = await fixture();
                 await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
                 await service.apply(f.booking.id, input('CHECK_IN', 2), receptionist.id);
+                await db.$executeRaw`UPDATE bookings SET checked_in_at = clock_timestamp() + INTERVAL '1 minute' WHERE id = ${f.booking.id}::uuid`;
                 const body = input('CHECK_OUT', 3);
                 const receipt = await service.apply(f.booking.id, body, receptionist.id);
                 assert.equal(receipt.status, 'CHECKED_OUT');
+                const recorded = await db.booking.findUniqueOrThrow({
+                    where: { id: f.booking.id },
+                });
+                assert.ok(
+                    recorded.checkedOutAt &&
+                        recorded.checkedInAt &&
+                        recorded.checkedOutAt >= recorded.checkedInAt,
+                );
                 assert.equal(
                     await db.bookingNight.count({
                         where: { bookingId: f.booking.id, releasedAt: null },

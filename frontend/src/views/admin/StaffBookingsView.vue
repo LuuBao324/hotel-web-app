@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffBookingCancellation from '../../components/bookings/StaffBookingCancellation.vue';
 import StaffBookingOperations from '../../components/bookings/StaffBookingOperations.vue';
+import StaffBookingChange from '../../components/bookings/StaffBookingChange.vue';
 import { bookingStatusLabel } from '../../services/booking-status';
 import { useStaffSession } from '../../stores/staff-session';
 import {
@@ -365,6 +366,44 @@ void load();
                         <p v-if="selected.hasMoreEvents" class="checkout-note">
                             Showing the 20 most recent events.
                         </p>
+                        <h3>Accepted agreement history</h3>
+                        <p v-if="!selected.agreements.length">
+                            No historical date changes have been recorded.
+                        </p>
+                        <details v-for="agreement in selected.agreements" :key="agreement.version">
+                            <summary>
+                                Version {{ agreement.version }} · {{ agreement.snapshot.checkIn }} →
+                                {{ agreement.snapshot.checkOut }} ·
+                                {{ amount(agreement.snapshot.totalVnd) }} VND
+                            </summary>
+                            <p>
+                                {{ agreement.reason || 'Original accepted agreement' }} ·
+                                {{ hotelTime(agreement.createdAt) }}
+                            </p>
+                            <ul>
+                                <li
+                                    v-for="night in agreement.snapshot.nightlyRates"
+                                    :key="night.date"
+                                >
+                                    {{ night.date }} · {{ amount(night.priceVnd) }} VND
+                                </li>
+                            </ul>
+                            <p>
+                                {{ agreement.snapshot.policy.terms }}<br />Cancellation deadline:
+                                {{ hotelTime(agreement.snapshot.cancellationDeadlineAt) }}
+                            </p>
+                        </details>
+                        <p v-if="selected.hasMoreAgreements" class="checkout-note">
+                            Showing the 10 most recent accepted agreements.
+                        </p>
+                        <StaffBookingChange
+                            :key="`change-${selected.id}-${selected.version}`"
+                            :booking="selected"
+                            :disabled="cancelling || busy"
+                            @busy="cancelling = $event"
+                            @reload="open(selected.id)"
+                            @completed="open(selected.id)"
+                        />
                         <StaffBookingOperations
                             :key="`${selected.id}-${selected.version}`"
                             :booking="selected"
