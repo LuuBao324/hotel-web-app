@@ -19,6 +19,10 @@ import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-type
 import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.routes.js';
 import { createBookingVerificationRouter } from './modules/bookings/booking-verification.routes.js';
 import { createGuestBookingsRouter } from './modules/bookings/guest-bookings.routes.js';
+import {
+    createGuestConversationsRouter,
+    createStaffConversationsRouter,
+} from './modules/conversations/conversations.routes.js';
 
 export const app = express();
 
@@ -42,6 +46,20 @@ app.use(express.json({ limit: '8kb' }));
 
 app.use('/api/v1/room-types', roomTypesRouter);
 app.use('/api/v1/availability', availabilityRouter);
+app.get('/api/v1/conversations/status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ data: { enabled: env.CHAT_ENABLED, assistantEnabled: false } });
+});
+if (env.CHAT_ENABLED) {
+    app.use(
+        '/api/v1/conversations',
+        createGuestConversationsRouter(prisma, env.WEB_ORIGIN, env.STAFF_JWT_SECRET),
+    );
+    app.use(
+        '/api/v1/staff/conversations',
+        createStaffConversationsRouter(prisma, identityService, env.WEB_ORIGIN),
+    );
+}
 app.use('/api/v1/bookings', bookingRouter);
 app.get('/api/v1/bookings/access/status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');

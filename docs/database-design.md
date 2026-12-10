@@ -1,12 +1,12 @@
 # Hotel Database Design
 
-Updated: 9 December 2026. Status: implementation baseline and remaining target design.
+Updated: 10 December 2026. Status: implemented booking/chat schema and expanded delivery roadmap.
 
-This design supports one hotel, one room per booking, English UI, VND, and immediate pay-at-hotel confirmation. Versioned migrations include the catalogue, inventory, rates, bookings, nightly allocations, history, idempotency, staff users, refresh sessions and shared authentication rate counters. Creation and idempotency are exposed through local checkout and `POST /api/v1/bookings`. Staff identity endpoints and sign-in/session UI are implemented; ADMIN room-type and daily-rate/inventory management are implemented; staff booking list/detail reads are implemented; staff cancellation with atomic allocation release is implemented; transactional outbox and local notification processing are implemented; an opt-in Resend adapter is implemented with mocked HTTP verification; the internal guest-access grant foundation is implemented; public guest access/cancellation, scheduled sending and provider webhooks remain planned. Live sending is not yet verified. The demo is deployed on Render with Neon PostgreSQL; the complete booking feature is not release-ready.
+The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent and guest/staff conversations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production cancellation and live ordinary notification delivery retain their documented verification gates. Physical rooms, guest accounts, housekeeping, billing and RAG knowledge models are authorized roadmap work and will be designed with their respective workflows. They are not present in this implemented ERD.
 
 ## 1 Entity relationships
 
-The target ERD below includes all 13 tables in one diagram. All 13 tables now have migrations, including nullable `booking_events.staff_user_id` and its FK, the notification outbox, booking access grants and local verification delivery intent. A default-off local verification preview is implemented; public guest verification and management remain planned. Resend transport is implemented and tested with mocked HTTP; live delivery is not yet verified. `auth_rate_limits` is an operational table for shared throttling; it stores HMAC keys, not raw IP addresses or account inputs.
+The current ERD contains all 15 implemented tables, including conversations and chat messages. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is not yet implemented. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -164,7 +164,29 @@ erDiagram
     booking_access_grants ||--o| booking_verification_deliveries : schedules
     refresh_sessions o|--o| refresh_sessions : replaces
     bookings o|--o| idempotency_requests : results_from
+    conversations {
+        uuid id PK
+        varchar token_hash UK
+        varchar display_name
+        conversation_status status
+        integer message_count
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz expires_at
+    }
+    chat_messages {
+        uuid id PK
+        uuid conversation_id FK
+        integer sequence
+        uuid client_message_id
+        chat_sender sender
+        uuid staff_user_id FK "Nullable"
+        varchar content
+        timestamptz created_at
+    }
     bookings ||--o{ outbox_events : schedules
+    conversations ||--o{ chat_messages : contains
+    staff_users o|--o{ chat_messages : writes
 ```
 
 ### 1.2 Key and foreign-key definitions
@@ -186,6 +208,8 @@ This mapping describes the complete target. Foreign keys involving planned table
 | `booking_verification_deliveries` | `(grant_id)`, primary key                   | `booking_access_grants(id)`                    |
 | `idempotency_requests`            | `(booking_id)`, nullable unique             | `bookings(id)`                                 |
 | `outbox_events`                   | `(booking_id)`                              | `bookings(id)`                                 |
+| `chat_messages`                   | `(conversation_id)`                         | `conversations(id)`                            |
+| `chat_messages`                   | `(staff_user_id)`, nullable                 | `staff_users(id)`                              |
 
 Composite primary keys are `room_daily_rates(room_type_id, stay_date)`, `room_inventory_days(room_type_id, stay_date)`, and `booking_nights(booking_id, stay_date)`. The verification-delivery primary key is `grant_id` (also its FK); operational rate counters use `key`. Other entities use the single-column primary key `id`.
 

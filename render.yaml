@@ -18,6 +18,8 @@ services:
             value: '1'
           - key: BOOKING_RATE_LIMIT
             value: '20'
+          - key: CHAT_ENABLED
+            sync: false
           - key: NOTIFICATION_CHANNEL
             sync: false
           - key: NOTIFICATION_WORKER_ENABLED

@@ -6,6 +6,18 @@ Live demo: [Serein Saigon](https://serein-hotel.onrender.com). Setup and activat
 
 ## Project status
 
+The user has expanded this project into a full one-hotel system. The
+[expanded business roadmap](docs/hotel-business-specification.md#expanded-delivery-modules)
+covers guest accounts, physical room operations, housekeeping, rate plans,
+payments, reporting and conversational AI. These planned modules are not all
+implemented. The existing booking application is the foundation for that work.
+
+The latest increment adds guest/staff conversations with private expiring chat
+sessions, durable messages, staff replies, closure and retry-safe submissions.
+Enable `CHAT_ENABLED=true` after applying migrations. It uses eight-second
+polling and does not yet call an AI model. The RAG and conversational booking
+contract is described in [the conversation architecture](docs/system-design.md#hotel-conversations-and-the-ai-expansion-path).
+
 The one-hotel MVP includes catalogue/search, atomic pay-at-hotel booking, verified
 guest booking management, staff identity, catalogue/calendar management, staff
 booking operations and a daily operations dashboard. Confirmation/cancellation

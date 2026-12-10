@@ -34,7 +34,18 @@ Next.js, React, NestJS, React Hook Form, and shadcn/ui are not part of this base
 
 The documents in `docs/hotel-business-specification.md`, `docs/system-design.md`, `docs/tech-stack.md`, and `docs/database-design.md` follow this baseline. They distinguish existing implementation from planned booking, identity, cancellation and notification work. The historical hotel reference review does not expand MVP scope. Implement the design in small requested increments rather than generating every planned table or service at once.
 
-## 3 MVP boundaries
+## 3 Expanded system scope and original foundation
+
+On December 10, 2026, the user explicitly expanded the project beyond the initial
+MVP to a full system for one hotel. The expanded delivery roadmap includes guest
+accounts, guest/staff chat, RAG assistance and conversational booking, physical
+rooms and assignment, check-in/out and no-show, housekeeping, rate plans and
+promotions, billing/payment adapters, reporting and audit history. Implement these
+as coherent, runnable modules with verification, not as one untested scaffold.
+The original foundation below describes current behavior; later-work labels do
+not prohibit the now-authorized expansion. Planned modules must not be described
+as implemented. Provider selection and real paid/payment activation still require
+their own concrete configuration and authorization.
 
 Deliver one hotel with English UI, VND pricing, and one room per booking.
 
@@ -42,7 +53,7 @@ Deliver one hotel with English UI, VND pricing, and one room per booking.
 - Admin: sign in, manage room types, daily rates and inventory, and manage bookings.
 - Engineering outcomes: validation, authorization, clear errors, safe inventory transactions, meaningful tests, responsive pages, documented setup, and a working demo.
 - Distinguish a room type from a physical room. The first release sells room-type inventory and does not assign physical room numbers.
-- Guest accounts, membership, multiple properties, dining/spa reservations, event sales, and online payment/refund integrations are later work.
+- Guest accounts, physical-room operations, chat/RAG and payment adapters are part of the expanded roadmap. Multiple properties, dining/spa reservation engines and event sales are outside the current one-hotel scope unless separately requested.
 - Redis/BullMQ email jobs are a follow-up after the core booking flow works. CDN configuration belongs to deployment and media delivery work.
 - Do not add microservices, Kubernetes, Kafka, Elasticsearch, or a separate CMS to the MVP.
 
@@ -142,4 +153,4 @@ Do not add checkout holds merely because the old architecture contains them. Imm
 - Prefer existing project tools over adding a dependency for a small task. Keep comments focused on non-obvious reasons and invariants.
 - Do not commit, push, delete data, or rewrite Git history unless the user requests it. Routine local edits and relevant checks do not require an extra approval step.
 - Do not delegate to sub-agents unless the user explicitly requests delegation or applicable instructions require it.
-- The catalogue, dated availability, guest checkout/booking creation, staff identity/session UI, CI, ADMIN catalogue/calendar management, staff booking reads and shared staff/guest cancellation are implemented. Guest email verification and the Vue management page are enabled on Render; the user confirmed production inbox receipt, verification and booking reads. Production cancellation still needs a disposable-booking check. PostgreSQL notification intent, local workers, manual Resend delivery and automatic verification processing are implemented. Automatic confirmation/cancellation processing and the staff daily dashboard are implemented and tested; live ordinary sending and dashboard browser visuals remain unverified. Other lifecycle actions and provider webhooks remain planned. Follow the aligned planning documents for subsequent increments.
+- The catalogue, dated availability, guest checkout/booking creation, staff identity/session UI, CI, ADMIN catalogue/calendar management, staff booking reads and shared staff/guest cancellation are implemented. Guest email verification and the Vue management page are enabled on Render; the user confirmed production inbox receipt, verification and booking reads. Production cancellation still needs a disposable-booking check. PostgreSQL notification intent, local workers, manual Resend delivery and automatic verification processing are implemented. Automatic confirmation/cancellation processing and the staff daily dashboard are implemented and tested; live ordinary sending and dashboard browser visuals remain unverified. Guest/staff conversation persistence, widget/inbox UI and retry-safe append/closure are implemented behind CHAT_ENABLED; AI/RAG and conversational booking remain planned. Other lifecycle actions and provider webhooks follow the expanded roadmap. Follow the aligned planning documents for subsequent increments.

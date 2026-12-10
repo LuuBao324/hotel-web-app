@@ -1810,6 +1810,211 @@ em {
 .staff-home {
     padding-block: 65px 85px;
 }
+.guest-chat {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 80;
+}
+.chat-launcher {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+    background: var(--olive);
+    color: #fff;
+    border: 0;
+    padding: 15px 22px;
+    font: inherit;
+    cursor: pointer;
+    box-shadow: 0 8px 32px #0002;
+}
+.chat-launcher span {
+    font-size: 1.4rem;
+}
+.chat-panel {
+    position: absolute;
+    right: 0;
+    bottom: 65px;
+    width: min(390px, calc(100vw - 32px));
+    max-height: calc(100dvh - 120px);
+    overflow: auto;
+    background: #faf9f5;
+    border: 1px solid var(--line);
+    box-shadow: 0 15px 60px #0002;
+    padding: 22px;
+}
+.chat-panel header,
+.staff-chat-thread header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+}
+.chat-panel h2 {
+    font-size: 1.9rem;
+    margin: 8px 0 12px;
+}
+.chat-disclosure,
+.chat-start p {
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-block: 12px;
+}
+.chat-start label {
+    display: grid;
+    gap: 10px;
+    font-size: 0.85rem;
+    margin-top: 20px;
+}
+.chat-start input,
+.chat-composer textarea {
+    box-sizing: border-box;
+    width: 100%;
+    border: 1px solid var(--line);
+    background: #fff;
+    padding: 12px;
+    font: inherit;
+    color: var(--ink);
+}
+.chat-composer {
+    display: grid;
+    gap: 10px;
+    margin-top: 16px;
+}
+.chat-composer textarea {
+    resize: vertical;
+    min-height: 70px;
+    max-height: 180px;
+    font-size: 0.9rem;
+}
+.chat-history {
+    max-height: 350px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-block: 14px;
+}
+.chat-bubble {
+    padding: 12px 14px;
+    background: #eceee6;
+    border: 1px solid var(--line);
+    max-width: 90%;
+    align-self: flex-start;
+    overflow-wrap: anywhere;
+}
+.chat-bubble strong {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+}
+.chat-bubble p {
+    white-space: pre-wrap;
+    font-size: 0.9rem;
+    margin-top: 5px;
+}
+.chat-bubble-own {
+    align-self: flex-end;
+    background: #e1e6d9;
+}
+.chat-error {
+    padding: 12px 15px;
+    background: #f4e9e1;
+    color: #783c27;
+    font-size: 0.85rem;
+    margin-block: 14px;
+}
+.chat-end {
+    margin-top: 15px;
+    font-size: 0.78rem;
+}
+.chat-inbox-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border-block: 1px solid var(--line);
+    padding-block: 20px;
+    margin-bottom: 25px;
+}
+.chat-inbox-toolbar label {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+}
+.chat-inbox-toolbar select {
+    font: inherit;
+    padding: 8px 16px;
+    border: 1px solid var(--line);
+    background: transparent;
+}
+.staff-chat-layout {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+    gap: 30px;
+}
+.chat-inbox {
+    border: 1px solid var(--line);
+    padding: 14px;
+    max-height: 700px;
+    overflow: auto;
+}
+.chat-thread {
+    display: grid;
+    text-align: left;
+    gap: 8px;
+    width: 100%;
+    padding: 18px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.chat-thread strong {
+    font-size: 1rem;
+}
+.chat-thread span {
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+.chat-thread-selected {
+    background: #e1e6d9;
+}
+.staff-chat-thread {
+    border: 1px solid var(--line);
+    padding: 25px;
+}
+.staff-chat-thread h2 {
+    font-size: 2rem;
+}
+.staff-chat-thread .chat-history {
+    height: 400px;
+    max-height: 50dvh;
+}
+@media (max-width: 650px) {
+    .guest-chat {
+        right: 16px;
+        bottom: 16px;
+    }
+    .staff-chat-layout {
+        grid-template-columns: 1fr;
+    }
+    .chat-inbox {
+        max-height: 230px;
+    }
+    .chat-inbox-toolbar {
+        flex-wrap: wrap;
+    }
+    .staff-header nav {
+        flex-wrap: wrap;
+    }
+    .staff-chat-thread {
+        padding: 18px;
+    }
+}
 .operations-toolbar,
 .operations-heading,
 .operations-section-heading,

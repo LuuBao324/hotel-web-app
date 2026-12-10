@@ -115,6 +115,13 @@ they are not a claim that a public instance has already passed them.
 
 ## Current boundaries
 
+The conversation module is opt-in through `CHAT_ENABLED=true`. Apply the
+conversation migration before enabling it. The guest widget and protected staff
+inbox use PostgreSQL and bounded polling; no external model is called. Its code
+and local verification do not constitute evidence of live chat operation on
+Render. This flag uses `sync: false` so existing dashboard settings are preserved;
+new services should start with false until the module has been checked.
+
 `NOTIFICATION_CHANNEL=LOCAL` preserves ordinary notification intent in the PostgreSQL
 outbox. Guest management and automatic verification require explicit activation;
 the demo has now been activated through the Render environment settings.

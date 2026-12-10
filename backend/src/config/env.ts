@@ -20,6 +20,10 @@ const envSchema = z.object({
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).default(0),
     BOOKING_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     NOTIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
+    CHAT_ENABLED: z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
     NOTIFICATION_WORKER_ENABLED: z
         .enum(['true', 'false'])
         .default('false')

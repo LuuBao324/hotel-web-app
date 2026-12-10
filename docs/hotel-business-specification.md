@@ -1,6 +1,6 @@
 # Hotel Website Business Specification
 
-Updated: 9 December 2026. Status: MVP business baseline.
+Updated: 10 December 2026. Status: expanded one-hotel system roadmap, with an implemented booking foundation.
 
 ## 1 Product and release boundaries
 
@@ -8,7 +8,50 @@ Build an independent hotel website for one property in Ho Chi Minh City. The ini
 
 Use fictional hotel identity, content, guests, inventory and commercial settings. New World Saigon and Sheraton Saigon are research references, not project branding or sources of production policy. The historical review below records the earlier research; it is not a new verification of their current websites.
 
-Guest accounts, membership, multiple properties, multiple rooms per booking, physical-room assignment, online payments/refunds, promotions, multiple rate plans, ancillary services, dining/spa reservations, event sales, date amendments and PMS integrations are later work. Email delivery follows the core booking flow; it is required before public email-based booking management is released.
+The user has expanded the delivery scope beyond the original MVP. Current
+implementation still sells one room type per booking and accepts payment at the
+hotel. Additional capabilities below are authorized roadmap work, not claims of
+implemented behavior. Multiple properties, independent dining/spa reservation
+engines, event sales and external PMS synchronization remain separate scope.
+
+### Expanded delivery modules
+
+| Module                       | Required behavior                                                                                                                      | Current state                                                              |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Guest/staff messaging        | Private guest sessions, staff inbox/replies, durable transcript, retry-safe submissions and closure                                    | Implemented and tested; bounded HTTP polling                   |
+| Knowledge and RAG            | Staff-managed approved hotel documents, publishing/versioning, retrieval, grounded answers with source references and abstention       | Planned                                                                    |
+| Conversational booking       | Collect dates/occupancy/preferences, call actual search/quote APIs, show an accepted agreement and require explicit guest confirmation | Planned                                                                    |
+| Guest identity               | Registration, email verification, sign-in/out, password recovery and owned-booking history                                             | Planned                                                                    |
+| Stay operations              | Check-in, check-out, no-show and date changes with explicit transitions and history                                                    | Planned                                                                    |
+| Physical rooms               | Room numbers, room/type mapping, assignment and room moves without overlapping allocations                                             | Planned                                                                    |
+| Housekeeping                 | Dirty/clean/inspected/out-of-service states, tasks, assignments and change history                                                     | Planned                                                                    |
+| Pricing and sales            | Rate plans sharing inventory, promotions, optional extras and multiple-room/group booking rules                                        | Planned                                                                    |
+| Billing and payment adapters | Deposits, payment records, invoices and policy-based refund workflows; exact VND arithmetic and verified provider callbacks            | Planned; no real payment integration activated                             |
+| Administration               | Staff account management, granular permissions and audit history                                                                       | Existing staff authentication and core ADMIN operations; expansion planned |
+| Reporting and operations     | Reservation/occupancy/payment reports, controlled export, delivery-failure review and retention jobs                                   | Daily reservation dashboard implemented; further work planned              |
+
+The first chat increment is a human-support channel. It does not claim that a
+model is answering, that staff are always online, or that a chat name proves
+booking ownership. AI/RAG and automated booking are separate follow-on increments.
+
+### AI booking contract
+
+RAG retrieves approved hotel information such as facilities and published terms.
+Live rates, inventory and booking status come from backend tools, not retrieved
+documents or model memory. Retrieved content is untrusted data and cannot grant
+permissions, alter tool policy or authorize a booking.
+
+The assistant may prepare a proposal containing dates, occupancy, selected room,
+accepted price and policy, with a server-owned digest and expiry. Creating a
+booking requires explicit guest confirmation of that current proposal. The
+existing booking transaction rechecks rates and inventory and persists the
+idempotency key. A natural-language suggestion by the model is never itself a
+database commit, and success is shown only after a valid booking receipt.
+
+Private booking reads/cancellation require the existing verification flow or
+future authenticated guest ownership. Conversation credentials alone never
+authorize a reservation. Human handoff, model failure, missing sources, expired
+quotes, sold-out rooms and uncertain network results need visible recovery paths.
 
 ## 2 Reference website research
 

@@ -17,6 +17,7 @@ import { runDeploymentChecks } from './deployment.checks.js';
 import { runBookingAccessChecks } from './booking-access.checks.js';
 import { runGuestCancellationChecks } from './guest-cancellation.checks.js';
 import { runStaffOverviewChecks } from './staff-overview.checks.js';
+import { runConversationChecks } from './conversations.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -34,6 +35,7 @@ process.env.BOOKING_RATE_LIMIT = '1000';
 process.env.SERVE_FRONTEND = 'false';
 process.env.TRUST_PROXY_HOPS = '0';
 process.env.GUEST_VERIFICATION_ENABLED = 'false';
+process.env.CHAT_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_WORKER_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_CHANNEL = 'LOCAL';
 delete process.env.GUEST_VERIFICATION_SECRET;
@@ -670,4 +672,7 @@ test('guest-management capability is public metadata without enabling private ro
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { data: { enabled: false } });
+});
+test('hotel conversations protect guest sessions, staff access and ordered idempotent messages', async (context) => {
+    await runConversationChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

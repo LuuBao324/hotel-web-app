@@ -158,3 +158,71 @@ validation without the corresponding implementation or evidence. The user has
 confirmed production verification and booking reads; production cancellation
 still requires a disposable-booking check. Dashboard browser visuals and live
 ordinary notification delivery remain verification items for the latest increment.
+
+## Hotel conversations and the AI expansion path
+
+The first conversation increment adds PostgreSQL-backed guest/staff messaging.
+Set CHAT_ENABLED=true and restart to mount the public/staff routes and show the
+guest widget. It defaults to false; no AI key, external model, new package or
+additional service is needed for human messaging.
+
+POST /api/v1/conversations creates an empty session with a guest display name,
+an independent random hc1_ capability and a 24-hour database-clock expiry. Only
+the SHA-256 token hash is persisted. The browser keeps the credential in a
+private closure, not storage or URLs. An uncertain create may leave an empty
+session; empty sessions are not shown in the staff inbox. Refreshing loses guest
+access. Guest account-based resumption is a later module.
+
+GET /api/v1/conversations/:id/messages?after=0 reads a private transcript;
+POST to the same messages path appends a guest message. POST /:id/close closes
+the conversation. Only Authorization Bearer carries the guest credential.
+Mutations require the exact configured Origin and JSON; public create/read/write
+throttles share PostgreSQL counters across instances.
+
+Staff use /api/v1/staff/conversations and the same message/close paths, protected
+by current ADMIN/RECEPTIONIST authentication. The inbox uses bounded 30-row cursor pages ordered by last activity and UUID,
+with open/closed filters and a Load older conversations action. Timestamp ties
+use the UUID to prevent skipped rows. Loading older history pauses automatic
+inbox reordering until refresh; the selected thread still reconciles messages.
+Messages are bounded to 2000 characters and transcripts to 200 messages, with
+cursor pages of 50. Closing rejects new messages; authorized exact replays return
+their original acknowledgement. Expired guest access is denied and staff history
+is read-only. Retention/purge scheduling is not yet implemented; expiry limits
+access, not storage duration.
+
+Conversation row locks serialize append/closure, increment sequence numbers and
+enforce the message cap. A unique conversation/client-message key prevents
+duplicate sends. Reusing that key with a different author or text returns 409.
+Append and count update commit together. Staff permissions are locked and checked
+inside mutations; guest expiry is rechecked after row-lock waits. Public DTOs
+exclude token hashes and staff account identifiers. Chat names are unverified and
+no conversation-to-booking permission shortcut exists.
+
+Both views reconcile ordered messages every eight seconds while visible. This
+is polling, not WebSocket streaming or online-agent presence. Lost POST responses
+retain the same message identifier for explicit retry; no POST is retried blindly.
+Unknown closure receipts do not claim success. UI output uses escaped text.
+Attachments, typing indicators, unread/read receipts, staff assignment, automated
+retention and instant push are follow-on chat work.
+
+```mermaid
+flowchart LR
+    Guest[Guest chat] --> Chat[Express conversation service]
+    Staff[Staff inbox] --> Chat
+    Chat --> PG[(PostgreSQL transcripts and capabilities)]
+    Chat -. planned .-> Assistant[Assistant orchestration]
+    Assistant -. retrieve .-> KB[Approved versioned hotel knowledge]
+    Assistant -. read tools .-> Search[Live availability and quote services]
+    Guest -. explicit confirmation of proposal .-> Confirm[Server confirmation endpoint]
+    Confirm -. planned integration .-> Booking[Existing atomic booking service]
+```
+
+The next AI stages add a provider adapter and model-call budgets, approved document
+publishing/chunking/retrieval with citations, bounded tool calling and human
+handoff. Provider credentials and live model calls are not configured by this
+increment. Embedding dimensions, retrieval index and provider data handling must
+be selected together before an embedding-backed migration is introduced. Keep
+LLM calls outside database transactions and treat model/retrieved content as
+untrusted. The assistant gets narrowly defined service tools, never arbitrary
+SQL or a Prisma client. Price/policy/inventory checks remain authoritative on
+the server when the guest confirms.

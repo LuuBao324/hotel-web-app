@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import SiteHeader from './components/layout/SiteHeader.vue';
 import SiteFooter from './components/layout/SiteFooter.vue';
+import GuestChat from './components/chat/GuestChat.vue';
 const route = useRoute();
 const ready = ref(false);
 void useRouter()
@@ -17,6 +18,7 @@ void useRouter()
         <SiteHeader v-if="!route.meta.staffArea" />
         <RouterView />
         <SiteFooter v-if="!route.meta.staffArea" />
+        <GuestChat v-if="!route.meta.staffArea" />
     </template>
     <main v-else id="main-content" class="app-starting" role="status">
         <span class="loading-spinner" aria-hidden="true"></span>

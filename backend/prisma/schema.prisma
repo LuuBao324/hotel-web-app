@@ -187,6 +187,7 @@ model StaffUser {
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   refreshSessions RefreshSession[]
   bookingEvents   BookingEvent[]
+  chatMessages    ChatMessage[]
 
   @@map("staff_users")
 }
@@ -268,4 +269,51 @@ model OutboxEvent {
 
   @@unique([bookingId, eventType], map: "outbox_events_logical_event_key")
   @@map("outbox_events")
+}
+
+enum ConversationStatus {
+  OPEN
+  CLOSED
+
+  @@map("conversation_status")
+}
+
+enum ChatSender {
+  GUEST
+  STAFF
+  ASSISTANT
+
+  @@map("chat_sender")
+}
+
+model Conversation {
+  id           String             @id @db.Uuid
+  tokenHash    String             @unique @map("token_hash") @db.VarChar(64)
+  displayName  String             @map("display_name") @db.VarChar(80)
+  status       ConversationStatus @default(OPEN)
+  messageCount Int                @default(0) @map("message_count")
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @default(now()) @map("updated_at") @db.Timestamptz(3)
+  expiresAt    DateTime           @map("expires_at") @db.Timestamptz(3)
+  messages     ChatMessage[]
+
+  @@index([status, updatedAt, id], map: "conversations_inbox_idx")
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id              String       @id @db.Uuid
+  conversationId  String       @map("conversation_id") @db.Uuid
+  sequence        Int
+  clientMessageId String       @map("client_message_id") @db.Uuid
+  sender          ChatSender
+  staffUserId     String?      @map("staff_user_id") @db.Uuid
+  content         String       @db.VarChar(2000)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "chat_messages_conversation_fkey")
+  staffUser       StaffUser?   @relation(fields: [staffUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "chat_messages_staff_fkey")
+
+  @@unique([conversationId, sequence], map: "chat_messages_sequence_key")
+  @@unique([conversationId, clientMessageId], map: "chat_messages_submission_key")
+  @@map("chat_messages")
 }
