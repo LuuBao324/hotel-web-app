@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+const id = z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .transform(Number)
+    .pipe(z.int().positive().max(2147483647));
+export const physicalRoomParams = z.object({ id }).strict();
+export const physicalRoomQuery = z
+    .object({
+        cursor: id.optional(),
+        limit: id.pipe(z.number().max(50)).default(30),
+        state: z.enum(['ALL', 'ACTIVE', 'INACTIVE']).default('ALL'),
+        roomTypeId: id.optional(),
+    })
+    .strict();
+export const physicalRoomInput = z
+    .object({
+        number: z
+            .string()
+            .trim()
+            .toUpperCase()
+            .regex(/^[A-Z0-9][A-Z0-9-]{0,11}$/),
+        floor: z.int().min(-5).max(200),
+        roomTypeId: z.int().positive().max(2147483647),
+        isActive: z.boolean(),
+    })
+    .strict();
+export const physicalRoomUpdate = physicalRoomInput
+    .extend({
+        expectedVersion: z.int().positive().max(2147483646),
+    })
+    .strict();
+export type PhysicalRoomInput = z.infer<typeof physicalRoomInput>;
+export type PhysicalRoomUpdate = z.infer<typeof physicalRoomUpdate>;
+export type PhysicalRoomQuery = z.infer<typeof physicalRoomQuery>;

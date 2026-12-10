@@ -18,6 +18,7 @@ import { runBookingAccessChecks } from './booking-access.checks.js';
 import { runGuestCancellationChecks } from './guest-cancellation.checks.js';
 import { runStaffOverviewChecks } from './staff-overview.checks.js';
 import { runConversationChecks } from './conversations.checks.js';
+import { runPhysicalRoomChecks } from './physical-rooms.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -675,4 +676,8 @@ test('guest-management capability is public metadata without enabling private ro
 });
 test('hotel conversations protect guest sessions, staff access and ordered idempotent messages', async (context) => {
     await runConversationChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+
+test('physical-room directory protects permissions, unique numbers and concurrent edits', async (context) => {
+    await runPhysicalRoomChecks(context, database.prisma, testUrl.toString(), baseUrl);
 });

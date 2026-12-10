@@ -22,8 +22,24 @@ model RoomType {
   inventoryDays RoomInventoryDay[]
   dailyRates    RoomDailyRate[]
   bookings      Booking[]
+  physicalRooms PhysicalRoom[]
 
   @@map("room_types")
+}
+
+model PhysicalRoom {
+  id         Int      @id @default(autoincrement())
+  number     String   @unique @db.VarChar(12)
+  floor      Int
+  roomTypeId Int      @map("room_type_id")
+  isActive   Boolean  @default(true) @map("is_active")
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  roomType   RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([roomTypeId, id])
+  @@map("physical_rooms")
 }
 
 model RoomInventoryDay {

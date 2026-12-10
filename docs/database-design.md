@@ -2,11 +2,11 @@
 
 Updated: 10 December 2026. Status: implemented booking/chat schema and expanded delivery roadmap.
 
-The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent and guest/staff conversations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production cancellation and live ordinary notification delivery retain their documented verification gates. Physical rooms, guest accounts, housekeeping, billing and RAG knowledge models are authorized roadmap work and will be designed with their respective workflows. They are not present in this implemented ERD.
+The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations and a physical-room directory. Guest verification and booking reads are enabled on Render and confirmed by the user. Production cancellation and live ordinary notification delivery retain their documented verification gates. Physical-room assignment, guest accounts, housekeeping, billing and RAG knowledge models remain roadmap work. The room directory does not yet assign a room to a booking.
 
 ## 1 Entity relationships
 
-The current ERD contains all 15 implemented tables, including conversations and chat messages. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is not yet implemented. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
+The current ERD contains all 16 implemented tables, including conversations, chat messages and physical rooms. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -14,6 +14,16 @@ The current ERD contains all 15 implemented tables, including conversations and 
 
 ```mermaid
 erDiagram
+    physical_rooms {
+        integer id PK
+        varchar(12) number UK
+        integer floor
+        integer room_type_id FK
+        boolean is_active
+        integer version
+        timestamptz created_at
+        timestamptz updated_at
+    }
     room_types {
         integer id PK
         varchar(100) slug UK
@@ -153,6 +163,7 @@ erDiagram
     }
 
     room_types ||--o{ room_daily_rates : has
+    room_types ||--o{ physical_rooms : classifies
     room_types ||--o{ room_inventory_days : has
     room_types ||--o{ bookings : receives
     bookings ||--|{ booking_nights : contains
@@ -191,11 +202,12 @@ erDiagram
 
 ### 1.2 Key and foreign-key definitions
 
-This mapping describes the complete target. Foreign keys involving planned tables, including the event-to-staff link, are not installed by the booking-schema migration.
+This mapping describes the implemented schema. Foreign keys are installed by their respective versioned migrations; the original booking migration alone does not install later staff, access, chat or physical-room relations.
 
 | Child table                       | Foreign-key columns                         | Referenced table and columns                   |
 | --------------------------------- | ------------------------------------------- | ---------------------------------------------- |
 | `room_daily_rates`                | `(room_type_id)`                            | `room_types(id)`                               |
+| `physical_rooms`                  | `(room_type_id)`                            | `room_types(id)`                               |
 | `room_inventory_days`             | `(room_type_id)`                            | `room_types(id)`                               |
 | `bookings`                        | `(room_type_id)`                            | `room_types(id)`                               |
 | `booking_nights`                  | `(booking_id, room_type_id)`                | `bookings(id, room_type_id)`                   |

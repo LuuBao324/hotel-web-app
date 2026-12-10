@@ -2388,6 +2388,50 @@ em {
     color: var(--muted);
     font-size: 0.875rem;
 }
+.physical-room-directory > .checkout-note {
+    margin-bottom: 28px;
+    max-width: 74ch;
+}
+.physical-room-directory .catalogue-toolbar {
+    flex-wrap: wrap;
+}
+.physical-room-directory select {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    font: inherit;
+}
+.physical-room-directory .catalogue-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.physical-room-directory .catalogue-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+.physical-room-directory .catalogue-editor .guest-fields {
+    margin-top: 24px;
+}
+.physical-room-directory .physical-room-active {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.physical-room-directory .physical-room-active input {
+    width: 18px;
+    height: 18px;
+    min-height: 18px;
+    padding: 0;
+    flex: 0 0 18px;
+    accent-color: var(--olive);
+}
 .catalogue-row {
     padding-block: 27px;
     border-block-start: 1px solid var(--line);

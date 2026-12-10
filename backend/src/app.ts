@@ -16,6 +16,7 @@ import { env } from './config/env.js';
 import { createIdentityService } from './modules/identity/identity.service.js';
 import { createIdentityRouter } from './modules/identity/identity.routes.js';
 import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
+import { createPhysicalRoomsRouter } from './modules/physical-rooms/physical-rooms.routes.js';
 import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.routes.js';
 import { createBookingVerificationRouter } from './modules/bookings/booking-verification.routes.js';
 import { createGuestBookingsRouter } from './modules/bookings/guest-bookings.routes.js';
@@ -61,6 +62,10 @@ if (env.CHAT_ENABLED) {
     );
 }
 app.use('/api/v1/bookings', bookingRouter);
+app.use(
+    '/api/v1/staff/physical-rooms',
+    createPhysicalRoomsRouter(prisma, identityService, env.WEB_ORIGIN),
+);
 app.get('/api/v1/bookings/access/status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ data: { enabled: env.GUEST_VERIFICATION_ENABLED } });

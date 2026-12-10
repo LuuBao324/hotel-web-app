@@ -12,7 +12,14 @@ covers guest accounts, physical room operations, housekeeping, rate plans,
 payments, reporting and conversational AI. These planned modules are not all
 implemented. The existing booking application is the foundation for that work.
 
-The latest increment adds guest/staff conversations with private expiring chat
+The latest increment adds a physical-room directory at `/staff/physical-rooms`.
+ADMIN can add/edit room numbers, floors, room types and active state; RECEPTIONIST
+can read them. This does not change nightly sales inventory or assign rooms to
+bookings. See [physical-room management](docs/physical-room-management.md) for the
+API, concurrency rules and migration. AI/RAG work is deferred while operational
+features are built.
+
+Guest/staff conversations provide private expiring chat
 sessions, durable messages, staff replies, closure and retry-safe submissions.
 Enable `CHAT_ENABLED=true` after applying migrations. It uses eight-second
 polling and does not yet call an AI model. The RAG and conversational booking
@@ -24,8 +31,8 @@ booking operations and a daily operations dashboard. Confirmation/cancellation
 and verification emails have separate opt-in automatic processors backed by
 PostgreSQL intent and leases. No online payment or physical room assignment exists.
 
-The daily dashboard and automatic ordinary notification processor are the latest
-increment. Tests cover their authorization, dated inventory counts, event order,
+The daily dashboard and automatic ordinary notification processor are also
+implemented. Tests cover their authorization, dated inventory counts, event order,
 failure recovery and real Express startup with mocked provider HTTP. Browser visual
 inspection of the latest dashboard remains pending because browser tooling was
 unavailable; the built preview was checked through authenticated HTTP.

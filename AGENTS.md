@@ -47,6 +47,11 @@ not prohibit the now-authorized expansion. Planned modules must not be described
 as implemented. Provider selection and real paid/payment activation still require
 their own concrete configuration and authorization.
 
+The user deferred AI/RAG on December 10, 2026 to prioritize hotel operations.
+The physical-room directory is implemented with ADMIN writes, staff reads and
+versioned edits. Assignment, check-in/out and housekeeping remain subsequent work.
+Directory status changes do not alter nightly sales inventory.
+
 Deliver one hotel with English UI, VND pricing, and one room per booking.
 
 - Guest: browse room types, view room details, search by stay dates and occupancy, book with payment at the hotel, securely retrieve a booking, and cancel when policy allows.

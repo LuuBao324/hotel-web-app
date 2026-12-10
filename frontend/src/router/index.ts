@@ -25,6 +25,12 @@ export const router = createRouter({
     },
     routes: [
         {
+            path: '/staff/physical-rooms',
+            name: 'staff-physical-rooms',
+            component: () => import('../views/admin/StaffPhysicalRoomsView.vue'),
+            meta: { staffArea: true, requiresStaff: true },
+        },
+        {
             path: '/staff/conversations',
             name: 'staff-conversations',
             component: () => import('../views/admin/StaffChatView.vue'),

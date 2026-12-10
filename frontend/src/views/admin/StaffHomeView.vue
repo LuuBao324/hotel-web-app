@@ -185,6 +185,9 @@ void load(true);
                     <aside class="operations-actions" aria-labelledby="workspace-title">
                         <p class="eyebrow">YOUR WORKSPACE</p>
                         <h2 id="workspace-title">Make every stay<br /><em>thoughtful.</em></h2>
+                        <RouterLink :to="{ name: 'staff-physical-rooms' }"
+                            >Physical room directory <span>→</span></RouterLink
+                        >
                         <RouterLink :to="{ name: 'staff-bookings' }"
                             >Booking operations <span>→</span></RouterLink
                         >
