@@ -1,6 +1,6 @@
 # Demo deployment
 
-Deploy the existing Vue and Express applications as one Render Node web service,
+Deploy the Vue and Express applications as one Docker-backed Render web service,
 with PostgreSQL hosted on Neon. Express serves `frontend/dist` and `/api/v1` on
 the same HTTPS origin. No frontend API URL or cross-origin cookie configuration
 is required. This is a portfolio demo deployment, not a production availability
@@ -18,6 +18,27 @@ commitment.
   sessions, rate-limit counters and notification intent. Do not save uploads,
   mailbox files or database backups on the service filesystem.
 
+## Local container preview
+
+With Docker Desktop or Docker Engine and Compose running, copy
+`.env.docker.example` to `.env.docker`. Set a random URL-safe database password
+and a separate random JWT secret of at least 64 characters in the copied file.
+From the repository root, run:
+
+```sh
+docker compose --env-file .env.docker up --build -d --wait
+docker compose --env-file .env.docker run --rm --build seed
+```
+
+Open http://127.0.0.1:8080. Compose rebuilds the app image when requested,
+starts a separate PostgreSQL container, and waits for the app's health check.
+The app applies migrations on startup. The optional seed command populates the
+catalogue and 90 days of fictional stock and rates. Only the local app port is
+published. The existing development Compose file and its database are separate.
+The container preview leaves guest email verification and external delivery
+disabled. Use `docker compose --env-file .env.docker down` to stop the preview
+while preserving its data volume.
+
 ## 1. Create the database
 
 1. Sign in to Neon and create a **Free** project dedicated to this demo.
@@ -33,8 +54,11 @@ commitment.
 Push the deployment files to `main`, then sign in to Render, connect the GitHub
 repository and create a **Blueprint** from its root `render.yaml`. Review that the
 service plan is **Free** before applying it. Keep the repository root as the
-working directory; the build script installs each application's lockfile and
-builds Vue before Express.
+working directory. The root Dockerfile installs each lockfile and builds Vue and
+Express, then copies the build outputs and backend dependencies into the runtime
+image. For the existing service, confirm the Render runtime is Docker, the source
+is still Git, and the existing environment values are retained when switching
+runtime. The older Node build script remains available for rollback.
 
 Render prompts for two private environment variables:
 
@@ -63,7 +87,7 @@ variable. When adding a custom domain, explicitly set `WEB_ORIGIN` to its exact
 HTTPS origin without a trailing slash and use that domain for staff sessions.
 Do not derive the allowed origin from a request header.
 
-The start command applies versioned migrations before starting Express. It never
+The image command applies versioned migrations before starting Express. It never
 runs a schema reset or seeds automatically. A migration failure prevents startup.
 Keep subsequent migrations compatible with the previous application version,
 because it can still be serving requests while a replacement instance starts.

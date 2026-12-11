@@ -28,6 +28,8 @@ jobs:
                   cache: npm
                   cache-dependency-path: package-lock.json
             - run: npm ci
+            - name: Audit tooling dependencies
+              run: npm audit --audit-level=high
             - run: npm run format:check
             - run: npm run docs:check -- --self-test
 
@@ -48,6 +50,8 @@ jobs:
                   cache: npm
                   cache-dependency-path: frontend/package-lock.json
             - run: npm ci
+            - name: Audit frontend dependencies
+              run: npm audit --audit-level=high
             - name: Type-check and build Vue
               run: npm run build
             - name: Test checkout recovery and staff sessions
@@ -87,14 +91,16 @@ jobs:
                   cache: npm
                   cache-dependency-path: backend/package-lock.json
             - run: npm ci
+            - name: Audit backend dependencies
+              run: npm audit --audit-level=high
             - run: npm run db:validate
             - run: npm run build
             - run: npm test
 
     infrastructure:
-        name: Compose configuration
+        name: Docker build and smoke check
         runs-on: ubuntu-latest
-        timeout-minutes: 5
+        timeout-minutes: 15
         steps:
             - uses: actions/checkout@v7
               with:
@@ -103,3 +109,12 @@ jobs:
               run: docker compose --env-file infra/compose/.env.example -f infra/compose/compose.yaml config --quiet
             - name: Validate Render build script syntax
               run: bash -n infra/render/build.sh
+            - name: Build and run the application image
+              run: docker compose --env-file .env.docker.example up --build --wait --wait-timeout 120
+            - name: Check the UI and database-backed catalogue
+              run: |
+                  curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q 'Serein Saigon'
+                  curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/room-types | grep -q '"data"'
+            - name: Report container logs on failure
+              if: failure()
+              run: docker compose --env-file .env.docker.example logs --tail 80

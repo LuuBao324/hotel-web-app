@@ -1,8 +1,14 @@
 # Delivery Roadmap
 
+**Docker increment:** The multi-stage Vue/Express image, isolated Compose stack, CI container smoke check and Git-backed Render Docker configuration are ready for release verification. The initial local image built and both containers became healthy. The final image adds OpenSSL and CA certificates. Docker Desktop stopped responding after its disk became read-only during the rebuild. The final image is covered by the CI container smoke check. Verify the active Render runtime and deployment separately.
+
+**Checkout return update:** After placing a booking, the reference and just-entered email prefill lookup in the same session. The VNPAY Sandbox result screen shows the status read by the original authorized tab and lets the guest close checkout to return to the booking. Integrated PostgreSQL tests cover signed return correlation and the independent IPN write. All 233 backend and 98 frontend checks passed, and both local pages rendered in the browser. Live provider checkout remains unverified. Direct lookup still requires reference and email until the email-wide access increment.
+
+**Manage booking and payments update:** The confirmation screen carries the stay reference into lookup. Verified guests see the stay and hotel balance first, followed by expandable details and cancellation. Sandbox checkout opens in a second tab and refreshes pending status when the guest returns. Staff open separate payment and refund forms. Frontend build, all 97 frontend checks, formatting and the API/screen documentation gate passed locally. Browser and provider acceptance remain unverified for this revision. Email-wide booking access remains planned under GUEST-01.
+
 Updated: 11 December 2026. This is the checked-in delivery board, not a live process monitor. Update it at the start/end of each feature increment and when a verification result changes. Do not infer completion from the date alone.
 
-**Current focus:** Release preparation: UI polish, realtime chat and payments are separated into feature commits at the user's request. VNPAY Sandbox configuration is present locally and passes startup format validation; merchant authenticity/provider checkout remain unverified. Render Blueprint declares the three runtime-owned sandbox variables with sync:false, without secret values. Remote push, CI and production deployment must be verified separately. Public callback acceptance still requires backend Render Environment values and registered HTTPS callback URLs; local secrets are never uploaded through Git.
+**Dependency remediation:** effect 3.22.1 and ws 8.23.2 overrides, updated lockfiles and CI high-severity audit gates. Root/backend/frontend registry audits reported zero known vulnerabilities at verification. Database-backed rate limiting still puts rejected traffic on PostgreSQL. Edge filtering and Redis-backed shared limits remain planned. MFA, sensitive-action reauthentication and broader security event auditing remain separate work.
 
 ## Status legend and completion rule
 
@@ -90,4 +96,4 @@ Local documentation verification passed: `npm run docs:check -- --self-test` (45
 
 These are coherent modules, not permission to mark a full hotel system complete after one scaffold. Future endpoint names appear in OpenAPI only after their implementation is concrete and verified.
 
-Dependency audit gap: installation reported six high findings overall; production-only audit listed three package findings in the Prisma/config/effect chain. No forced upgrade was included; security triage remains open.
+Dependency audit update (11 December 2026): the previous six backend/three frontend high findings were resolved locally with targeted same-major dependency overrides. CI now runs `npm audit --audit-level=high` for all three package roots. A clean registry audit is not a penetration test or a guarantee against application vulnerabilities. Distributed rate-limit isolation, MFA and security monitoring remain open architecture/product work.

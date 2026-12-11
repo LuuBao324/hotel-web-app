@@ -14,6 +14,7 @@ const envSchema = z.object({
         }, 'WEB_ORIGIN must be an exact HTTP(S) origin without a trailing slash.')
         .default('http://127.0.0.1:5173'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    BIND_HOST: z.enum(['127.0.0.1', '0.0.0.0']).optional(),
     SERVE_FRONTEND: z
         .enum(['true', 'false'])
         .default('false')

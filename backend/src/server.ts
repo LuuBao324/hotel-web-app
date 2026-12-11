@@ -9,7 +9,7 @@ import { createConversationService } from './modules/conversations/conversations
 import { createIdentityService } from './modules/identity/identity.service.js';
 import { createPostgresRateLimiter } from './shared/postgres-rate-limit.js';
 
-const host = env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
+const host = env.BIND_HOST ?? (env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 const processors: { stop(): Promise<void> }[] = [];
 const server = createServer(app);
 const conversationService = createConversationService(prisma);

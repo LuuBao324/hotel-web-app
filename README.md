@@ -155,7 +155,7 @@ The formatting rules use four-space indentation, single quotes in JavaScript/Typ
 
 ## Running locally
 
-Install dependencies in the repository root, `frontend`, and `backend` using `npm install` in each directory. Keep their lockfiles. Start Docker Desktop, prepare PostgreSQL as below, then run the application commands in two separate terminals.
+For a containerized preview, follow the [local Docker instructions](docs/deployment.md#local-container-preview). For hot reload, install dependencies in the repository root, `frontend`, and `backend` using `npm install` in each directory. Keep their lockfiles. Start Docker Desktop, prepare PostgreSQL as below, then run the application commands in two separate terminals.
 
 ### Database setup
 
@@ -533,7 +533,7 @@ Frontend tests cover single-flight refresh, two simulated tabs, late responses, 
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes to any branch, pull requests targeting `main`, and manual dispatch. It uses Node.js 22.21.0 and installs dependencies with `npm ci` from the three committed lockfiles. The applications keep separate package installations; npm workspaces are not required for this workflow.
 
-Four independent jobs check shared Prettier formatting, type-check/build Vue and test checkout recovery and staff sessions, validate the Prisma schema and build/test the backend, and validate Docker Compose with the example environment file. Backend integration tests use a disposable PostgreSQL 18.7 service and apply migrations to their own temporary database. CI does not read development credentials or modify the local database. The frontend build includes its type check; ESLint is not configured yet.
+Four independent jobs check formatting, build and test Vue, validate Prisma and build/test Express, and build and smoke-test the Docker image. The Docker smoke test requests the rendered HTML shell and reads the PostgreSQL-backed catalogue. Backend integration tests apply migrations to an isolated PostgreSQL database. CI uses fixture credentials. Render's Blueprint builds the Dockerfile from the linked Git repository after CI passes.
 
 The workflow does not deploy anything. Its hosted execution must be verified after committing and pushing it to GitHub. Open the repository's **Actions** tab, select **CI**, then open a job and step to inspect its output. A local commit alone does not trigger GitHub Actions. If a pull request branch is pushed, both push and pull-request runs may appear.
 

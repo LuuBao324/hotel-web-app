@@ -53,7 +53,7 @@ See [OpenAPI security schemes](openapi.json) for the exact credential used by ea
 | ---------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- |
 | Render                       | Yes                   | One Node web service serves API and compiled Vue; Blueprint in `render.yaml`                   |
 | Neon                         | Yes                   | Durable hosted PostgreSQL via `DATABASE_URL`; never put real URLs in documentation             |
-| Docker Compose               | Local/CI PostgreSQL   | Only a database service, not a production application orchestrator                             |
+| Docker Compose               | Local/CI              | Database-only development setup plus a separate containerized app preview                      |
 | Render-managed ingress       | Yes                   | Managed HTTPS; the project has no Nginx container/configuration                                |
 | Redis                        | No                    | No Redis dependency, server, cache keys, distributed lock or queue                             |
 | BullMQ                       | No                    | Current jobs use PostgreSQL intent and leases                                                  |
@@ -109,3 +109,20 @@ VNPAY Sandbox uses Node crypto HMAC-SHA512 and native URL handling, without a ne
 SDK, Redis or queue. Startup validates opt-in sandbox merchant configuration.
 Only the fixed sandbox host is supported; IPN verifies signed data and records
 sandbox results separately from real money. See [payments](payments.md).
+
+## Dependency security maintenance
+
+Backend npm overrides pin effect 3.22.1 under @prisma/config and ws 8.23.2;
+frontend overrides pin engine.io-client's ws to 8.23.2. These resolve
+[GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw) and
+[GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+without changing the direct Prisma/Socket.IO versions. Keep overrides until
+upstream constraints admit patched releases and verify before removing them.
+CI runs `npm audit --audit-level=high` for root, backend and frontend, including
+development dependencies; registry errors fail the step rather than passing it.
+Registry audits do not verify authorization, deployment or resistance to abuse.
+
+The root Dockerfile builds both applications from their npm lockfiles on the
+same Node version as CI. The runtime serves Vue and Express together, with
+PostgreSQL as a separate service. Root Compose builds and runs the image locally.
+Git-backed Render builds it after CI passes. See [the deployment guide](deployment.md).

@@ -76,7 +76,10 @@ flowchart LR
     CLI --> Files[Ignored local mailbox files]
 ```
 
-Only PostgreSQL is defined in Compose. Redis and Nginx are not local services. Test databases are disposable, generated databases on loopback; tests do not migrate/reset Neon.
+The development Compose file starts PostgreSQL for host-run Vite and Express.
+The separate root Compose stack runs the Docker image and its own database.
+Redis and Nginx are not local services. Integration tests use disposable
+PostgreSQL databases on loopback.
 
 ## 4 Module diagram: inside Express
 
@@ -141,7 +144,7 @@ backend/
   tests/integration/         Real HTTP/PostgreSQL business tests
   scripts/                   Staff provisioning CLI; no public registration endpoint
 infra/compose/               Local PostgreSQL and example configuration
-infra/render/                Build script for the current deployment
+infra/render/                Native Node build script for rollback
 .github/workflows/           CI
 scripts/                     Repository documentation checks
 render.yaml                  Render Blueprint
@@ -197,7 +200,7 @@ The realtime increment attaches Socket.IO to the existing HTTP server at `/socke
 
 GitHub Actions checks formatting, frontend build/type checking and client tests, backend Prisma/build/PostgreSQL integration tests, Compose configuration and Render build-script syntax. The documentation coverage check added in this increment compares source route inventory and screens with OpenAPI and its screen/use-case matrix. It is a static completeness check, not proof of HTTP behavior.
 
-`render.yaml` deploys `main` after checks pass. The build compiles frontend/backend. The configured start command runs `prisma migrate deploy` and starts Express; this describes the current single service, not a safe multi-replica migration runner. The health endpoint is liveness only and does not prove database readiness or email provider health. Actual production operation checks are tracked separately from local/CI tests.
+`render.yaml` configures Git-backed Docker deployment from `main` after checks pass. The image compiles Vue and Express in a build stage. The runtime starts as a non-root user and runs `prisma migrate deploy` before Express. This release model assumes a single application instance. The health endpoint confirms liveness; the container smoke check also reads the database-backed catalogue. Actual production operation checks are tracked separately from local and CI tests.
 
 ## Portfolio review
 
@@ -216,7 +219,11 @@ Staff and verified guest booking routes delegate to its services; provider IPN
 uses a separate public route authenticated by HMAC, not a browser session.
 Collections/refund records serialize on the booking row and increment its reviewed
 version; sandbox callbacks serialize on the same row without changing inventory
-or real collections. The return route redirects to `/payment-result` without
-settling money or forwarding provider fields. No hold/queue/service is introduced.
+or real collections. The return route redirects to `/payment-result`; a valid signature permits an attempt UUID fragment for tab correlation. IPN owns settlement. No hold/queue/service is introduced.
 The provider boundary remains the fixed VNPAY Sandbox endpoint; real activation,
 provider refunds and invoices are outside this increment. See [payments](payments.md).
+
+Booking confirmation passes its reference through navigation state and keeps the just-entered email in memory for prefill. Management authorization
+still requires a one-time verification exchange scoped to that booking.
+The guest page refreshes pending sandbox status when the original tab regains
+focus. The return screen requests status over a same-origin BroadcastChannel scoped to the attempt; the original authorized tab reads PostgreSQL-backed status through the existing API. The channel carries only the status and review flag.

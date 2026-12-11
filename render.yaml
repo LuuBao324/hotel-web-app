@@ -1,13 +1,13 @@
 services:
     - type: web
       name: serein-hotel
-      runtime: node
+      runtime: docker
       plan: free
       region: singapore
       branch: main
       autoDeployTrigger: checksPass
-      buildCommand: bash infra/render/build.sh
-      startCommand: cd backend && npm run db:migrate && npm start
+      dockerfilePath: ./Dockerfile
+      dockerContext: .
       healthCheckPath: /api/v1/health
       envVars:
           - key: NODE_ENV
