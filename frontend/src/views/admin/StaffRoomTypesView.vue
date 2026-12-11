@@ -233,7 +233,7 @@ onScopeDispose(() => {
             <header class="catalogue-heading">
                 <div>
                     <p class="eyebrow">THE SHAPE OF A STAY</p>
-                    <h1>Rooms, <em>considered.</em></h1>
+                    <h1>Room types.</h1>
                     <p>Manage the catalogue. Keep every future stay in mind.</p>
                 </div>
                 <button

@@ -58,6 +58,7 @@ defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableR
             </p>
             <RouterLink
                 class="text-link"
+                :aria-label="`Explore ${room.name}`"
                 :to="{
                     name: 'room-detail',
                     params: { id: room.id },

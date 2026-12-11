@@ -84,7 +84,7 @@ async function checkStay(query: StayQuery): Promise<void> {
             >
         </div>
         <div v-else-if="isLoading" class="detail-loading" role="status">
-            <span class="loading-spinner"></span>
+            <span class="loading-spinner" aria-hidden="true"></span>
             <p>Preparing your quiet corner…</p>
         </div>
         <div v-else-if="errorMessage" class="empty-state" role="alert">

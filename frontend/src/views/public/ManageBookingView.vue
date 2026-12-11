@@ -66,11 +66,12 @@ async function requestLink() {
         :aria-busy="state.busy || availability.status.value === 'loading'"
     >
         <nav class="breadcrumbs" aria-label="Breadcrumb">
-            <RouterLink :to="{ name: 'home' }">Home</RouterLink><span>/</span><span>Your stay</span>
+            <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
+            ><span aria-current="page">Your stay</span>
         </nav>
         <header class="manage-heading">
             <p class="eyebrow">YOUR STAY, AT YOUR PACE</p>
-            <h1>A little clarity.<br /><em>A little peace of mind.</em></h1>
+            <h1>Your <em>booking.</em></h1>
             <p>Find the details of your stay. Make room for a change, if plans have changed.</p>
         </header>
 

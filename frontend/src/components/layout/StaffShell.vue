@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { RouterLink, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useStaffSession } from '../../stores/staff-session';
 
 const session = useStaffSession();
 const router = useRouter();
+const route = useRoute();
 async function signOut(): Promise<void> {
     await session.logout();
     await router.replace({ name: 'staff-login' });
@@ -22,25 +23,7 @@ async function signOut(): Promise<void> {
                 ><span class="wordmark-location">SAIGON</span></RouterLink
             >
             <span class="staff-area-label">STAFF AREA</span>
-            <nav aria-label="Staff navigation">
-                <RouterLink
-                    v-if="session.authenticated"
-                    :to="{ name: 'staff-physical-rooms' }"
-                    class="text-link"
-                    >Physical rooms</RouterLink
-                >
-                <RouterLink
-                    v-if="session.authenticated"
-                    :to="{ name: 'staff-conversations' }"
-                    class="text-link"
-                    >Conversations</RouterLink
-                >
-                <RouterLink
-                    v-if="session.authenticated"
-                    :to="{ name: 'staff-home' }"
-                    class="text-link"
-                    >Overview</RouterLink
-                >
+            <div class="staff-header-actions">
                 <RouterLink :to="{ name: 'home' }" class="text-link">Hotel website</RouterLink>
                 <button
                     v-if="session.authenticated"
@@ -50,12 +33,30 @@ async function signOut(): Promise<void> {
                 >
                     Sign out
                 </button>
-            </nav>
+            </div>
         </header>
+        <nav v-if="session.authenticated" class="staff-navigation" aria-label="Staff navigation">
+            <RouterLink :to="{ name: 'staff-home' }">Overview</RouterLink>
+            <RouterLink :to="{ name: 'staff-bookings' }">Reservations</RouterLink>
+            <RouterLink :to="{ name: 'staff-physical-rooms' }">Physical rooms</RouterLink>
+            <RouterLink
+                v-if="session.state.staff?.role === 'ADMIN'"
+                :to="{ name: 'staff-room-types' }"
+                :class="{ 'is-current-section': route.name === 'staff-calendar' }"
+                :aria-current="
+                    route.name === 'staff-calendar'
+                        ? 'location'
+                        : route.name === 'staff-room-types'
+                          ? 'page'
+                          : undefined
+                "
+                >Room types &amp; rates</RouterLink
+            >
+            <RouterLink :to="{ name: 'staff-conversations' }">Conversations</RouterLink>
+        </nav>
         <slot />
         <footer class="staff-footer">
-            <span>Serein Saigon · Staff workspace</span
-            ><span>A fictional hotel portfolio project.</span>
+            <span>Serein Saigon · Staff workspace</span>
         </footer>
     </div>
 </template>

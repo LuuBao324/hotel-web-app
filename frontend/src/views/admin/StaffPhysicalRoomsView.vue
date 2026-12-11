@@ -241,7 +241,7 @@ onScopeDispose(() => {
             <header class="catalogue-heading">
                 <div>
                     <p class="eyebrow">BEHIND EVERY STAY</p>
-                    <h1>A place for <em>every room.</em></h1>
+                    <h1>Physical rooms.</h1>
                     <p>Keep room numbers, floors and room types in order.</p>
                 </div>
                 <button

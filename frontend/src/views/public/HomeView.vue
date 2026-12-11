@@ -177,10 +177,19 @@ watch(
                     </button>
                 </div>
                 <div v-else-if="visibleRooms.length === 0" class="empty-state">
-                    <span class="eyebrow">A DIFFERENT DAY, PERHAPS?</span>
-                    <h3>A little change of plans.</h3>
-                    <p>No rooms match this stay. Try another date or a smaller party.</p>
-                    <a href="#plan-stay" class="button button-dark">Change your dates</a>
+                    <template v-if="hasSearched">
+                        <span class="eyebrow">A DIFFERENT DAY, PERHAPS?</span>
+                        <h3>A little change of plans.</h3>
+                        <p>No rooms match this stay. Try another date or a smaller party.</p>
+                        <a href="#plan-stay" class="button button-dark">Change your dates</a>
+                    </template>
+                    <template v-else>
+                        <h3>Our rooms are not listed yet.</h3>
+                        <p>Please check again shortly for our available room types.</p>
+                        <button type="button" class="button button-dark" @click="retry">
+                            Refresh rooms
+                        </button>
+                    </template>
                 </div>
                 <div v-else class="room-grid">
                     <RoomCard

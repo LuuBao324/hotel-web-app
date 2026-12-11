@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue';
+import { reactive, ref, useId, watch } from 'vue';
 import type { StayQuery } from '../../types/availability';
 import { addDays, defaultStay, hotelToday } from '../../utils/stay';
 
@@ -7,6 +7,7 @@ const props = defineProps<{ initial?: StayQuery; loading?: boolean; compact?: bo
 const emit = defineEmits<{ search: [query: StayQuery] }>();
 const form = reactive<StayQuery>({ ...(props.initial ?? defaultStay()) });
 const error = ref('');
+const errorId = useId();
 watch(
     () => props.initial,
     (value) => {
@@ -43,7 +44,13 @@ function submit(): void {
 </script>
 
 <template>
-    <form class="stay-search" :class="{ 'stay-search-compact': compact }" @submit.prevent="submit">
+    <form
+        class="stay-search"
+        :class="{ 'stay-search-compact': compact }"
+        aria-label="Search room availability"
+        :aria-describedby="error ? errorId : undefined"
+        @submit.prevent="submit"
+    >
         <div class="stay-search-fields">
             <label class="stay-field"
                 ><span class="field-label">CHECK-IN</span
@@ -78,6 +85,6 @@ function submit(): void {
                 >{{ loading ? 'Checking your dates' : 'Check availability' }}
             </button>
         </div>
-        <p v-if="error" class="search-validation" role="alert">{{ error }}</p>
+        <p v-if="error" :id="errorId" class="search-validation" role="alert">{{ error }}</p>
     </form>
 </template>

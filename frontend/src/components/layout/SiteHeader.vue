@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue';
+import { nextTick, ref, watch, onMounted } from 'vue';
 import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
 import { RouterLink, useRoute } from 'vue-router';
 
 const menuOpen = ref(false);
+const menuToggle = ref<HTMLButtonElement | null>(null);
+async function closeMenu(): Promise<void> {
+    menuOpen.value = false;
+    await nextTick();
+    menuToggle.value?.focus();
+}
 const guestManagement = useGuestManagementAvailability();
 onMounted(() => {
     void guestManagement.load();
@@ -19,7 +25,7 @@ watch(
 
 <template>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <header class="site-header" @keydown.esc="menuOpen = false">
+    <header class="site-header" @keydown.esc="menuOpen && closeMenu()">
         <div class="header-inner">
             <RouterLink :to="{ name: 'home' }" class="wordmark" aria-label="Serein Saigon home">
                 serein<span class="wordmark-dot">.</span>
@@ -45,6 +51,7 @@ watch(
                     >Find your stay</RouterLink
                 >
                 <button
+                    ref="menuToggle"
                     class="menu-toggle"
                     type="button"
                     :aria-expanded="menuOpen"

@@ -77,7 +77,7 @@ void load(true);
         <main id="main-content" class="staff-home page-width">
             <header class="staff-welcome">
                 <p class="eyebrow">THE SEREIN WORKSPACE</p>
-                <h1>A good day<br />starts <em>here.</em></h1>
+                <h1>Front desk overview.</h1>
                 <p>A clear view of the stays ahead. One thoughtful detail at a time.</p>
             </header>
             <form class="operations-toolbar" @submit.prevent="load()">

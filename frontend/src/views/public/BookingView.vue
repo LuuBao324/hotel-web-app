@@ -291,12 +291,12 @@ function startAnotherStay(): void {
         </section>
         <template v-else>
             <nav class="breadcrumbs" aria-label="Breadcrumb">
-                <RouterLink :to="{ name: 'home' }">Home</RouterLink><span>/</span
-                ><span>Reserve your stay</span>
+                <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
+                ><span aria-current="page">Reserve your stay</span>
             </nav>
             <header class="checkout-heading">
                 <p class="eyebrow">YOUR QUIET CORNER AWAITS</p>
-                <h1>A few details.<br /><em>Then, exhale.</em></h1>
+                <h1>Review your <em>stay.</em></h1>
                 <p>One room. Your whole stay. Payment at the hotel.</p>
             </header>
             <div v-if="!pending && (!stay || roomId === null)" class="empty-state">
@@ -327,6 +327,56 @@ function startAnotherStay(): void {
                 >
             </div>
             <div v-else class="checkout-layout">
+                <aside v-if="summaryStay" class="checkout-summary" aria-label="Your stay summary">
+                    <img
+                        :src="roomImage(summaryName).src"
+                        :srcset="roomImage(summaryName).srcset"
+                        sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 700px) calc(100vw - 64px), (max-width: 900px) calc((100vw - 99px) / 2), (max-width: 1100px) calc((100vw - 149px) * 0.425), (max-width: 1392px) calc((100vw - 197px) * 0.425), 508px"
+                        :alt="`Illustrative ${summaryName}`"
+                        width="1536"
+                        :height="roomImage(summaryName).height"
+                        loading="lazy"
+                        decoding="async"
+                    />
+                    <div class="checkout-summary-content">
+                        <p class="eyebrow">YOUR STAY AT SEREIN</p>
+                        <h2>{{ summaryName }}</h2>
+                        <dl class="room-facts">
+                            <div>
+                                <dt>Arrival</dt>
+                                <dd>{{ formatDate(summaryStay.checkIn) }}</dd>
+                            </div>
+                            <div>
+                                <dt>Departure</dt>
+                                <dd>{{ formatDate(summaryStay.checkOut) }}</dd>
+                            </div>
+                            <div>
+                                <dt>Guests</dt>
+                                <dd>{{ summaryStay.guests }} · one room</dd>
+                            </div>
+                        </dl>
+                        <dl v-if="!pending && room" class="nightly-breakdown">
+                            <div v-for="night in room.nightlyRates" :key="night.date">
+                                <dt>{{ formatDate(night.date) }}</dt>
+                                <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
+                            </div>
+                        </dl>
+                        <div class="stay-total">
+                            <span>Total for your stay</span
+                            ><strong>{{ money(summaryTotal) }} <small>VND</small></strong>
+                        </div>
+                        <p class="checkout-note">
+                            Local demo: the total is the sum of nightly room rates. No additional
+                            taxes, fees or extras are calculated.
+                        </p>
+                        <RouterLink v-if="!pending" class="text-link" :to="detailLink"
+                            >Change your stay</RouterLink
+                        >
+                        <p v-if="pending && summaryPolicy" class="checkout-note">
+                            Accepted terms: {{ summaryPolicy.terms }}.
+                        </p>
+                    </div>
+                </aside>
                 <section class="checkout-form-section">
                     <template v-if="pending">
                         <h2>
@@ -417,56 +467,6 @@ function startAnotherStay(): void {
                         </p>
                     </form>
                 </section>
-                <aside v-if="summaryStay" class="checkout-summary" aria-label="Your stay summary">
-                    <img
-                        :src="roomImage(summaryName).src"
-                        :srcset="roomImage(summaryName).srcset"
-                        sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 700px) calc(100vw - 64px), (max-width: 900px) calc((100vw - 99px) / 2), (max-width: 1100px) calc((100vw - 149px) * 0.425), (max-width: 1392px) calc((100vw - 197px) * 0.425), 508px"
-                        :alt="`Illustrative ${summaryName}`"
-                        width="1536"
-                        :height="roomImage(summaryName).height"
-                        loading="lazy"
-                        decoding="async"
-                    />
-                    <div class="checkout-summary-content">
-                        <p class="eyebrow">YOUR STAY AT SEREIN</p>
-                        <h2>{{ summaryName }}</h2>
-                        <dl class="room-facts">
-                            <div>
-                                <dt>Arrival</dt>
-                                <dd>{{ formatDate(summaryStay.checkIn) }}</dd>
-                            </div>
-                            <div>
-                                <dt>Departure</dt>
-                                <dd>{{ formatDate(summaryStay.checkOut) }}</dd>
-                            </div>
-                            <div>
-                                <dt>Guests</dt>
-                                <dd>{{ summaryStay.guests }} · one room</dd>
-                            </div>
-                        </dl>
-                        <dl v-if="!pending && room" class="nightly-breakdown">
-                            <div v-for="night in room.nightlyRates" :key="night.date">
-                                <dt>{{ formatDate(night.date) }}</dt>
-                                <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
-                            </div>
-                        </dl>
-                        <div class="stay-total">
-                            <span>Total for your stay</span
-                            ><strong>{{ money(summaryTotal) }} <small>VND</small></strong>
-                        </div>
-                        <p class="checkout-note">
-                            Local demo: the total is the sum of nightly room rates. No additional
-                            taxes, fees or extras are calculated.
-                        </p>
-                        <RouterLink v-if="!pending" class="text-link" :to="detailLink"
-                            >Change your stay</RouterLink
-                        >
-                        <p v-if="pending && summaryPolicy" class="checkout-note">
-                            Accepted terms: {{ summaryPolicy.terms }}.
-                        </p>
-                    </div>
-                </aside>
             </div>
         </template>
     </main>

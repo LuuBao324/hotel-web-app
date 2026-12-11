@@ -94,6 +94,19 @@ const cancellationSuccess = ref('');
 const loaded = ref(false);
 const error = ref('');
 const detailHeading = ref<HTMLHeadingElement | null>(null);
+const listHeading = ref<HTMLHeadingElement | null>(null);
+let detailTrigger: HTMLElement | null = null;
+async function showBooking(id: string, event: MouseEvent): Promise<void> {
+    if (event.currentTarget instanceof HTMLElement) detailTrigger = event.currentTarget;
+    await open(id);
+}
+async function closeDetail(): Promise<void> {
+    selected.value = null;
+    await nextTick();
+    if (detailTrigger?.isConnected && !detailTrigger.hasAttribute('disabled'))
+        detailTrigger.focus();
+    else listHeading.value?.focus();
+}
 const errorBanner = ref<HTMLDivElement | null>(null);
 let alive = true;
 onScopeDispose(() => {
@@ -251,8 +264,8 @@ void load();
             <header class="catalogue-heading">
                 <div>
                     <p class="eyebrow">BEHIND EVERY STAY</p>
-                    <h1>The arrivals book.</h1>
-                    <p>Find a stay. Review what was agreed.</p>
+                    <h1>Reservations.</h1>
+                    <p>Find a booking, review its agreement and manage the stay.</p>
                 </div>
             </header>
             <div v-if="error" ref="errorBanner" class="form-error" role="alert" tabindex="-1">
@@ -296,7 +309,7 @@ void load();
                             date range. Contact details appear only when you open a booking.
                         </p>
                         <button class="button button-dark" type="submit">
-                            {{ busy ? 'Loading…' : 'Search / refresh bookings' }}
+                            {{ busy ? 'Loading…' : 'Search bookings' }}
                         </button>
                     </fieldset>
                 </form>
@@ -307,7 +320,15 @@ void load();
                     search to apply a new range.
                 </p>
                 <div class="staff-bookings-layout">
-                    <section aria-label="Bookings" class="booking-list">
+                    <section aria-label="Bookings" class="booking-list" :aria-busy="busy">
+                        <header class="booking-list-heading">
+                            <h2 ref="listHeading" tabindex="-1">Booking results</h2>
+                            <span v-if="loaded"
+                                >{{ bookings.length }} loaded{{
+                                    nextCursor ? ' · more available' : ''
+                                }}</span
+                            >
+                        </header>
                         <p v-if="busy" role="status">Loading booking information…</p>
                         <p
                             v-else-if="loaded && !bookings.length"
@@ -343,7 +364,7 @@ void load();
                                     class="text-link"
                                     :disabled="busy || cancelling"
                                     :aria-label="`View booking ${booking.reference}`"
-                                    @click="open(booking.id)"
+                                    @click="showBooking(booking.id, $event)"
                                 >
                                     View details
                                 </button>
@@ -365,6 +386,13 @@ void load();
                     >
                         <header class="booking-detail-header">
                             <div>
+                                <button
+                                    class="text-link booking-detail-back"
+                                    :disabled="busy || cancelling"
+                                    @click="closeDetail"
+                                >
+                                    ← Back to results
+                                </button>
                                 <p class="eyebrow">RESERVATION DETAILS</p>
                                 <h2 id="booking-detail-title" ref="detailHeading" tabindex="-1">
                                     {{ selected.guestName }}
@@ -375,7 +403,7 @@ void load();
                                 class="booking-detail-close"
                                 :disabled="busy || cancelling"
                                 aria-label="Close booking details"
-                                @click="selected = null"
+                                @click="closeDetail"
                             >
                                 <span aria-hidden="true">×</span>
                             </button>

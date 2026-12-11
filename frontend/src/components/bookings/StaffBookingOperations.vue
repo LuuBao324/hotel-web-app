@@ -312,12 +312,15 @@ async function submit() {
                     v-for="item in actions"
                     :key="item.id"
                     class="stay-action-card"
-                    :class="{ 'is-caution': item.id === 'NO_SHOW' || item.id === 'UNASSIGN_ROOM' }"
+                    :class="{
+                        'is-caution': item.id === 'NO_SHOW' || item.id === 'UNASSIGN_ROOM',
+                        'is-primary': item.id === 'CHECK_IN' || item.id === 'CHECK_OUT',
+                    }"
                     :disabled="busy || disabled || session.busy || stale || item.blocked"
                     @click="chooseAction(item.id)"
                 >
                     <span class="stay-action-title"
-                        >{{ item.title }}<span aria-hidden="true">↗</span></span
+                        >{{ item.title }}<span aria-hidden="true">→</span></span
                     ><span class="stay-action-description">{{
                         item.blocked ? 'Assign a physical room first.' : item.description
                     }}</span>
@@ -350,6 +353,9 @@ async function submit() {
                 </p>
                 <form v-if="!pending" @submit.prevent="submit">
                     <fieldset :disabled="busy || disabled || session.busy || stale">
+                        <legend class="visually-hidden">
+                            Review and confirm {{ selectedAction.title }}
+                        </legend>
                         <template v-if="action === 'ASSIGN_ROOM'">
                             <div class="operation-room-heading">
                                 <h5>Choose a room</h5>
@@ -411,7 +417,9 @@ async function submit() {
                             <label
                                 ><span class="operation-field-label"
                                     >Reception note
-                                    <span class="field-optional">Required</span></span
+                                    <span class="field-optional"
+                                        >Required · up to 300 characters</span
+                                    ></span
                                 ><textarea
                                     v-model="reason"
                                     required

@@ -150,7 +150,7 @@ void load();
                             /></label>
                         </div>
                         <button class="button button-dark" type="submit">
-                            {{ busy ? 'Working…' : 'Load / reload calendar' }}
+                            {{ busy ? 'Working…' : 'Load calendar' }}
                         </button>
                     </fieldset>
                 </form>
@@ -167,6 +167,12 @@ void load();
                             aria-label="Scroll nightly calendar"
                         >
                             <table class="calendar-table">
+                                <caption class="visually-hidden">
+                                    Nightly rates and sales inventory for
+                                    {{
+                                        calendar.room.name
+                                    }}; end date excluded.
+                                </caption>
                                 <thead>
                                     <tr>
                                         <th scope="col">Night</th>

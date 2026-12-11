@@ -52,7 +52,7 @@ async function signIn(): Promise<void> {
             </section>
             <section class="staff-login-form" aria-labelledby="staff-login-title">
                 <p class="eyebrow">WELCOME BACK</p>
-                <h2 id="staff-login-title">Make yourself<br /><em>at work.</em></h2>
+                <h2 id="staff-login-title">Staff sign in.</h2>
                 <p>Sign in with your hotel staff account.</p>
                 <div
                     v-if="session.state.message"
