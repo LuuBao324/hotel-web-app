@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { onMounted, onScopeDispose, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import { useStaffSession } from '../../stores/staff-session';
+import {
+    createChatRealtime,
+    createChatUpdateQueue,
+    createTypingPulse,
+    chatConnectionLabel,
+    type ChatConnection,
+} from '../../services/chat-realtime';
 import {
     chatCapability,
     staffConversationsApi,
@@ -22,6 +29,8 @@ const nextCursor = ref<string | null>(null);
 const expanded = ref(false);
 const selected = ref<Conversation | null>(null);
 const messages = ref<ChatMessage[]>([]);
+const history = ref<HTMLDivElement | null>(null);
+const nearBottom = ref(true);
 const canReply = ref(false);
 const draft = ref('');
 const error = ref('');
@@ -30,10 +39,61 @@ const pending = ref<{ id: string; content: string } | null>(null);
 let alive = true;
 let version = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
+const connection = ref<ChatConnection>('connecting');
+let realtime: ReturnType<typeof createChatRealtime> | undefined;
+const typingGuests = ref<Record<string, boolean>>({});
+const guestTyping = computed(() =>
+    Boolean(selected.value && typingGuests.value[selected.value.id]),
+);
+function trackScroll() {
+    const element = history.value;
+    if (element)
+        nearBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+}
+watch(
+    () => [selected.value?.id, messages.value.length, guestTyping.value] as const,
+    async ([id], previous) => {
+        if (!nearBottom.value && id === previous?.[0]) return;
+        await nextTick();
+        if (history.value) history.value.scrollTop = history.value.scrollHeight;
+    },
+);
+const typingPulse = createTypingPulse((typing) => {
+    if (selected.value) realtime?.typing(selected.value.id, typing);
+});
+function onDraftInput(event: Event) {
+    if (event.target instanceof HTMLTextAreaElement)
+        typingPulse.input(Boolean(event.target.value.trim()));
+}
+watch(canReply, (value) => {
+    if (!value) typingPulse.stop();
+});
+let lastReconciliation = 0;
+const updates = createChatUpdateQueue(
+    () => refresh(),
+    () => busy.value || !permitted() || !enabled.value,
+);
+watch(busy, () => updates.resume());
+function reconcileVisible() {
+    if (document.visibilityState !== 'visible') return;
+    const interval = connection.value === 'connected' ? 60000 : 8000;
+    if (Date.now() - lastReconciliation >= interval) {
+        lastReconciliation = Date.now();
+        updates.request();
+    }
+}
+function onVisibility() {
+    if (document.visibilityState === 'visible') {
+        lastReconciliation = 0;
+        reconcileVisible();
+    }
+}
 function permitted() {
     return alive && session.authenticated && session.state.staff?.id === actorId;
 }
 function clear() {
+    typingPulse.stop();
+    typingGuests.value = {};
     version++;
     conversations.value = [];
     selected.value = null;
@@ -47,6 +107,7 @@ watch(
     () => [session.state.status, session.state.staff?.id],
     () => {
         if (!permitted()) {
+            realtime?.stop();
             clear();
             if (!session.busy) void router.replace({ name: 'staff-login' });
         }
@@ -126,6 +187,7 @@ async function loadOlder() {
 }
 async function open(id: string) {
     if (busy.value || pending.value || !permitted()) return;
+    typingPulse.stop();
     busy.value = true;
     error.value = '';
     const current = ++version;
@@ -143,6 +205,7 @@ async function open(id: string) {
 }
 async function send() {
     if (busy.value || !selected.value || !canReply.value || !permitted()) return;
+    typingPulse.stop();
     if (!pending.value) {
         const content = draft.value.trim();
         if (!content) return;
@@ -190,6 +253,7 @@ async function close() {
 }
 async function changeFilter() {
     if (pending.value) return;
+    typingPulse.stop();
     conversations.value = [];
     hasMore.value = false;
     nextCursor.value = null;
@@ -205,13 +269,32 @@ onMounted(async () => {
     enabled.value = await chatCapability();
     if (!alive) return;
     await refresh();
-    timer = setInterval(() => {
-        if (document.visibilityState === 'visible') void refresh();
-    }, 8000);
+    if (!alive || !enabled.value || !permitted()) return;
+    realtime = createChatRealtime(
+        async () => {
+            if (!permitted()) throw new Error('Staff session changed.');
+            return session.authorized(async (token) => ({ kind: 'STAFF' as const, token }));
+        },
+        () => updates.request(),
+        (value) => {
+            connection.value = value;
+        },
+        undefined,
+        (notice) => {
+            if (notice.sender !== 'GUEST') return;
+            if (notice.typing) typingGuests.value[notice.conversationId] = true;
+            else delete typingGuests.value[notice.conversationId];
+        },
+    );
+    timer = setInterval(reconcileVisible, 8000);
+    document.addEventListener('visibilitychange', onVisibility);
 });
 onScopeDispose(() => {
     alive = false;
     clear();
+    realtime?.stop();
+    updates.stop();
+    document.removeEventListener('visibilitychange', onVisibility);
     if (timer) clearInterval(timer);
 });
 </script>
@@ -220,10 +303,13 @@ onScopeDispose(() => {
         <main id="main-content" class="staff-home page-width">
             <header class="staff-welcome">
                 <p class="eyebrow">THE SEREIN CONVERSATIONS</p>
-                <h1>A little help.<br /><em>A human touch.</em></h1>
+                <h1>Guest conversations.</h1>
                 <p>
-                    Guest messages for the hotel team. Refreshes every eight seconds while this page
-                    is visible.
+                    {{
+                        connection === 'connected'
+                            ? 'Guest messages update as they arrive.'
+                            : 'Connecting live updates. Messages are still checked automatically.'
+                    }}
                 </p>
             </header>
             <p v-if="enabled === null" role="status">Checking chat availability…</p>
@@ -243,7 +329,11 @@ onScopeDispose(() => {
                             <option value="OPEN">Open</option>
                             <option value="CLOSED">Closed</option>
                         </select></label
-                    ><button
+                    >
+                    <p class="chat-connection-status" role="status">
+                        {{ chatConnectionLabel(connection) }}
+                    </p>
+                    <button
                         class="text-link"
                         :disabled="busy"
                         @click="
@@ -286,7 +376,11 @@ onScopeDispose(() => {
                             order.
                         </p>
                     </section>
-                    <section class="staff-chat-thread" aria-label="Selected conversation">
+                    <section
+                        class="staff-chat-thread"
+                        :class="{ 'is-empty': !selected }"
+                        aria-label="Selected conversation"
+                    >
                         <template v-if="selected">
                             <header>
                                 <h2>{{ selected.displayName }}</h2>
@@ -297,10 +391,12 @@ onScopeDispose(() => {
                                 to access a reservation.
                             </p>
                             <div
+                                ref="history"
                                 class="chat-history"
                                 role="log"
                                 aria-live="polite"
                                 aria-label="Messages"
+                                @scroll="trackScroll"
                             >
                                 <article
                                     v-for="message in messages"
@@ -317,6 +413,12 @@ onScopeDispose(() => {
                                     }}</strong>
                                     <p>{{ message.content }}</p>
                                 </article>
+                                <p v-if="guestTyping && canReply" class="chat-typing" role="status">
+                                    <span class="chat-typing-dots" aria-hidden="true"
+                                        ><i></i><i></i><i></i
+                                    ></span>
+                                    <span class="sr-only">Composing a message…</span>
+                                </p>
                             </div>
                             <form v-if="canReply" class="chat-composer" @submit.prevent="send">
                                 <label class="sr-only" for="staff-chat-reply">Reply to guest</label
@@ -328,6 +430,7 @@ onScopeDispose(() => {
                                     :disabled="busy || Boolean(pending)"
                                     required
                                     placeholder="Write a thoughtful reply…"
+                                    @input="onDraftInput"
                                 ></textarea
                                 ><button
                                     class="button button-dark"
@@ -349,9 +452,12 @@ onScopeDispose(() => {
                                 Close conversation
                             </button>
                         </template>
-                        <p v-else class="chat-disclosure">
-                            Choose a conversation to read and reply.
-                        </p>
+                        <div v-else class="chat-selection-empty">
+                            <h2>Your guest conversations.</h2>
+                            <p>
+                                Choose a conversation from the inbox to read its messages and reply.
+                            </p>
+                        </div>
                     </section>
                 </div>
             </template>

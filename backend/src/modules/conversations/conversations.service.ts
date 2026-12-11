@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
+import { publishConversationChange } from './conversations.events.js';
 
 type Actor = { kind: 'GUEST'; token: string } | { kind: 'STAFF'; staffId: string };
 const publicFields = {
@@ -56,6 +57,34 @@ async function authorize(tx: Prisma.TransactionClient, id: string, actor: Actor,
 }
 export function createConversationService(database: PrismaClient) {
     return {
+        async canType(conversationId: string, actor: Actor) {
+            return database.$transaction(async (tx) => {
+                const conversation = await authorize(tx, conversationId, actor);
+                const [clock] = await tx.$queryRaw<
+                    { now: Date }[]
+                >`SELECT clock_timestamp() AS now`;
+                return (
+                    conversation.status === 'OPEN' &&
+                    conversation.messageCount < 200 &&
+                    conversation.expiresAt > clock.now
+                );
+            });
+        },
+        async authorizeGuestSubscription(conversationId: string, token: string) {
+            return database.$transaction(async (tx) => {
+                const conversation = await authorize(tx, conversationId, { kind: 'GUEST', token });
+                const [clock] = await tx.$queryRaw<
+                    { now: Date }[]
+                >`SELECT clock_timestamp() AS now`;
+                const remainingMs = conversation.expiresAt.getTime() - clock.now.getTime();
+                if (remainingMs <= 0) denied();
+                return {
+                    conversationId: conversation.id,
+                    expiresAt: conversation.expiresAt,
+                    remainingMs,
+                };
+            });
+        },
         async create(displayName: string) {
             const id = randomUUID();
             const token = `hc1_${randomBytes(32).toString('base64url')}`;
@@ -132,7 +161,7 @@ export function createConversationService(database: PrismaClient) {
             );
         },
         async send(id: string, actor: Actor, input: { clientMessageId: string; content: string }) {
-            return database.$transaction(
+            const result = await database.$transaction(
                 async (tx) => {
                     const conversation = await authorize(tx, id, actor, true);
                     const existing = await tx.chatMessage.findUnique({
@@ -194,9 +223,11 @@ export function createConversationService(database: PrismaClient) {
                 },
                 { isolationLevel: 'ReadCommitted', maxWait: 5000, timeout: 10000 },
             );
+            publishConversationChange(id);
+            return result;
         },
         async close(id: string, actor: Actor) {
-            return database.$transaction(async (tx) => {
+            const result = await database.$transaction(async (tx) => {
                 await authorize(tx, id, actor, true);
                 await tx.$executeRaw`UPDATE conversations SET status='CLOSED',updated_at=GREATEST(updated_at,clock_timestamp()) WHERE id=${id}::uuid`;
                 return {
@@ -206,6 +237,8 @@ export function createConversationService(database: PrismaClient) {
                     }),
                 };
             });
+            publishConversationChange(id);
+            return result;
         },
     };
 }

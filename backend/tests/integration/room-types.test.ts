@@ -18,6 +18,7 @@ import { runBookingAccessChecks } from './booking-access.checks.js';
 import { runGuestCancellationChecks } from './guest-cancellation.checks.js';
 import { runStaffOverviewChecks } from './staff-overview.checks.js';
 import { runConversationChecks } from './conversations.checks.js';
+import { runRealtimeChecks } from './conversations-realtime.checks.js';
 import { runPhysicalRoomChecks } from './physical-rooms.checks.js';
 import { runBookingOperationsChecks } from './booking-operations.checks.js';
 import { runBookingChangesChecks } from './booking-changes.checks.js';
@@ -78,6 +79,14 @@ before(async () => {
     runPrisma(['migrate', 'deploy']);
 
     database = await import('../../src/config/database.js');
+    const [connection] = await database.prisma.$queryRaw<
+        { name: string }[]
+    >`SELECT current_database() AS name`;
+    assert.equal(
+        connection?.name,
+        testDatabase,
+        'Refusing fixture writes outside the isolated test database.',
+    );
     const published = await database.prisma.roomType.create({
         data: {
             slug: 'integration-published',
@@ -678,6 +687,10 @@ test('guest-management capability is public metadata without enabling private ro
 });
 test('hotel conversations protect guest sessions, staff access and ordered idempotent messages', async (context) => {
     await runConversationChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+
+test('realtime conversations enforce scoped subscriptions and recover persisted history', async (context) => {
+    await runRealtimeChecks(context, database.prisma);
 });
 
 test('physical-room directory protects permissions, unique numbers and concurrent edits', async (context) => {

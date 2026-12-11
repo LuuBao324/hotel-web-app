@@ -24,6 +24,15 @@ export function createIdentityService(database: PrismaClient, secret: string) {
 
     const rateLimit = createPostgresRateLimiter(database, secret);
 
+    async function currentStaff(staffId: string, allowedRoles: StaffRole[]) {
+        const staff = await database.staffUser.findUnique({
+            where: { id: staffId },
+            select: { ...publicStaff, isActive: true },
+        });
+        assertStaffPermissions(staff, allowedRoles);
+        return { id: staff.id, normalizedEmail: staff.normalizedEmail, role: staff.role };
+    }
+
     async function response(
         staff: { id: string; normalizedEmail: string; role: StaffRole },
         rawRefresh: string,
@@ -173,12 +182,12 @@ export function createIdentityService(database: PrismaClient, secret: string) {
 
         async authenticate(accessToken: string, allowedRoles: StaffRole[] = []) {
             const staffId = await tokens.subject(accessToken);
-            const staff = await database.staffUser.findUnique({
-                where: { id: staffId },
-                select: { ...publicStaff, isActive: true },
-            });
-            assertStaffPermissions(staff, allowedRoles);
-            return { id: staff.id, normalizedEmail: staff.normalizedEmail, role: staff.role };
+            return currentStaff(staffId, allowedRoles);
+        },
+        async authorizeRealtime(accessToken: string) {
+            const claims = await tokens.details(accessToken);
+            const staff = await currentStaff(claims.staffId, ['ADMIN', 'RECEPTIONIST']);
+            return { staffId: staff.id, expiresAt: claims.expiresAt };
         },
     };
 }

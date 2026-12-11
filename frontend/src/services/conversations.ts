@@ -1,4 +1,5 @@
 import { StaffApiError } from './staff-api.ts';
+import { createChatRealtime, type ChatConnection, type TypingNotice } from './chat-realtime.ts';
 export interface Conversation {
     id: string;
     displayName: string;
@@ -215,6 +216,7 @@ export function createGuestChatClient() {
     let id = '';
     let token = '';
     let generation = 0;
+    let updates: ReturnType<typeof createChatRealtime> | undefined;
     function access() {
         if (!id || !token)
             throw new ChatError(401, 'CHAT_ACCESS_DENIED', 'Start a conversation first.');
@@ -233,9 +235,35 @@ export function createGuestChatClient() {
             )
                 return invalid();
             const conversation = parseConversation(value.conversation);
+            updates?.stop();
             id = conversation.id;
             token = value.accessToken;
             return conversation;
+        },
+        subscribeUpdates(
+            changed: () => void,
+            status: (value: ChatConnection) => void,
+            typingChanged: (notice: TypingNotice) => void = () => {},
+        ) {
+            const session = access();
+            updates?.stop();
+            updates = createChatRealtime(
+                async () => ({ kind: 'GUEST', conversationId: session.id, token: session.token }),
+                (id) => {
+                    if (!id || id === session.id) changed();
+                },
+                status,
+                undefined,
+                (notice) => {
+                    if (notice.conversationId === session.id && notice.sender === 'STAFF')
+                        typingChanged(notice);
+                },
+            );
+            const subscription = updates;
+            return () => subscription.stop();
+        },
+        typing(typing: boolean) {
+            if (id) updates?.typing(id, typing);
         },
         async read(after: number) {
             const session = access();
@@ -269,8 +297,10 @@ export function createGuestChatClient() {
             if (!record(value)) return invalid();
             const closed = parseConversation(value.conversation);
             if (closed.id !== session.id || closed.status !== 'CLOSED') return invalid();
+            return closed;
         },
         reset() {
+            updates?.stop();
             generation++;
             id = '';
             token = '';

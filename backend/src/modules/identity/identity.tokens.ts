@@ -17,7 +17,32 @@ export function createAccessTokens(secret: string) {
     const key = new TextEncoder().encode(secret);
     const issuer = 'hotel-api';
     const audience = 'hotel-staff';
+    async function details(token: string) {
+        try {
+            const { payload } = await jwtVerify(token, key, {
+                algorithms: ['HS256'],
+                issuer,
+                audience,
+                typ: 'at+jwt',
+                requiredClaims: ['sub', 'iat', 'exp', 'jti'],
+                maxTokenAge: `${accessLifetimeSeconds}s`,
+            });
+            if (
+                payload.token_use !== 'staff_access' ||
+                typeof payload.sub !== 'string' ||
+                !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                    payload.sub,
+                ) ||
+                typeof payload.exp !== 'number'
+            )
+                throw new Error('Invalid staff subject.');
+            return { staffId: payload.sub, expiresAt: payload.exp * 1000 };
+        } catch {
+            throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+        }
+    }
     return {
+        details,
         async issue(staffId: string): Promise<string> {
             return new SignJWT({ token_use: 'staff_access' })
                 .setProtectedHeader({ alg: 'HS256', typ: 'at+jwt' })
@@ -30,28 +55,7 @@ export function createAccessTokens(secret: string) {
                 .sign(key);
         },
         async subject(token: string): Promise<string> {
-            try {
-                const { payload } = await jwtVerify(token, key, {
-                    algorithms: ['HS256'],
-                    issuer,
-                    audience,
-                    typ: 'at+jwt',
-                    requiredClaims: ['sub', 'iat', 'exp', 'jti'],
-                    maxTokenAge: `${accessLifetimeSeconds}s`,
-                });
-                if (
-                    payload.token_use !== 'staff_access' ||
-                    typeof payload.sub !== 'string' ||
-                    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-                        payload.sub,
-                    )
-                ) {
-                    throw new Error('Invalid staff subject.');
-                }
-                return payload.sub;
-            } catch {
-                throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
-            }
+            return (await details(token)).staffId;
         },
     };
 }
