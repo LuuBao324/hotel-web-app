@@ -2,6 +2,8 @@
 
 These instructions apply to the entire repository. Follow explicit user instructions first. This project is a learning portfolio intended for internship applications in January 2027.
 
+When a repository's documentation and its existing code disagree, follow the conventions used in the existing code, and in your final reply point out each inconsistency you found between the documentation and the code.
+
 ## 1 Working language and learning approach
 
 - Explain work and technical decisions to the user in Vietnamese unless requested otherwise.
@@ -24,7 +26,7 @@ These instructions apply to the entire repository. Follow explicit user instruct
 | Data access                       | Prisma, versioned migrations, explicit SQL where transaction locking requires it                      |
 | Validation                        | Zod at API input boundaries                                                                           |
 | Authentication                    | Short-lived JWT access tokens and rotating opaque refresh tokens; hashed refresh tokens in PostgreSQL |
-| Tests                             | Vitest; Supertest for API tests; real PostgreSQL for transaction tests                                |
+| Tests                             | Node.js test runner; real HTTP/PostgreSQL integration tests; client/session tests                     |
 | Package manager                   | npm; commit package-lock.json files                                                                   |
 | Local database                    | Docker Compose                                                                                        |
 
@@ -156,6 +158,8 @@ Do not add checkout holds merely because the old architecture contains them. Imm
 - Never claim deployment, successful tests, reliable payment handling, or security guarantees without evidence.
 
 ## 10 Change discipline
+
+- Maintain `docs/roadmap.md` at the start/end of each increment, including concrete blockers and verification limits. Keep the three primary documents, `docs/openapi.json` and `docs/api-contract.md` aligned when behavior changes. Run `npm run docs:check -- --self-test` for API/screen changes; the static coverage gate does not replace behavior tests.
 
 - Inspect the affected files and applicable instructions before editing. Preserve unrelated user work.
 - Keep each increment limited to the requested objective. Explain material stack or architecture changes before adopting them.

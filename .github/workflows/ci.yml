@@ -29,6 +29,7 @@ jobs:
                   cache-dependency-path: package-lock.json
             - run: npm ci
             - run: npm run format:check
+            - run: npm run docs:check -- --self-test
 
     frontend:
         name: Frontend build and session tests

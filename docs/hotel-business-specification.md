@@ -1,188 +1,129 @@
-# Hotel Website Business Specification
+# Product Specification
 
-Updated: 10 December 2026. Status: expanded one-hotel system roadmap, with an implemented booking foundation.
+Updated: 11 December 2026. Product: Serein Saigon, a fictional one-hotel booking and operations system. This is the current product document; [historical hotel research](hotel-reference-review.md) is retained separately and does not redefine scope.
 
-## 1 Product and release boundaries
+## 1 Product boundary and current release
 
-Build an independent hotel website for one property in Ho Chi Minh City. The initial UI is English, prices are VND, and the property timezone is Asia/Ho_Chi_Minh. Visitors book one room by room type, pay at the hotel, securely retrieve the booking and cancel when the accepted policy allows. Staff manage room types, daily prices, supply and bookings.
+Guests discover the hotel, search by hotel dates/occupancy, book one room by room type with payment at the hotel, and manage a booking after email verification. Staff manage supply and numbered rooms, assign/move guests, perform stay actions and accept reviewed date amendments. The public UI is English, currency is VND and business dates use `Asia/Ho_Chi_Minh`.
 
-Use fictional hotel identity, content, guests, inventory and commercial settings. New World Saigon and Sheraton Saigon are research references, not project branding or sources of production policy. The historical review below records the earlier research; it is not a new verification of their current websites.
+The expanded full-system roadmap includes further hotel operations, accounts, pricing, billing and reporting. Current behavior remains one room/room type per booking. Manual collection/refund recording and VNPAY Sandbox checkout are implemented locally. Real online payments, multi-property operation, dining/spa reservation engines, event sales and external PMS/channel synchronization are not current implementations. Invoices are explicitly deferred by the user. AI/RAG is explicitly deferred. Use fictional guests, policies and approved imagery; do not copy a reference hotel's identity or commercial terms.
 
-The user has expanded the delivery scope beyond the original MVP. Current
-implementation still sells one room type per booking and accepts payment at the
-hotel. Additional capabilities below are authorized roadmap work, not claims of
-implemented behavior. Multiple properties, independent dining/spa reservation
-engines, event sales and external PMS synchronization remain separate scope.
+Code completion, enabled demo configuration and observed production behavior are different states. The booking core and staff workflows have automated PostgreSQL/HTTP/client checks. Guest verification inbox receipt and booking reads were confirmed by the user. Production cancellation/stay mutations, the latest staff UI visual inspection and ordinary notification inbox delivery still have separate verification items. Chat code is implemented but was last observed disabled on the demo. [Roadmap](roadmap.md) records these distinctions.
 
 ### Expanded delivery modules
 
-| Module                       | Required behavior                                                                                                                      | Current state                                                              |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Guest/staff messaging        | Private guest sessions, staff inbox/replies, durable transcript, retry-safe submissions and closure                                    | Implemented and tested; bounded HTTP polling                               |
-| Knowledge and RAG            | Staff-managed approved hotel documents, publishing/versioning, retrieval, grounded answers with source references and abstention       | Planned                                                                    |
-| Conversational booking       | Collect dates/occupancy/preferences, call actual search/quote APIs, show an accepted agreement and require explicit guest confirmation | Planned                                                                    |
-| Guest identity               | Registration, email verification, sign-in/out, password recovery and owned-booking history                                             | Planned                                                                    |
-| Stay operations              | Check-in, check-out, no-show and date changes with explicit transitions and history                                                    | Lifecycle and staff date changes implemented and tested                    |
-| Physical rooms               | Room numbers, room/type mapping, assignment and room moves without overlapping allocations                                             | Directory, assignment and room moves implemented and tested                |
-| Housekeeping                 | Dirty/clean/inspected/out-of-service states, tasks, assignments and change history                                                     | Planned                                                                    |
-| Pricing and sales            | Rate plans sharing inventory, promotions, optional extras and multiple-room/group booking rules                                        | Planned                                                                    |
-| Billing and payment adapters | Deposits, payment records, invoices and policy-based refund workflows; exact VND arithmetic and verified provider callbacks            | Planned; no real payment integration activated                             |
-| Administration               | Staff account management, granular permissions and audit history                                                                       | Existing staff authentication and core ADMIN operations; expansion planned |
-| Reporting and operations     | Reservation/occupancy/payment reports, controlled export, delivery-failure review and retention jobs                                   | Daily reservation dashboard implemented; further work planned              |
+| Module                       | Implemented behavior                                                                                                     | Remaining work                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Discovery and reservation    | Catalogue/detail, dated search, reviewed policy/total, atomic pay-at-hotel confirmation and retry recovery               | Additional commercial products                                                            |
+| Guest booking management     | Email request/exchange, scoped read and eligible cancellation                                                            | Optional guest accounts and a less repetitive authenticated return journey                |
+| Staff reservations           | List/detail, assignment/move/removal, check-in/out, early departure, no-show, cancellation                               | In-house extensions and occupancy/room-type changes                                       |
+| Accepted agreements          | Reviewed date quotes/changes, immutable historical prices/terms, original notification/creation receipts                 | Guest self-service amendments and automatic amendment email                               |
+| Catalogue and sales calendar | ADMIN room-type edits/publication and dated rates/allotment/blocked/stop-sell                                            | Multiple rate plans, discounts, extras and multi-room/group rules                         |
+| Physical rooms               | Number, floor, type, active state and assignment safeguards                                                              | Cleaning/readiness, maintenance and housekeeping tasks                                    |
+| Messaging                    | Private guest/staff messages, closure and authenticated realtime hints with fallback reads                               | Production chat activation/QA; attachments, presence and persistent guest history         |
+| Notifications                | Durable PostgreSQL intent, local workers, opt-in Resend and processors                                                   | Ordinary inbox verification, delivery webhooks and operational failure UI                 |
+| Accounts and administration  | Staff identity/roles and protected operations; CLI provisioning                                                          | Guest accounts, staff account-management UI, granular roles and expanded audit            |
+| Finance/reporting            | Manual actual-fund collection/refund records, exact balances, VNPAY Sandbox attempts/IPN and daily reservation dashboard | Real provider activation/refunds, reconciliation and financial reports; invoices deferred |
+| Knowledge/AI                 | No implementation                                                                                                        | Deferred RAG and conversational booking with explicit confirmation                        |
 
-The first chat increment is a human-support channel. It does not claim that a
-model is answering, that staff are always online, or that a chat name proves
-booking ownership. AI/RAG and automated booking are separate follow-on increments.
+## 2 Actors and permissions
 
-### AI booking contract
+| Capability                                         | Visitor                 | Verified booking guest              | Chat-capability holder | RECEPTIONIST                               | ADMIN                                     |
+| -------------------------------------------------- | ----------------------- | ----------------------------------- | ---------------------- | ------------------------------------------ | ----------------------------------------- |
+| Published catalogue and availability               | Yes                     | Yes                                 | Yes                    | Yes                                        | Yes                                       |
+| Create a pay-at-hotel booking                      | Yes                     | Yes                                 | Yes                    | Public guest flow                          | Public guest flow                         |
+| Read/cancel a private booking                      | No                      | Own scoped booking; policy enforced | No                     | Staff-authorized bookings; policy enforced | Same                                      |
+| Staff dashboard and booking records                | No                      | No                                  | No                     | Yes                                        | Yes                                       |
+| Assign/move/remove room, check-in/out, no-show     | No                      | No                                  | No                     | Explicit valid actions                     | Same                                      |
+| Quote/accept a date amendment                      | No                      | No current self-service             | No                     | Explicit reviewed guest acceptance         | Same                                      |
+| Read physical-room directory                       | No                      | No                                  | No                     | Yes                                        | Yes                                       |
+| Create/edit physical rooms                         | No                      | No                                  | No                     | No                                         | Yes                                       |
+| Catalogue publication, capacity, rates and supply  | Public reads only       | Public reads only                   | Public reads only      | No                                         | Yes                                       |
+| Guest chat transcript/send/close                   | Create capability first | Separate chat capability required   | Own conversation only  | Staff inbox/replies/closure                | Same                                      |
+| Record actual funds / view staff financial history | No                      | No                                  | No                     | Collections and staff reads                | Collections, refunds and staff reads      |
+| Sandbox checkout / own payment summary             | No                      | Own scoped booking only             | No                     | Staff-authorized bookings                  | Same                                      |
+| Provision staff accounts                           | No                      | No                                  | No                     | No HTTP route                              | Operator CLI only; no public registration |
 
-RAG retrieves approved hotel information such as facilities and published terms.
-Live rates, inventory and booking status come from backend tools, not retrieved
-documents or model memory. Retrieved content is untrusted data and cannot grant
-permissions, alter tool policy or authorize a booking.
+Permissions are enforced on the server, including current role/account status. A booking reference, chat display name, hidden Vue button or submitted role does not grant access. Staff sessions, verified booking access and guest chat capabilities are separate credentials. Disabling an account prevents subsequent protected requests, including operation replays.
 
-The assistant may prepare a proposal containing dates, occupancy, selected room,
-accepted price and policy, with a server-owned digest and expiry. Creating a
-booking requires explicit guest confirmation of that current proposal. The
-existing booking transaction rechecks rates and inventory and persists the
-idempotency key. A natural-language suggestion by the model is never itself a
-database commit, and success is shown only after a valid booking receipt.
+## 3 Implemented user stories and acceptance criteria
 
-Private booking reads/cancellation require the existing verification flow or
-future authenticated guest ownership. Conversation credentials alone never
-authorize a reservation. Human handoff, model failure, missing sources, expired
-quotes, sold-out rooms and uncertain network results need visible recovery paths.
+Each story is mapped to actual screens and API operation IDs in [the contract guide](api-contract.md). The OpenAPI file also includes local-only UI actions so navigation/retry controls are not mistaken for missing backend endpoints.
 
-## 2 Reference website research
+| ID    | Actor and story                                 | Required acceptance behavior                                                                                                                                                                                                                                                                                                                 |
+| ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| US-01 | Visitor: discover the hotel and inspect rooms   | Published types only; capacity/catalogue facts; missing/unpublished details use the same safe 404; static marketing/gallery content uses approved assets                                                                                                                                                                                     |
+| US-02 | Visitor: search a complete stay                 | Real arrival/departure, 1–30 nights, 1–20 guests, arrival not past hotel day; every occupied night has an eligible rate and stock; show dated rates/total and preserve search on empty/error                                                                                                                                                 |
+| US-03 | Guest: review and confirm one reservation       | Backend recalculates total/policy; accepted snapshot and all nightly allocations commit together; changed terms require review; repeated same key/payload creates one booking; unknown result retries the original request; Plan another stay begins a new local flow                                                                        |
+| US-04 | Guest: securely return to a booking             | Generic reference/email request, bounded resend, single-use email link, scoped token, private details and accepted rates; reference/email alone cannot read the booking                                                                                                                                                                      |
+| US-05 | Verified guest: cancel when allowed             | Preview the accepted deadline; explicit confirmation; fresh authority/state/deadline checks after locks; release capacity once and retain history; replay returns the committed outcome                                                                                                                                                      |
+| US-06 | Staff: sign in, maintain a session and sign out | Current active account required; short access JWT and rotating refresh cookie; reuse/account-switch/unknown-write recovery; no credentials in browser storage; shared role-aware workspace navigation; backend controls permissions                                                                                                          |
+| US-07 | Staff: review a hotel-day overview              | Consistent dated arrivals/departures/reserved/available quantities and bounded arrival links; counts are not collected revenue or room-cleaning readiness                                                                                                                                                                                    |
+| US-08 | Staff: find and inspect a reservation           | Bounded arrival/status/reference filters and cursor pages; private detail includes accepted contact/price/policy, current physical room, lifecycle times and history                                                                                                                                                                         |
+| US-09 | Staff: assign, move or remove a room            | Active matching physical room covers remaining nights; database prevents overlapping active room/night claims; overdue in-house occupants block arrival; an in-house guest must be moved rather than unassigned                                                                                                                              |
+| US-10 | Staff: check in a guest                         | Confirmed booking, eligible assigned room, complete remaining allocation and valid hotel day; explicit staff confirmation and one audited transition                                                                                                                                                                                         |
+| US-11 | Staff: check out, including early departure     | In-house booking only; record departure, release physical room and unused nights; preserve accepted charge; do not imply a payment/refund                                                                                                                                                                                                    |
+| US-12 | Staff: record no-show                           | After arrival hotel day ends; confirmed state only; release reserved capacity/room allocations once; terminal state cannot reopen                                                                                                                                                                                                            |
+| US-13 | Staff: accept a requested date change           | Before the accepted flexible-change deadline; quote current rates/policy, attest guest acceptance, recheck digest/version/capacity after locks; append immutable agreement, update nights and remove physical assignment atomically                                                                                                          |
+| US-14 | Staff: cancel a reservation                     | Same accepted policy and allocation transaction as guest cancellation; reason and staff identity retained; in-house/terminal stays cannot be arbitrarily cancelled                                                                                                                                                                           |
+| US-15 | ADMIN: manage room types                        | Create draft, read/edit versioned fields, publish/unpublish; unique slug; protect capacity required by active/upcoming bookings; accepted agreements remain unchanged                                                                                                                                                                        |
+| US-16 | ADMIN: manage dated sales supply                | Read/edit 1–31 nights atomically; integer VND/ranges; blocked <= allotment; no capacity reduction below accepted allocations; stop-sell affects future sales, not existing agreements                                                                                                                                                        |
+| US-17 | Staff/ADMIN: manage numbered rooms              | Staff read; ADMIN create/edit; normalized unique number including inactive records, bounded floor and existing type; stale saves fail; active assignments prevent inactivation/reclassification                                                                                                                                              |
+| US-18 | Guest: message the hotel                        | Opt-in chat, separate memory-only capability, private bounded two-sided transcript, minimize/reopen with retained draft/history, unread realtime replies, scoped transient typing and reconnect recovery, safe same-message retry, retained read-only closure/expiry and clear human-support disclosure; no promise of instant staff replies |
+| US-19 | Staff: handle guest conversations               | Current staff authentication; open/closed inbox and older pages; private ordered messages/replies/close and scoped transient guest typing; expired conversations read-only; chat identity cannot authorize a booking                                                                                                                         |
+| US-20 | Staff: inspect activity and accepted agreements | Readable events and retained original/new dates, rates and policies; bounded latest records with overflow indicators; no silent agreement rewrite                                                                                                                                                                                            |
+| US-21 | Staff: record hotel funds                       | ADMIN/RECEPTIONIST record actual cash/verified transfer collections; ADMIN records actual refunds. Exact VND, locked booking/version, immutable entries, saved same-actor retry receipts, bounded amounts and private history. Cancellation is not settlement; no invoices.                                                                  |
+| US-22 | Guest/staff: VNPAY Sandbox checkout             | Verified booking capability/current staff access; server-calculated balance, one pending attempt, expiring signed test-host URL, verified HMAC/merchant/amount/IPN and replay safety. Return never settles. Late/changed-booking successes require review. Sandbox amounts remain separate from real money.                                  |
 
-### New World Saigon
+## 4 Booking lifecycle and commercial rules
 
-The homepage organizes discovery around accommodation, dining, events, facilities, offers, and a categorized gallery. Its search widget accepts dates, room quantity, adults, children, and a promotion code; a separate entry supports booking modification or cancellation. Visually, the inspected desktop homepage uses a large photographic hero, a centered wordmark, overlaid navigation, serif display text, and generous image space. [New World homepage](https://saigon.newworldhotels.com/en/)
+```mermaid
+stateDiagram-v2
+    [*] --> CONFIRMED: atomic pay-at-hotel creation
+    CONFIRMED --> CANCELLED: accepted cancellation policy
+    CONFIRMED --> CHECKED_IN: room and hotel-day checks
+    CONFIRMED --> NO_SHOW: arrival day has ended
+    CHECKED_IN --> CHECKED_OUT: explicit departure
+    CANCELLED --> [*]
+    NO_SHOW --> [*]
+    CHECKED_OUT --> [*]
+```
 
-Accommodation content exposes room size, bed configuration, occupancy, amenities, and a link to the reservation engine. [New World rooms](https://saigon.newworldhotels.com/en/accommodation/rooms/)
+Assignment/removal preserves CONFIRMED; an in-house room move preserves CHECKED_IN. Date amendments preserve CONFIRMED and append a new agreement after explicit acceptance. Terminal stays cannot be reopened through the current API. Generic arbitrary status patches are not available.
 
-The inspected reservation journey was: search → room and rate selection → optional airport transfers → guest details and payment guarantee → final confirmation action. Checkout showed an itemized total and rate-specific cancellation terms. This review stopped before entering personal or payment data or confirming a reservation. [New World reservation engine](https://reservations.newworldhotels.com/?hotel=57190&chain=14158&locale=en-US)
+A room type is a category; a numbered room is a physical space. Website nightly allotment is managed separately from the directory and must be reconciled with other sales channels manually. Creating/inactivating a numbered room does not automatically edit sales inventory. A directory active flag does not certify cleaning/readiness.
 
-Event pages route meetings and weddings to proposal enquiries. Its advance-purchase offer demonstrates that eligibility, payment, cancellation, and change restrictions belong to the selected offer. [New World events](https://saigon.newworldhotels.com/en/events/), [advance-purchase offer](https://saigon.newworldhotels.com/en/offer-book-in-advance/)
+Price is the sum of accepted nightly room amounts. The fictional demo has no tax/service/discount/extras line items; this is not a legal tax rule. Currency is VND, amounts are whole exact units, and totals are JSON decimal strings. No card guarantee or real online collection/refund is performed. Staff can record actual funds already received; ADMIN can record actual funds already returned. Sandbox success is displayed separately and never settles real balances. Checkout/no-show does not prove payment. Accepted prices and policy survive later catalogue/rate edits; reviewed amendments retain both agreements.
 
-### Sheraton Saigon Grand Opera
+Arrival is inclusive, departure exclusive. Property dates are stored as dates, event instants as UTC. Search/quotes are not holds. Every inventory-changing path uses the shared database protocol; email/cache timing cannot determine confirmation. See [stay operations](booking-stay-operations.md), [date changes](booking-date-changes.md) and [database design](database-design.md).
 
-The official property pages expose a local navigation structure for rooms, signature accommodation, dining, experiences, events, and gallery. Search includes stay dates, rooms and guests, and special rates. The content separates property discovery from the reservation task. [Sheraton overview](https://www.marriott.com/en-us/hotels/sgnsi-sheraton-saigon-grand-opera-hotel/overview/)
+## 5 Guest access and UX
 
-Room content emphasizes accommodation categories and premium benefits. Dining listings include opening hours and table-booking links. [Sheraton rooms](https://www.marriott.com/en-us/hotels/sgnsi-sheraton-saigon-grand-opera-hotel/rooms/), [Sheraton dining](https://www.marriott.com/en-us/hotels/sgnsi-sheraton-saigon-grand-opera-hotel/dining/)
+Without a guest account, returning guests request an email verification link. The response does not disclose a match. Verification links are single-use/15 minutes; management credentials are scoped to one booking for 15 minutes after exchange. A fresh link replaces pending verification links; exchange replaces previous management access. Repeated requests are throttled; a request is not an unlimited resend facility.
 
-Marriott's official booking guidance describes room selection followed by rate selection and reservation review. Its help documentation also describes reservation changes and cancellations subject to the booking policy. [Marriott booking guidance](https://help.marriott.com/s/article/making-hotel-reservations), [reservation management](https://help.marriott.com/s/article/change-cancel-marriott-reservation)
+Within a valid management session, the guest can read/preview/cancel without requesting a link for each action. Credentials are memory-only, so reload/expiry can require verification again. This protects private bookings but adds friction. Optional guest accounts with verified email and an owned-bookings session are a prioritized future journey; the documentation does not claim that UX has already been delivered.
 
-The Sheraton review used readable official page content and Marriott's published guidance. Its interactive property page did not render in the research browser; its live checkout and detailed visual behavior were not verified. Neither hotel's internal inventory, architecture, staff processes, or payment integration was inspected.
+## 6 Failure, privacy and accessibility expectations
 
-### Patterns to adapt
+Forms distinguish loading, validation, empty/missing, unavailable, changed-price/policy, success and unknown outcomes. Unknown writes never display success or silently replace their operation identity. Controls preserve input until an intentional refresh/review. Staff booking details use Overview/Operations/History, explicit named stay actions, room cards and outcome-specific confirmations. Destructive reservation operations show their consequences and accepted policy.
 
-| Reference pattern                     | Proposed adaptation                                                              | Business purpose                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Experience-led property discovery     | Large imagery and concise sections for stays, dining, wellness, and celebrations | Help visitors understand the hotel's value                        |
-| Search available throughout discovery | Persistent Book Your Stay action and reusable search panel                       | Let visitors start booking from any relevant page                 |
-| Room followed by rate selection       | One room card with expandable rate options                                       | Explain the difference between accommodation and commercial terms |
-| Premium accommodation storytelling    | Explicit suite and club benefits                                                 | Make upgrades understandable                                      |
-| Offer-specific restrictions           | Show eligibility and policy beside each rate                                     | Reduce misleading promotions and booking disputes                 |
-| Event proposal requests               | Structured enquiry with staff assignment                                         | Support sales that require consultation                           |
-| Booking management entry              | Secure reservation lookup and cancellation                                       | Reduce routine support requests                                   |
+UI controls use labels, keyboard focus, readable status names and responsive layouts; real browser acceptance is tracked independently from type checks and client tests. Private responses are no-store, errors omit SQL/stacks/secrets and use request IDs, and logs redact guest credentials/contact data. Approved images/static content can be public-cached. Normal application paths retain booking, agreement, allocation and staff action history.
 
-## 3 Actors and permissions
+## 7 Proposed stories — not API promises
 
-| Actor                  | Allowed operations                                                           |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| Visitor                | Browse published room types, search and submit a booking                     |
-| Verified booking guest | Retrieve one authorized booking and cancel it when policy permits            |
-| Receptionist           | Sign in and retrieve/manage bookings through explicit permitted actions      |
-| Administrator          | Receptionist permissions plus room-type, daily-rate and inventory management |
+| ID     | Planned outcome                                   | Release acceptance gate                                                                                                                                       |
+| ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FUT-01 | Optional guest accounts and owned bookings        | Verified identity, ownership-safe linkage, recovery/logout and account privacy tests                                                                          |
+| FUT-02 | Less repetitive authenticated guest return        | Explicit session lifecycle, revocation, CSRF/origin controls and safe device storage                                                                          |
+| FUT-03 | Housekeeping/readiness/maintenance                | Dated operational blocks, permissioned tasks and assignment/check-in interaction                                                                              |
+| FUT-04 | In-house extensions and occupancy/type amendments | Reviewed price/policy, all-night capacity, physical overlaps and atomic rollback                                                                              |
+| FUT-05 | Rate plans, promotions and extras                 | Shared inventory, eligibility, exact totals and accepted snapshots                                                                                            |
+| FUT-06 | Multi-room/group booking                          | Explicit line items, guest allocation and all-or-nothing capacity                                                                                             |
+| FUT-07 | Further finance integrations                      | Real provider activation/refunds remain deferred; manual immutable fund records and VNPAY Sandbox are implemented locally. Invoices were excluded by the user |
+| FUT-08 | Staff account management and granular permissions | Server-side authorization, disable/role-change semantics and audit                                                                                            |
+| FUT-09 | Reports and controlled export                     | Defined metrics/time boundaries, privacy controls and exact financial meaning                                                                                 |
+| FUT-10 | Notification delivery operations/webhooks         | Authenticated provider events, replay safety, failure review and retention                                                                                    |
+| FUT-11 | Production operations                             | Readiness, retention, monitored service metrics, restore rehearsal and measured multi-instance tests                                                          |
+| FUT-12 | RAG/conversational booking                        | Deferred; approved knowledge, live authorized tools, explicit guest confirmation and existing booking transaction                                             |
 
-Permissions are enforced by the backend. Public reference numbers are identifiers, not credentials. No public staff registration or guest-account registration is included.
-
-## 4 Guest journeys
-
-### Discover and search
-
-A visitor browses the room catalogue and detail pages, then selects arrival, departure and guest count. The backend checks every occupied night and capacity. Arrival is inclusive and departure exclusive; the stay is 1–30 nights and cannot start before the current property-local date.
-
-A result shows room type, capacity, nightly prices, stay subtotal, VND currency and the minimum remaining quantity across the stay. Missing rates, missing inventory, stop-sell or one sold-out night exclude that room. An empty result retains the search and explains that no room fits the complete stay.
-
-### Review and confirm
-
-The guest selects a room, enters a bounded name, email and phone, and reviews dates, occupancy, the complete current total, pay-at-hotel timing and cancellation terms. The backend recalculates prices and checks supply in the booking transaction.
-
-If price or policy changed, show the new terms and require another review. If supply is gone, return an unavailable conflict. Do not substitute another room or confirm only some nights.
-
-A successful transaction immediately confirms one booking and returns its reference and acknowledgement. Display zero collected online and the amount due at the hotel. This is not a card-guaranteed or prepaid reservation. A notification failure cannot invalidate the confirmed booking.
-
-The client retains one random idempotency key while retrying the same submission. A lost response and retry must not create another booking or consume inventory twice.
-
-### Retrieve and cancel
-
-The guest initiates verification with reference and email. Return a generic acknowledgement and deliver a short-lived single-use verification credential to the recorded email. Exchange it for access scoped to that booking; reference and email alone grant no access.
-
-The selected credential lifetimes are 15 minutes for the verification link and 15 minutes for the management session after exchange. A fresh link replaces pending links. Exchanging a valid link replaces previous management access for that booking. The token foundation, local-only request/mailbox/exchange APIs and verified guest booking read are implemented. Local policy-eligible guest cancellation is also implemented, including authenticated replays and atomic inventory release. The Vue management UI, Resend verification adapter and opt-in automatic processor are implemented. A manually selected live verification email and the local flow were confirmed by the user; Render activation and automatic provider acceptance are verified; the user confirmed production inbox receipt, token exchange and booking reads; production cancellation still awaits a disposable-booking check.
-
-After verification, display accepted prices and policies. For an eligible cancellation, show the outcome before submission. The backend rechecks status and the accepted deadline at commit time. Cancel the whole booking, release allocations once and retain history. A repeated authorized cancellation returns the existing result.
-
-The initial online cancellation flow supports policy-eligible cancellation without collecting penalties. Late or otherwise restricted requests direct the guest to hotel contact; no automatic online penalty charge or refund exists. Agree the fictional demo cancellation deadline before implementing bookable policy seeds, and show an exact local date/time in the confirmation.
-
-## 5 Staff operations
-
-Administrators manage room-type publication and capacity, nightly rates, allotted supply, blocked quantity and stop-sell. Supply is a dedicated website allotment; staff must reconcile other sales channels until integration exists.
-
-Daily reductions cannot leave saleable capacity below accepted allocations. Stop-sell prevents new bookings without cancelling existing agreements. Multi-day edits apply atomically. Changing catalogue names, prices or policy must preserve accepted booking snapshots.
-
-Staff lists support bounded pagination and operational filters. Booking lifecycle changes use explicit actions rather than arbitrary status editing. This MVP has only CONFIRMED and CANCELLED states; arrival, departure and no-show tracking require a later defined workflow.
-
-## 6 Data and commercial rules
-
-A room type is an accommodation category, not a numbered room. A booking contains exactly one room type and one room for all its occupied nights. The [database design](database-design.md) defines accepted prices, allocation history and integrity constraints.
-
-The first booking price is the sum of nightly room amounts, with no additional tax, service, discount or ancillary line items. This is a fictional demo pricing rule, not a statement about legally applicable hotel taxes. Any future charges require disclosed bases, exact arithmetic, explicit rounding and snapshotted terms.
-
-Store whole VND values and preserve the accepted guest contact, room name, nightly prices, total and cancellation policy. Later admin changes do not rewrite agreements. Do not hard-delete bookings or allocation history through normal application endpoints.
-
-## 7 Interface patterns
-
-Use an independent visual identity with an ivory background, charcoal text, deep green actions and restrained brass accents. Public content can use editorial imagery, while search and booking screens keep dates, capacity, prices and policy easy to compare.
-
-| Pattern                   | MVP behavior                                                                         |
-| ------------------------- | ------------------------------------------------------------------------------------ |
-| Persistent booking action | Make Check Availability easy to find on desktop and mobile                           |
-| Room card                 | Show consistent facts and a clear detail action                                      |
-| Date and occupancy form   | Explain invalid dates and preserve valid input                                       |
-| Booking summary           | Keep selected room, dates, guests, amount and pay-at-hotel timing visible            |
-| Explicit request states   | Distinguish loading, empty, error, unavailable, price-changed and confirmed outcomes |
-| Responsive layout         | Support 360 px mobile width without horizontal overflow                              |
-| Accessible forms          | Use labels, keyboard navigation, visible focus and associated error messages         |
-
-Dining, event and loyalty content from the research does not become an MVP screen requirement.
-
-## 8 Acceptance criteria
-
-| ID    | Scenario                                                            | Required outcome                                                            |
-| ----- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| AC-01 | Invalid/past dates or overlong stay                                 | Field-specific validation; no booking                                       |
-| AC-02 | One night lacks inventory or an eligible price                      | Reject the full stay; no partial allocation                                 |
-| AC-03 | Occupancy exceeds capacity                                          | Exclude or reject the room on the backend                                   |
-| AC-04 | Concurrent attempts across API replicas target the final room       | At most one booking confirms                                                |
-| AC-05 | Same submission is retried                                          | Same booking result; no second allocation                                   |
-| AC-06 | One idempotency key is reused with different input                  | Conflict; no second booking                                                 |
-| AC-07 | Current price/policy differs from reviewed terms                    | Require review before confirming                                            |
-| AC-08 | Cancellation is eligible or submitted repeatedly                    | One transition, one release and one logical cancellation event              |
-| AC-09 | Caller has only a booking reference or another booking's credential | No private data or cancellation access                                      |
-| AC-10 | Admin reduces capacity below active allocations                     | Reject atomically                                                           |
-| AC-11 | Rate or policy changes after confirmation                           | Existing agreement remains unchanged                                        |
-| AC-12 | Notification delivery fails, when notifications are implemented     | Booking stays confirmed; durable retry intent survives                      |
-| AC-13 | Staff lacks permission or is disabled                               | Backend rejects protected operations                                        |
-| AC-14 | Confirmation succeeds                                               | Show accepted whole-VND total, zero online collection and hotel balance due |
-
-These are completion gates for planned functionality. They do not describe tests that already exist.
-
-## 9 Engineering and launch readiness
-
-Use real PostgreSQL concurrency tests and multi-instance checks before claiming the booking feature is complete. Record load-test conditions and measured limits; no traffic capacity or availability guarantee has been established. See [system design](system-design.md) and [database design](database-design.md).
-
-Before public operation, verify authorization, credential delivery and expiry, route throttling, HTTPS, private-response caching rules, redacted logs, backups and restoration, contact/policy content, and data-retention ownership. Public deployment and real guest messaging require a separate requested task.
-
-The catalogue, dated search, local pay-at-hotel checkout/creation and backend staff identity foundation are implemented. Staff sign-in/session UI is also implemented. ADMIN room-type and daily-rate/inventory management are also implemented. Staff booking list/detail reads are implemented for ADMIN and RECEPTIONIST. Policy-eligible staff cancellation is implemented. Transactional outbox and local mailbox delivery are implemented. An opt-in Resend transport is implemented and tested using mocked HTTP; a manually selected live verification email was confirmed locally, while public automatic processing remains unverified. Guest verification, retrieval/cancellation and automatic verification processing are implemented behind feature flags. Automatic ordinary booking notification processing and the staff daily dashboard are implemented and tested. Other lifecycle actions and provider webhooks remain planned. Deliver them in small increments with relevant tests and documentation.
+Future routes belong in a reviewed design increment. The current OpenAPI contains implemented endpoints only. Track task state, dependencies and verification in [the roadmap](roadmap.md).

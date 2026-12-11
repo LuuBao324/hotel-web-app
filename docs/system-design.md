@@ -1,232 +1,222 @@
-# Hotel Website System Design
+# System Architecture
 
-Updated: 9 December 2026. Status: MVP architecture baseline.
+Updated: 11 December 2026. Repository baseline: `605e90a` before this documentation increment.
 
-## 1 Architecture and implementation status
+This document describes the implemented one-hotel system and marks future options explicitly. The live demo is [Serein Saigon](https://serein-hotel.onrender.com). API details are in [OpenAPI](openapi.json), screen coverage in [the API guide](api-contract.md), delivery state in [the roadmap](roadmap.md), and relational constraints in [the ERD](database-design.md).
 
-Use a TypeScript monorepo containing a Vue 3 SPA, an Express modular backend, PostgreSQL, documentation and infrastructure configuration. The API owns business decisions and can serve web and future native mobile clients. Prisma schema and migrations belong to the backend package.
+## 1 Scope and architecture decisions
 
-The catalogue, dated availability, responsive guest pages, local checkout, PostgreSQL and CI are implemented. Booking creation allocates nights atomically with persisted idempotency; availability subtracts active allocations. Backend staff identity now provides login, refresh rotation, logout, current identity and authorization middleware. PostgreSQL/HTTP tests cover booking races, refresh-family races, token reuse and role/status enforcement. Vue staff sign-in/session UI is implemented. ADMIN room-type and daily-rate/inventory management are implemented. Protected staff booking list/detail reads are implemented. Policy-eligible staff cancellation is implemented. Transactional outbox and local notification processing are implemented. An opt-in Resend adapter and single-event worker are implemented with mocked HTTP verification. The internal guest-access grant foundation is implemented. The demo is deployed on Render with Neon PostgreSQL. Guest retrieval/cancellation and opt-in automatic verification processing are implemented behind feature flags. One live verification email and its local guest flow were confirmed by the user. Render activation and automatic verification provider acceptance are verified. The user confirmed production inbox receipt, verification and booking reads; production cancellation remains unverified. Automatic ordinary notification processing is implemented behind an opt-in flag; provider webhooks remain planned. The [database design](database-design.md) defines the target model and remaining verification gates.
+Serein is a modular monolith with a Vue SPA, Express API and PostgreSQL. It sells one room per booking, by room type, with pay-at-hotel confirmation. Staff manage the physical room and stay lifecycle after confirmation. Accepted agreements, inventory, authorization records, operation receipts and durable notification intent belong in PostgreSQL.
 
-## 2 Runtime topology
+The repository is a monorepo with independent root, frontend and backend npm installations/lockfiles. It does not use npm workspaces or separate repositories per application. Frontend and API are logical application containers; currently they ship together on one Render web service. A C4 container means a running application or datastore, not necessarily a Docker container.
+
+| Decision               | Current implementation                                             | Implication                                                                        |
+| ---------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Web/API origin         | Same-origin Express serves compiled Vue and `/api/v1`              | Browser credentials and staff cookies have one configured web origin               |
+| HTTP ingress           | Render-managed HTTPS ingress                                       | No project-managed Nginx process/configuration                                     |
+| Persistent database    | Neon PostgreSQL; local/CI PostgreSQL in Docker                     | Database authority survives Render restarts                                        |
+| Application data cache | No Redis or application read cache                                 | Availability is read from PostgreSQL and rechecked when writing                    |
+| Public asset cache     | Browser HTTP cache headers in Express                              | Hashed assets: one year/immutable; other static assets: one hour; HTML: revalidate |
+| Email work             | PostgreSQL outbox/delivery tables and expiring leases              | No Redis/BullMQ dependency; email failure cannot undo a booking                    |
+| Worker deployment      | Opt-in processors inside the Node process; manual CLI entry points | Process sleep/redeploy pauses sending; durable rows remain in PostgreSQL           |
+| Media                  | Approved files committed under `frontend/public/images`            | WebP variants; no object store, upload API or configured external CDN              |
+| Scale                  | Database locks, shared rate limits and stateless HTTP auth         | Correctness tests exist; measured multi-replica throughput does not                |
+
+## 2 Context diagram: outside looking in
+
+This view shows people, the system and external collaborators. Internal databases/modules are intentionally expanded only in later views.
 
 ```mermaid
 flowchart LR
-    Browser[Vue browser client] --> Ingress[TLS ingress and load balancer]
-    Mobile[Future mobile client] --> Ingress
-    Ingress --> Static[Versioned frontend assets]
-    Ingress --> API[Express API replicas]
-    API --> DB[(PostgreSQL)]
-    Worker[Notification worker] --> DB
-    Worker --> Mailbox[Local mailbox files]
-    Worker -. Opt-in single event .-> Provider[Resend email provider]
-    CDN[Future CDN] --> Media[Approved public images and assets]
+    Guest[Hotel guest] -->|Discover, book, verify, manage a stay| Hotel[Serein Hotel System]
+    Reception[Receptionist] -->|Assign rooms and operate stays| Hotel
+    Admin[Administrator] -->|Manage catalogue, rates and supply| Hotel
+    Hotel -->|Verification and opt-in booking notices| Email[Resend email service]
+    Email -->|Email delivered to recorded address| Guest
+    Team[Project maintainer] -->|Reviewed source changes| GitHub[GitHub and GitHub Actions]
+    GitHub -->|Checks-pass deployment trigger| Hosting[Render hosting platform]
+    Hosting -->|Runs the application| Hotel
 ```
 
-This is a deployment design, not running infrastructure. Start with one API process and local PostgreSQL. Keep API requests independent of process-local sessions, uploaded files and correctness-critical memory so another API instance can serve the next request. Frontend, API and future worker can deploy separately while sharing one repository.
+VNPAY Sandbox is an opt-in external test collaborator. Guest accounts, real online payment providers, external PMS/channel managers and AI providers are not current collaborators. AI/RAG is deferred by the user.
 
-## 3 Request and module boundaries
+## 3 Container diagram: applications and datastores
+
+```mermaid
+flowchart TB
+    subgraph Browser[User browser]
+        SPA[Vue 3 SPA — public and staff screens]
+    end
+    subgraph Render[One Render web service — current deployment]
+        Edge[Managed HTTPS ingress]
+        Node[Node.js Express application — API, static files and opt-in processors]
+        Build[Compiled Vue assets and approved images]
+        Edge --> Node
+        Node --> Build
+    end
+    SPA -->|HTTPS JSON and asset requests| Edge
+    Node -->|Prisma and parameterized SQL over configured TLS connection| DB[(Neon PostgreSQL)]
+    Node -->|HTTPS when delivery is enabled| Mail[Resend]
+    Actions[GitHub Actions] -->|Validate source and build| Deploy[Render build]
+    Deploy -->|Build frontend/backend, migrate, start| Node
+```
+
+Vue runs in the browser. Express serves its built files; it does not execute Vue rendering on the server. The notification/verification processors are components in the same current Node process, not separately deployed services. A future native app can consume the API, but native credential delivery and the mobile app are not implemented.
+
+Render provides managed TLS and HTTP-to-HTTPS redirection; the repository does not identify the software behind that managed ingress. See [Render TLS](https://render.com/docs/tls). Render Free services sleep after idle traffic and use ephemeral local files, so the demo is not an always-on production deployment. See [Render Free service limits](https://render.com/docs/free). Do not use a local mailbox or uploaded files on that service as durable production storage.
+
+### Local development
+
+```mermaid
+flowchart LR
+    Browser[Browser] -->|HTTP| Vite[Vite dev server]
+    Vite -->|Development API proxy| Express[Express on loopback]
+    Express -->|Bounded connection pool| PG[(Docker Compose PostgreSQL)]
+    CLI[Optional local mailbox worker] --> PG
+    CLI --> Files[Ignored local mailbox files]
+```
+
+Only PostgreSQL is defined in Compose. Redis and Nginx are not local services. Test databases are disposable, generated databases on loopback; tests do not migrate/reset Neon.
+
+## 4 Module diagram: inside Express
+
+```mermaid
+flowchart TB
+    HTTP[HTTP request] --> Middleware[Request ID, Helmet, JSON limit, current identity and route throttles]
+    Middleware --> Controllers[Feature routes and controllers — Zod input boundaries]
+    Controllers --> Catalogue[room-types — public catalogue and ADMIN calendar]
+    Controllers --> Availability[availability — advisory dated search]
+    Controllers --> Identity[identity — staff access and refresh lifecycle]
+    Controllers --> Bookings[bookings — creation, access, cancellation, stays and amendments]
+    Controllers --> Rooms[physical-rooms — numbered room directory]
+    Controllers --> Chat[conversations — private guest and staff messaging]
+    Bookings --> NotificationIntent[notifications — transactional enqueue helper]
+    Catalogue --> Prisma[Shared Prisma client and explicit locking SQL]
+    Availability --> Prisma
+    Identity --> Prisma
+    Bookings --> Prisma
+    Rooms --> Prisma
+    Chat --> Prisma
+    NotificationIntent --> Prisma
+    Prisma --> PG[(PostgreSQL)]
+    Processors[Opt-in leased processors] --> PG
+    Processors --> RenderMessage[Resolve private recipient and immutable agreement]
+    RenderMessage --> Provider[Resend transport or local mailbox]
+```
+
+Controllers translate HTTP and validate input. Services own business rules and transaction boundaries. Data access stays out of controllers. One shared Prisma client per process uses a `pg` pool capped at five connections (`backend/src/config/database.ts`). Worker processes started separately have their own pools; sum connection budgets before increasing replicas. Feature modules call focused helpers directly; there is no generic repository wrapper or internal HTTP between modules.
+
+### Module ownership
+
+| Module         | Responsibilities                                                                                             | Principal records                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| room-types     | Published catalogue, publication, capacity, dated rate/supply edits                                          | room types, daily rates, inventory days                                |
+| availability   | Eligible capacity/rates across the complete stay                                                             | Reads rates, inventory and active nightly allocations                  |
+| identity       | Argon2id credentials, five-minute JWTs, rotating refresh families, current staff checks                      | Staff, refresh sessions, rate counters                                 |
+| bookings       | Confirm, retrieve, cancel, assign/move, arrive/depart, no-show, date quotes/amendments and agreement history | Bookings, nights, room nights, events, agreements, grants, idempotency |
+| physical-rooms | Unique room numbers, floor/type/active state and versioned ADMIN edits                                       | Physical rooms; checks active assignments                              |
+| conversations  | Scoped guest capabilities, staff inbox, ordered messages, idempotent append and close                        | Conversations and messages                                             |
+| notifications  | Durable intent, leases, retry classification, stable provider requests and acceptance receipts               | Outbox and verification deliveries                                     |
+
+## 5 Folder structure and request flow
 
 ```text
-Vue view -> composable/API client -> route -> Zod validation
-         -> controller -> service -> shared Prisma client -> PostgreSQL
+frontend/
+  src/views/public/          Home, room detail, checkout and verified management
+  src/views/admin/           Staff login, overview, catalogue/calendar, rooms, bookings, chat
+  src/components/            Focused public/staff components and layouts
+  src/services/              Typed HTTP clients, runtime projections and session/retry clients
+  src/stores/                Shared Pinia staff session
+  src/composables/           Reusable view behavior
+  src/router/                Navigation and staff route guards
+  src/assets/styles/         Shared responsive ivory/olive design
+  public/images/             Approved source imagery and WebP variants
+backend/
+  prisma/                    Schema, versioned SQL migrations and fictional seeds
+  src/modules/               Feature routes, schemas, controllers and services
+  src/config/                Validated environment and shared Prisma client
+  src/middleware/            Frontend hosting, error handling and request throttling
+  src/shared/                Focused errors, schema/date helpers and rate limiting
+  src/generated/             Ignored generated Prisma client
+  tests/integration/         Real HTTP/PostgreSQL business tests
+  scripts/                   Staff provisioning CLI; no public registration endpoint
+infra/compose/               Local PostgreSQL and example configuration
+infra/render/                Build script for the current deployment
+.github/workflows/           CI
+scripts/                     Repository documentation checks
+render.yaml                  Render Blueprint
+.node-version                Pinned Node runtime
 ```
 
-Controllers translate HTTP. Services own authorization decisions, business rules and transaction boundaries. Do not query Prisma from controllers or duplicate pricing rules in Vue. Introduce modules as their use cases arrive: room-types, availability, identity, bookings and staff inventory/rate management. Keep pure date, pricing and policy functions independent of Express.
+Normal flow is Vue view/component → API client → HTTP middleware → controller/Zod → service → Prisma/parameterized SQL → PostgreSQL. API clients validate responses and keep uncertain writes distinct from confirmed success. The staff session retries a rejected access token once; it does not blindly replay uncertain writes or cross an account change.
 
-Each backend process uses one shared Prisma client with a bounded pool. Add up the pool limits across API replicas and workers before raising the replica count.
+## 6 Booking correctness and security boundaries
 
-## 4 Booking and cancellation
+A stay is arrival-inclusive/departure-exclusive in `Asia/Ho_Chi_Minh`. Prices are whole VND; accepted totals use exact arithmetic. Search and room-option endpoints are advisory. Booking confirmation, cancellation, early departure, no-show and amendment use database transactions; each path rechecks current state/authority and locks relevant supply consistently.
 
-The MVP confirms pay-at-hotel bookings immediately in one transaction. It does not use checkout holds, online charges or refunds. One booking consumes one allocation for each occupied night.
+The general hierarchy is staff/guest authority as required, room type, booking, physical rooms in stable ID order, then inventory nights in stable date order. Creation has no pre-existing booking row to lock. ADMIN supply writers take the parent room-type write lock before nights. Cancellation does not acquire physical parent locks; it serializes on the booking and releases physical allocation rows in its inventory transaction. See [database details](database-design.md), [stay operations](booking-stay-operations.md) and [date amendments](booking-date-changes.md) for the exact paths.
 
-Use the lock hierarchy, post-lock reads, persisted idempotency and immutable snapshots in the [database design](database-design.md). All booking, cancellation and admin supply writers participate in that protocol. Search does not reserve stock. Redis locks and queue order never decide whether a booking can confirm.
+Persisted create keys and request digests prevent duplicate bookings. Staff actions/amendments use unique operation IDs, reviewed versions and saved receipts. Partial unique indexes also prevent overlapping active physical room/night assignments. Accepted snapshots are append-only; an explicit amendment appends an agreement and updates current allocations atomically. Original creation receipts and email intent retain the original accepted agreement. No online money is collected by these operations.
 
-The booking service returns a changed-price conflict when the current authoritative total differs from the guest's reviewed total. The guest reviews again; the backend never accepts a submitted total as authoritative. Cancellation uses the accepted policy and releases allocations only once.
+Staff JWTs use HS256 with issuer, audience, type and expiry checks. Browser access tokens remain in memory; rotating refresh tokens use a Secure/HttpOnly/SameSite=Strict cookie in production and hashed PostgreSQL records. Current staff role/status is checked on every protected request and again under a staff lock for writes. Logout/reuse revokes refresh access; already-issued access JWTs may remain valid until expiry for otherwise active staff.
 
-## 5 HTTP contracts
+Guest management uses a single-use 15-minute email verification grant followed by a 15-minute booking-scoped `bm1_` credential. Guest chat uses a separate 24-hour `hc1_` capability. These are not staff JWTs and cannot substitute for each other. Request/reference identifiers alone do not authorize private reads or cancellation. Guest credentials stay in memory; refreshed pages may require verification again. Guest accounts and persistent guest sessions are pending UX work.
 
-Prefix application routes with `/api/v1`. Use plural resource names, bounded input, backend validation and consistent errors containing `code`, `message`, optional `fieldErrors`, and `requestId`.
+## 7 Cache, Redis, reverse proxy and CDN decisions
 
-Implemented routes are `GET /health`, `GET /room-types`, `GET /room-types/:id`, `GET /availability`, `GET /bookings/policy`, `POST /bookings`, and staff identity endpoints `POST /staff/auth/login`, `POST /staff/auth/refresh`, `POST /staff/auth/logout`, `GET /staff/auth/me`, beneath that prefix. [README](../README.md) describes contracts, cookies, Origin requirements and idempotency. ADMIN catalogue endpoints are GET/POST /staff/room-types, GET/PUT /staff/room-types/:id and PATCH /staff/room-types/:id/publication. ADMIN calendar endpoints are GET/PUT /staff/room-types/:id/calendar. Staff booking reads are GET /staff/bookings and GET /staff/bookings/:id for ADMIN and RECEPTIONIST. Staff cancellation adds GET /staff/bookings/:id/cancellation-preview and POST /staff/bookings/:id/cancellation. Public guest verification/cancellation and other booking lifecycle action endpoints are not available. Local verification and read preview endpoints are documented below. Known JSON-parser failures use structured 400/413/415 errors without returning raw request data.
+| Concern                        | Current owner                                    | When to revisit                                                                             |
+| ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Booking/inventory truth        | PostgreSQL, including row locks and constraints  | Never replace correctness with cache/queue order                                            |
+| Availability reads             | PostgreSQL; no Redis cache                       | Profile latency/load first; cache only advisory results with bounded TTL/invalidation       |
+| Refresh sessions and throttles | PostgreSQL hashes/families and atomic counters   | Change stores only with a measured need and equivalent guarantees                           |
+| Email queue                    | PostgreSQL transactional intent and leases       | A dedicated process can consume the same tables; BullMQ/Redis is an optional later decision |
+| Public static content          | Express cache headers and browser cache          | Evaluate object storage/CDN for uploads or measured media-delivery needs                    |
+| Private API responses          | no-store on booking/staff/chat management routes | Never put guest/admin data in a public CDN cache                                            |
+| HTTPS and upstream routing     | Render-managed ingress                           | Self-managed VPS deployment would need an explicitly designed proxy such as Nginx/Caddy     |
 
-For new endpoints, use intentional status codes: validation 422, unauthenticated 401, forbidden 403, safe not-found 404, availability/price/state conflict 409, throttling 429, and unexpected failures 500. Do not disclose whether another guest's booking exists through lookup errors.
+Redis is a memory-oriented cache/broker option; Nginx is a reverse proxy/web server option. Neither is configured simply to make the diagram look larger. The current same-origin hosted deployment does not require running another proxy inside Node. There is no committed Nginx configuration, Redis client, Redis service, cache invalidation layer or BullMQ job pipeline.
 
-## 6 Authentication and privacy
+### Future scale path — not deployed
 
-Use short-lived JWT access tokens and rotating opaque refresh tokens for staff. Store token hashes and token-family state in PostgreSQL. Browser access tokens stay in memory; refresh tokens use HttpOnly cookies with production HTTPS/Secure settings and appropriate SameSite, path, origin and CSRF controls.
+```mermaid
+flowchart LR
+    Browser[Web or future mobile clients] --> Edge[Managed ingress]
+    Edge --> API[Multiple stateless API instances]
+    API --> DB[(PostgreSQL with a measured connection budget)]
+    Worker[Dedicated leased email processor] --> DB
+    Worker --> Mail[Resend]
+    API -. Optional advisory cache after profiling .-> Cache[(Redis)]
+    Browser -. Optional public media delivery .-> CDN[CDN and object storage]
+```
 
-The backend foundation implements five-minute HS256 JWTs and 30-day fixed refresh families. POST identity actions require exact `WEB_ORIGIN` and JSON input. Refresh cookies are SameSite=Strict with path `/api/v1/staff/auth`; Secure is enabled in production. A PostgreSQL family-root lock serializes rotation, reuse and logout, and reuse revocation commits before 401. Logout/reuse leave already-issued JWTs valid until expiry for active staff. The Vue session client serializes same-origin tab cookie mutations with Web Locks and shares refresh promises within a tab. A non-secret localStorage marker detects interrupted mutations and distributes logout/account-switch events; credentials and staff identity are not persisted. An uncertain refresh requires login again, while an uncertain logout must be retried before another login. Route guards improve navigation; current status/role checks remain authoritative on the server. Catalogue management uses the authorized session helper, retrying a 401 once but never replaying uncertain writes or crossing an account change. Other management screens and API writes are separate increments.
+Before this topology is released: run multi-instance correctness/load tests, measure p95/p99 latency, SQL plans, lock waits, error rate and total connections; add database readiness, metrics/alerts, retention and verified restoration. Move migration execution from the current single-service startup to one controlled release step before replicas. Availability guarantees, tested throughput and disaster recovery must come from measurements/rehearsals, not the diagram.
 
-Load the current staff status and role for every protected operation. PostgreSQL remains authoritative for disabled accounts and permission changes. Guest management requires a separate expiring booking-scoped credential after email verification; a public reference never authorizes access.
+The realtime increment attaches Socket.IO to the existing HTTP server at `/socket.io/`; Vite proxies long-polling and WebSocket upgrades. Clients start with authenticated long-polling and upgrade when available; same-origin polling requests without Origin require exact public Host and same-origin fetch metadata. The container diagram above describes the deployed baseline; this transport change is implemented and verified locally, not claimed deployed. No additional service is required for one process.
 
-The guest-access grant foundation is implemented: 15-minute single-use verification grants exchange atomically for 15-minute management credentials bound to one booking, with only token hashes stored. A default-off local preview adds verification request/exchange routes, transactional delivery intent, a manually run private mailbox worker and bearer-protected GET `/bookings/:id`. Authorization and booking data are read in one RepeatableRead transaction. Guest reads have no-store responses and separate shared throttling, and expose accepted agreement/contact fields without staff/internal records. Development/test verification requires a loopback database. Production activation requires HTTPS, RESEND, valid provider configuration and the automatic verification processor. Local guest cancellation preview and POST cancellation now share the staff cancellation transaction, with guest-grant locking and fresh authority/deadline checks after inventory-lock waits. The Vue management page is connected to this local flow, with early URL-fragment removal, memory-only credentials, explicit verification and cancellation-result recovery. The Resend verification adapter, single-grant CLI and opt-in in-process automatic verification processor are implemented. A manually selected live email and the local flow were confirmed by the user. Render activation and automatic provider acceptance are verified; the user confirmed production inbox receipt, verification and booking reads; production cancellation remains unverified. See the [local API guide](guest-booking-access.md) and [database security design](database-design.md#7-staff-and-guest-security-records). Never return the issuer's raw verification credential from a reference/email lookup.
+## 8 CI and deployment
 
-Use narrow CORS rules, validated environment variables, redacted logs and bounded request sizes. Identity throttling already uses atomic PostgreSQL counters shared across API instances. Counter/session retention maintenance and trusted ingress/IP configuration remain release work. The current web flow uses a same-origin proxy; native mobile refresh delivery and separate-origin CORS are not implemented.
+GitHub Actions checks formatting, frontend build/type checking and client tests, backend Prisma/build/PostgreSQL integration tests, Compose configuration and Render build-script syntax. The documentation coverage check added in this increment compares source route inventory and screens with OpenAPI and its screen/use-case matrix. It is a static completeness check, not proof of HTTP behavior.
 
-## 7 Notifications, caching and media
-
-Booking creation and staff cancellation now commit identifier-only notification intent in PostgreSQL with their business transaction. A bounded local worker claims expiring leases with SKIP LOCKED, renders accepted booking data and writes deduplicated files outside the transaction. Retries and failed intent remain in PostgreSQL. Resend now has an opt-in HTTP adapter with receipt persistence and bounded deduplication retries. Each event keeps its LOCAL/RESEND channel; Redis/BullMQ scheduling remains deferred. Neither queue timing nor email failures decide booking or inventory state.
-
-Availability initially reads PostgreSQL. Any later cache is advisory and cannot authorize an allocation. CDN delivery applies to approved public media and versioned frontend assets. Booking data, guest information and staff responses are private. Media uploads must use validated object storage rather than depending on one API replica's local disk.
-
-## 8 Repository, CI and release
-
-One Git repository contains `frontend/`, `backend/`, `infra/`, and `docs/`. Their package manifests and lockfiles are independent; npm workspaces are not configured. A GitHub Organization may own this repository. Multiple repositories inside one Organization would be multi-repo.
-
-Current GitHub Actions CI checks formatting, frontend type checking/build and checkout tests, Prisma validation, backend build/integration tests against PostgreSQL, and Compose configuration. There is no automatic deployment or ESLint job. Future release work adds controlled migration execution, compatible rollout, readiness checks and rollback procedures. Do not run migrations on every API replica's startup.
-
-## 9 Scaling evidence and operations
-
-The first scaling gate is two API instances sharing PostgreSQL while retaining correct allocation, retries, authorization and cancellation. Measure query plans, lock waits, p95/p99 response latency, error rate and total connections before increasing replicas or adding caching.
-
-The [database verification plan](database-design.md#9-scaling-and-verification-gates) specifies correctness races and benchmark inputs. Numeric service targets require a recorded environment and results; the design alone establishes no throughput guarantee.
-
-Add readiness separately from the existing liveness endpoint. Before production, select hosting and media providers, configure TLS and secrets, rehearse backup restoration, and define guest-data retention. Kubernetes, microservices, Kafka and database sharding are outside the MVP.
-
-## 10 Delivery sequence
-
-1. Review the business, system and database baseline.
-2. Implement booking data constraints and meaningful PostgreSQL transaction tests.
-3. Implement staff authentication and protected catalogue/rate/inventory operations.
-4. Complete date-search UI, reviewed-price confirmation and atomic booking creation.
-5. Implement guest verification and eligible cancellation before exposing public booking management.
-6. Introduce durable notification delivery, then deployment/media work.
-7. Run multi-instance correctness tests, load tests and demo verification.
-
-Deliver each item in smaller runnable increments. Do not generate all planned tables, services or infrastructure at once.
-
-## Daily staff overview
-
-GET /api/v1/staff/bookings/overview?date=2027-01-10 is implemented for ADMIN and
-RECEPTIONIST. The optional date must be a real ISO calendar day; unknown or
-repeated query fields are rejected. Without a date, PostgreSQL supplies today's
-Asia/Ho_Chi_Minh date, independently of the application host clock.
-
-The response contains date, timeZone, evaluatedAt, counts (arrivals, departures,
-reservedRooms, availableRooms), up to six confirmed arrival summaries and
-hasMoreArrivals. It excludes contact details, tokens and provider metadata. All
-counts and rows use one RepeatableRead transaction. Cancelled bookings are
-excluded; the departure day does not occupy inventory. Remaining-for-sale
-inventory excludes blocked units, active allocations, unpublished types,
-stop-sell days and dates without rates. These are reservation counts, not actual
-check-in/out or recognized revenue.
-
-The Vue staff home requests this protected endpoint through the existing staff
-session. It clears private results when identity changes, prevents late responses
-from restoring cleared data and projects validated response fields. The day picker
-and Today action use the hotel day; arrival links apply date/status/reference
-filters to the existing booking screen. No browser storage holds dashboard data.
-
-Migration 20261210000100_add_booking_departures_index adds a departures index
-and a SQL-managed partial index on active booking nights by date and room type.
-No existing booking data is reset. Authorization, cancellation exclusion,
-departure boundaries, sold/blocked inventory, missing rates, bounded lists and
-application-clock skew are covered by real PostgreSQL tests.
+`render.yaml` deploys `main` after checks pass. The build compiles frontend/backend. The configured start command runs `prisma migrate deploy` and starts Express; this describes the current single service, not a safe multi-replica migration runner. The health endpoint is liveness only and does not prove database readiness or email provider health. Actual production operation checks are tracked separately from local/CI tests.
 
 ## Portfolio review
 
-Review these flows before presenting the project:
-
-1. Search dates and guests, then explain why search availability is advisory.
-2. Submit checkout and follow controller -> service -> PostgreSQL transaction ->
-   booking, nightly allocations, accepted agreement, idempotency and outbox.
-3. Explain stable row-lock order and the final-room race/rollback tests.
-4. Request a guest link, follow grant hash + durable intent -> Resend worker ->
-   single-use exchange -> memory-only booking-scoped access -> cancellation.
-5. Sign in as staff, explain rotating refresh cookies and current server-side
-   permissions, then demonstrate dashboard, bookings and ADMIN inventory edits.
-6. Explain automatic email leases, retries, acceptance receipts and how an email
-   failure is isolated from committed inventory changes.
-7. Show CI and the Render/Neon demo; describe free-service sleep and the absence
-   of measured throughput or high-availability guarantees.
-
-Suitable CV statements, limited to implemented behavior:
-
-- Built a hotel booking application with Vue 3, TypeScript, Express, Prisma and
-  PostgreSQL, including dated room inventory and role-based staff operations.
-- Implemented transactional room allocation and cancellation with row locking,
-  accepted-price snapshots and persisted idempotency keys.
-- Added booking-scoped email verification and PostgreSQL-backed email processing
-  with expiring leases, retries and provider idempotency.
-- Added authenticated daily operations summaries and integration tests using an
-  isolated PostgreSQL database; automated builds and checks with GitHub Actions.
-
-Physical room assignment, room moves and stay lifecycle actions are now implemented
-with database tests; see [stay operations](booking-stay-operations.md). Browser and
-production operation checks remain separate.
-
-Do not claim online payments, native mobile delivery,
-continuous worker uptime, measured scaling throughput or production cancellation
-validation without the corresponding implementation or evidence. The user has
-confirmed production verification and booking reads; production cancellation
-still requires a disposable-booking check. Dashboard browser visuals and live
-ordinary notification delivery remain verification items for the latest increment.
+Explain advisory search versus atomic allocation; immutable agreements versus current inventory; staff JWT versus booking/chat capabilities; persisted idempotency versus UI button disabling; durable intent versus provider delivery; browser cache versus Redis versus CDN; and a configured demo versus measured production capacity. Follow a request from the screen/use-case matrix to its operation ID, controller, service, transaction and tests. Current release/verification gaps are in [the roadmap](roadmap.md).
 
 ## Hotel conversations and the AI expansion path
 
-The first conversation increment adds PostgreSQL-backed guest/staff messaging.
-Set CHAT_ENABLED=true and restart to mount the public/staff routes and show the
-guest widget. It defaults to false; no AI key, external model, new package or
-additional service is needed for human messaging.
+Human guest/staff messaging is implemented behind `CHAT_ENABLED`. Guest/staff chat now receives authenticated Socket.IO change hints and reconciles via protected HTTP reads. Visible tabs use eight-second fallback reads when disconnected and a roughly 60-second safety read when connected. The process-local bus does not yet propagate hints across replicas. See [realtime chat](chat-realtime.md). Transcripts are private, sequenced and bounded. The floating guest UI retains loaded messages on send/minimize/closure and shows unread replies. See [guest chat](guest-chat.md). PostgreSQL locks serialize append/closure; exact message retries keep the same UUID/content. Staff inbox pagination and transcript pagination have separate cursors. Chat identity does not prove booking ownership.
 
-POST /api/v1/conversations creates an empty session with a guest display name,
-an independent random hc1_ capability and a 24-hour database-clock expiry. Only
-the SHA-256 token hash is persisted. The browser keeps the credential in a
-private closure, not storage or URLs. An uncertain create may leave an empty
-session; empty sessions are not shown in the staff inbox. Refreshing loses guest
-access. Guest account-based resumption is a later module.
+RAG/AI is deferred. A future knowledge module may retrieve approved published hotel facts. Live price, availability and booking state must come from narrowly authorized API tools. Booking creation still needs a reviewed agreement, explicit guest confirmation and the existing atomic/idempotent service. No AI provider, vector store, model calls or conversational booking endpoint currently exists.
 
-GET /api/v1/conversations/:id/messages?after=0 reads a private transcript;
-POST to the same messages path appends a guest message. POST /:id/close closes
-the conversation. Only Authorization Bearer carries the guest credential.
-Mutations require the exact configured Origin and JSON; public create/read/write
-throttles share PostgreSQL counters across instances.
+## Payment module
 
-Staff use /api/v1/staff/conversations and the same message/close paths, protected
-by current ADMIN/RECEPTIONIST authentication. The inbox uses bounded 30-row cursor pages ordered by last activity and UUID,
-with open/closed filters and a Load older conversations action. Timestamp ties
-use the UUID to prevent skipped rows. Loading older history pauses automatic
-inbox reordering until refresh; the selected thread still reconciles messages.
-Messages are bounded to 2000 characters and transcripts to 200 messages, with
-cursor pages of 50. Closing rejects new messages; authorized exact replays return
-their original acknowledgement. Expired guest access is denied and staff history
-is read-only. Retention/purge scheduling is not yet implemented; expiry limits
-access, not storage duration.
-
-Conversation row locks serialize append/closure, increment sequence numbers and
-enforce the message cap. A unique conversation/client-message key prevents
-duplicate sends. Reusing that key with a different author or text returns 409.
-Append and count update commit together. Staff permissions are locked and checked
-inside mutations; guest expiry is rechecked after row-lock waits. Public DTOs
-exclude token hashes and staff account identifiers. Chat names are unverified and
-no conversation-to-booking permission shortcut exists.
-
-Both views reconcile ordered messages every eight seconds while visible. This
-is polling, not WebSocket streaming or online-agent presence. Lost POST responses
-retain the same message identifier for explicit retry; no POST is retried blindly.
-Unknown closure receipts do not claim success. UI output uses escaped text.
-Attachments, typing indicators, unread/read receipts, staff assignment, automated
-retention and instant push are follow-on chat work.
-
-```mermaid
-flowchart LR
-    Guest[Guest chat] --> Chat[Express conversation service]
-    Staff[Staff inbox] --> Chat
-    Chat --> PG[(PostgreSQL transcripts and capabilities)]
-    Chat -. planned .-> Assistant[Assistant orchestration]
-    Assistant -. retrieve .-> KB[Approved versioned hotel knowledge]
-    Assistant -. read tools .-> Search[Live availability and quote services]
-    Guest -. explicit confirmation of proposal .-> Confirm[Server confirmation endpoint]
-    Confirm -. planned integration .-> Booking[Existing atomic booking service]
-```
-
-The next AI stages add a provider adapter and model-call budgets, approved document
-publishing/chunking/retrieval with citations, bounded tool calling and human
-handoff. Provider credentials and live model calls are not configured by this
-increment. Embedding dimensions, retrieval index and provider data handling must
-be selected together before an embedding-backed migration is introduced. Keep
-LLM calls outside database transactions and treat model/retrieved content as
-untrusted. The assistant gets narrowly defined service tools, never arbitrary
-SQL or a Prisma client. Price/policy/inventory checks remain authoritative on
-the server when the guest confirms.
+`modules/payments` owns immutable real-fund records and sandbox checkout attempts.
+Staff and verified guest booking routes delegate to its services; provider IPN
+uses a separate public route authenticated by HMAC, not a browser session.
+Collections/refund records serialize on the booking row and increment its reviewed
+version; sandbox callbacks serialize on the same row without changing inventory
+or real collections. The return route redirects to `/payment-result` without
+settling money or forwarding provider fields. No hold/queue/service is introduced.
+The provider boundary remains the fixed VNPAY Sandbox endpoint; real activation,
+provider refunds and invoices are outside this increment. See [payments](payments.md).

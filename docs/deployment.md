@@ -117,7 +117,7 @@ they are not a claim that a public instance has already passed them.
 
 The conversation module is opt-in through `CHAT_ENABLED=true`. Apply the
 conversation migration before enabling it. The guest widget and protected staff
-inbox use PostgreSQL and bounded polling; no external model is called. Its code
+inbox use PostgreSQL, authenticated Socket.IO hints and bounded fallback reads; no external model is called. Its code
 and local verification do not constitute evidence of live chat operation on
 Render. This flag uses `sync: false` so existing dashboard settings are preserved;
 new services should start with false until the module has been checked.
@@ -228,3 +228,16 @@ Automatic ordinary notification delivery is tested with mocked HTTP. Live
 confirmation/cancellation inbox delivery is not yet verified, and production
 activation of this processor is a separate step. The verification processor
 remains independently controlled by its existing flags.
+
+For the realtime follow-up, keep `/socket.io/` on the same web service and preserve WebSocket upgrades through ingress. Vite handles this through its development proxy. Local socket tests do not verify Render ingress; perform a deployment-specific guest/staff smoke check before claiming live realtime. See [realtime chat](chat-realtime.md).
+
+## VNPAY Sandbox follow-up
+
+The payment migration and API/UI are implemented locally, not deployed by this
+increment. Apply the versioned migration through the release process before
+serving payment routes. Configure VNPAY_SANDBOX_ENABLED, VNPAY_TMN_CODE and
+VNPAY_HASH_SECRET only on the backend. Register reachable HTTPS IPN/Return URLs
+under WEB_ORIGIN; localhost is not reachable by the provider. The implementation
+uses the fixed sandbox host and never books real online funds from sandbox
+notifications. See [payments](payments.md). Real payments, provider refunds and
+public activation require a separate explicit task; no invoice service is added.

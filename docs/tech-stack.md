@@ -1,72 +1,111 @@
-# Hotel Website Technology Stack
+# Technology Reference
 
-Updated: 8 December 2026. Status: current project baseline.
+Updated: 11 December 2026. Versions below are read from committed manifests and `.node-version`, not a claim that they are the latest available releases. [System architecture](system-design.md) explains boundaries; [product specification](hotel-business-specification.md) explains behavior.
 
-## 1 Selected technologies
+## 1 Installed stack and responsibility
 
-| Area                 | Selection                                                      | Responsibility                                                    |
-| -------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Frontend             | Vue 3, Composition API, SFCs and TypeScript                    | Public and staff interfaces                                       |
-| Development/build    | Vite and vue-tsc                                               | Development server, type checking and production assets           |
-| Routing and state    | Vue Router and Pinia                                           | Navigation and shared session/cross-page state                    |
-| Styling              | Tailwind CSS                                                   | Responsive interface styling                                      |
-| Backend              | Node.js, Express.js and strict TypeScript                      | HTTP API and application services                                 |
-| Database             | PostgreSQL                                                     | Relational integrity, transactions and inventory authority        |
-| Data access          | Prisma with pg adapter; explicit parameterized SQL for locking | Routine queries, migrations and visible concurrency controls      |
-| Validation           | Zod                                                            | Validate untrusted input and startup configuration                |
-| Staff authentication | JWT access tokens and opaque rotating refresh tokens           | Shared web/mobile API access; PostgreSQL-backed refresh lifecycle |
-| Package management   | npm with committed package-lock.json files                     | Reproducible dependency installation                              |
-| Local database       | Docker Compose                                                 | Isolated PostgreSQL service and persistent local volume           |
-| Formatting and CI    | Root Prettier and GitHub Actions                               | Shared style and automated checks                                 |
+| Technology              | Repository version | Responsibility                                                          |
+| ----------------------- | ------------------ | ----------------------------------------------------------------------- |
+| Vue                     | `3.5.46`           | Composition API and TypeScript Single-File Components                   |
+| Vue Router              | `4.6.5`            | Public/staff navigation; guards improve UX, server checks authorize     |
+| Pinia                   | `4.1.0`            | Shared in-memory staff session; local state for screen data             |
+| Vite                    | `8.4.0`            | Development server/proxy and compiled static frontend                   |
+| Tailwind CSS            | `4.3.5`            | Styling tooling; the app also has an explicit shared CSS design system  |
+| Frontend TypeScript     | `6.0.3`            | Strict client types; vue-tsc validates SFCs                             |
+| Express                 | `5.3.0`            | HTTP routing and middleware                                             |
+| Backend TypeScript      | `7.0.2`            | Strict server types; compiled ESM application                           |
+| Prisma client/CLI       | `7.10.1`           | Generated access, migrations and pg adapter                             |
+| pg                      | `8.23.1`           | PostgreSQL driver; bounded pool per process                             |
+| Zod                     | `4.6.7`            | Runtime input/configuration validation                                  |
+| jose                    | `6.3.0`            | HS256 staff JWT signing/verification                                    |
+| argon2                  | `0.45.2`           | Argon2id staff password hashes                                          |
+| Helmet                  | `8.3.0`            | HTTP security headers                                                   |
+| tsx                     | `4.23.15`          | Development and Node integration-test TypeScript execution              |
+| Socket.IO server/client | `4.8.4`            | Authenticated long-polling with WebSocket upgrade; HTTP cursor recovery |
 
-Current CI pins Node.js 22.21.0. Compose and CI pin PostgreSQL 18.7. Exact application dependencies are recorded in each package manifest and lockfile. These are the current checked-in versions, not a claim that they are the newest or free of vulnerabilities. Review security advisories and compatibility during deliberate upgrades; do not run forced breaking audit fixes without assessing the change.
+The Node runtime is pinned to **22.21.0** in `.node-version` and CI. Local/CI PostgreSQL uses `postgres:18.7-bookworm`. Neon is the hosted PostgreSQL provider; its exact running server version is not established by the Docker tag. Root Prettier is pinned by the root manifest/lockfile. Each of the three npm installations has a committed lockfile.
 
-## 2 Why Vue and Express
+## 2 Why these choices
 
-Vue builds on the user's existing knowledge and adds TypeScript through `<script setup lang="ts">`. Components render UI, composables share behavior, and a dedicated API client handles HTTP. Prefer local state; use Pinia when multiple pages genuinely share a session or other state.
+Vue builds on the maintainer's existing knowledge. Components own rendering, API clients own transport/runtime projections and composables share reusable view behavior. Pinia holds shared session state, not every fetched response. The UI is English with an ivory/olive hotel identity and responsive layouts.
 
-Express keeps request routing, middleware and service boundaries explicit for learning and interviews. TypeScript does not validate network input at runtime, so Zod remains necessary. Backend services own prices, booking policies and transactions; the frontend supplies input and displays authoritative results.
+Express exposes routing, middleware, validation and services clearly for learning and interviews. TypeScript catches development errors; Zod validates untrusted runtime values. Services own business rules and transactions. Prisma handles routine typed access; explicit parameterized SQL makes row locks, leases and constraints visible. Generated Prisma files are outputs, not files to edit by hand.
 
-PostgreSQL handles multi-night atomic allocation and relational constraints. Prisma supplies typed routine access; locking and constraints remain visible in reviewed migrations and parameterized SQL when required. The [database design](database-design.md) specifies the transaction protocol.
+PostgreSQL provides relational integrity, ordered row locks and atomic multi-night changes. Accepted amounts use whole VND and BigInt/exact sums. JavaScript numbers are used for bounded per-night database integers; persisted totals and agreement money cross JSON boundaries as decimal strings. Client totals are reviewed inputs, never trusted prices.
 
-## 3 Tests and existing tooling
+No React, Next.js, NestJS, Nuxt, alternate database, external identity provider or new package manager is installed for these documents. This application uses one modular backend rather than microservices.
 
-The current backend integration suite uses Node's built-in test runner and tsx, with real temporary PostgreSQL databases and actual migrations. It covers catalogue, booking and staff identity behavior. Frontend checkout recovery tests use the same Node test runner with native TypeScript stripping.
+## 3 Authentication and privacy technologies
 
-The agreed target test tools are Vitest and Supertest. Moving to them is a separate test-tooling increment; neither is currently installed. Preserve existing behavior checks during that transition.
+- Staff access: five-minute JWT via jose; algorithm/issuer/audience/type/expiry validated. Access tokens stay in browser memory and use the Bearer header.
+- Staff refresh: random opaque tokens, SHA-256 hashes and family lifecycle in PostgreSQL; rotation/reuse detection. Production cookie `hotel_staff_refresh` is HttpOnly, Secure, SameSite=Strict and scoped to `/api/v1/staff/auth`.
+- Passwords: Argon2id. Provisioning is a CLI, not a public account-creation API.
+- Current roles: ADMIN/RECEPTIONIST and active status are read on the server. Disabling a button is not permission enforcement.
+- Guest management: email verification exchanges a single-use grant for a booking-scoped opaque credential; 15-minute link/session lifetimes. Separate chat capabilities last 24 hours. Hashes are stored; raw credentials are not persisted in browser storage.
+- Web session coordination: browser Web Locks and a non-secret localStorage mutation marker; the marker contains no authentication credential.
+- HTTP: Helmet, request IDs, an 8 KB JSON parser limit, Origin/JSON checks on the documented actions, PostgreSQL-backed throttles and centralized redacted errors. The current deployment is same-origin; a separately hosted frontend/CORS policy is not configured.
 
-The current frontend build includes vue-tsc. The backend build generates Prisma and runs TypeScript. CI executes only existing scripts; see [README](../README.md#continuous-integration). Linting, browser automation, structured logging libraries and load-test tools must be introduced with a concrete implementation need.
+See [OpenAPI security schemes](openapi.json) for the exact credential used by each endpoint. Future native clients need OS-secure credential storage and a defined refresh transport; that native flow is not implemented.
 
-## 4 Repository layout
+## 4 Infrastructure, cache and delivery
 
-```text
-frontend/                Vue package and lockfile
-backend/                 Express package and lockfile
-  prisma/                Schema, versioned migrations and fictional seed data
-  src/
-    modules/             Feature routes, schemas, controllers and services
-    middleware/          Shared HTTP behavior
-    config/              Validated configuration and shared database client
-    shared/              Focused errors, types and utilities
-docs/                    English specifications and learning documentation
-infra/                   Compose and future deployment configuration
-.github/workflows/       GitHub Actions CI
-package.json             Shared formatting tooling
-package-lock.json        Root tooling dependency lock
-```
+| Component                    | Currently used        | Notes                                                                                          |
+| ---------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- |
+| Render                       | Yes                   | One Node web service serves API and compiled Vue; Blueprint in `render.yaml`                   |
+| Neon                         | Yes                   | Durable hosted PostgreSQL via `DATABASE_URL`; never put real URLs in documentation             |
+| Docker Compose               | Local/CI PostgreSQL   | Only a database service, not a production application orchestrator                             |
+| Render-managed ingress       | Yes                   | Managed HTTPS; the project has no Nginx container/configuration                                |
+| Redis                        | No                    | No Redis dependency, server, cache keys, distributed lock or queue                             |
+| BullMQ                       | No                    | Current jobs use PostgreSQL intent and leases                                                  |
+| Browser asset cache          | Yes                   | Express emits cache headers for public assets; API private data remains no-store               |
+| Dedicated CDN/object storage | Not configured        | Committed images/WebP assets are served by Express; uploads are not implemented                |
+| Resend                       | Opt-in                | Native fetch transport, durable retries and acceptance receipts; runtime flags control sending |
+| Local mailbox                | Development/test only | Deduplicated ignored files; unsuitable for Render's ephemeral filesystem                       |
 
-This is a monorepo with independent package installations, not an npm workspace setup. Database migrations belong to the backend; infra owns service/deployment configuration. Do not create additional repositories or move directories to implement these documents.
+A cache, reverse proxy, job broker and CDN solve different problems. The current cache is the browser's HTTP cache. PostgreSQL outbox rows are durable tasks, not a Redis cache. A future Redis cache may serve advisory reads after profiling; booking transactions still recheck PostgreSQL. Self-hosting on a VPS could introduce Nginx/Caddy for routing/TLS, but no such deployment exists.
 
-## 5 Deferred services
+Render behavior is documented by the provider: [managed TLS](https://render.com/docs/tls), [web-service port binding](https://render.com/docs/web-services#port-binding), [Free service sleep and ephemeral files](https://render.com/docs/free). The free demo has operational limits; measured uptime, high availability and capacity are not established by selecting a provider.
 
-Staff password hashing uses `argon2@0.45.2` (Argon2id), and JWT signing/verification uses `jose@6.3.0`. Versions and transitive updates are pinned in the backend lockfile. Refresh sessions and shared authentication rate counters use PostgreSQL; no Redis or external identity service is introduced. Vue staff sign-in/session UI uses the existing Pinia dependency and browser Web Locks. ADMIN catalogue management now uses the same stack and shared authorized API flow. ADMIN daily-rate/inventory screens now use the same stack. Staff booking list/detail screens use the same authorized API flow and local component state. Staff cancellation uses the same PostgreSQL locking protocol and requires no new dependency. Verified guest cancellation uses the same inventory transaction. Automatic verification processing runs inside Express when explicitly enabled, with PostgreSQL leases and no additional dependency. Native mobile transport and other booking lifecycle actions remain separate increments.
+## 5 Actual test/build tools
 
-PostgreSQL now stores transactional outbox intent; a local leased worker and file mailbox use existing Node.js tools without another dependency. The opt-in Resend transport uses Node.js native fetch with no added dependency. Redis/BullMQ scheduling remains deferred; live Resend delivery is not yet verified. PostgreSQL continues to own inventory and refresh-session state. A CDN and object storage enter during deployment/media delivery; provider choice remains open.
+Backend tests currently use **Node's built-in test runner + tsx + real PostgreSQL**, with generated disposable local databases and real migrations. Frontend client/session tests use Node's test runner and native type stripping. Vitest/Supertest appeared in the original preferred baseline but are not installed or silently claimed as the current runner. No test framework migration is part of this increment.
 
-Online payment providers, external identity providers, Nuxt, React, Next.js and NestJS are outside the selected baseline. Multiple properties, search engines, microservices, Kubernetes and a separate CMS are outside the MVP. A future mobile app consumes the same API and uses OS secure credential storage.
+Existing tests cover inventory races/rollback, idempotency, permission boundaries, staff refresh/reuse, guest verification/cancellation, room allocation, lifecycle actions, date amendments, immutable agreements and notification retries with mocked provider HTTP. Browser visuals and production business writes require separate observation.
 
-## 6 Dependency discipline
+| Location | Command                 | Purpose                                                                  |
+| -------- | ----------------------- | ------------------------------------------------------------------------ |
+| Root     | `npm ci`                | Install shared formatting tooling                                        |
+| Root     | `npm run format:check`  | Check shared Prettier rules                                              |
+| Root     | `npm run docs:check`    | Check source-route/OpenAPI/screen coverage and contract references       |
+| Frontend | `npm ci`, `npm run dev` | Install and run Vite                                                     |
+| Frontend | `npm run build`         | vue-tsc plus production build                                            |
+| Frontend | `npm test`              | Client/session regression tests                                          |
+| Backend  | `npm ci`, `npm run dev` | Install and run Express through tsx                                      |
+| Backend  | `npm run build`         | Generate Prisma client and compile TypeScript                            |
+| Backend  | `npm test`              | Integration suite; requires disposable loopback PostgreSQL               |
+| Backend  | `npm run db:migrate`    | Deploy committed migrations; never a destructive reset                   |
+| Backend  | `npm run db:seed`       | Fictional development data; not a blanket production seeding instruction |
+| Backend  | `npm run staff:create`  | Provision a staff account with explicitly configured environment         |
 
-Use `npm ci` in CI and preserve all three lockfiles. Select compatible stable versions when adding packages, keep TypeScript strict, and verify relevant behavior after upgrades. Share the root Prettier configuration instead of adding application-specific alternatives.
+Worker CLI commands and deployment flags are documented in [deployment](deployment.md) and [guest access](guest-booking-access.md). Never start a real email worker just to validate documentation.
 
-No new dependencies, accounts, paid services or production infrastructure are required for this design increment.
+## 6 Configuration and maintenance
+
+`backend/.env.example` and `infra/compose/.env.example` describe safe placeholders. Important names are `DATABASE_URL`, `STAFF_JWT_SECRET`, `WEB_ORIGIN`, `SERVE_FRONTEND`, `TRUST_PROXY_HOPS`, `BOOKING_RATE_LIMIT`, `CHAT_ENABLED`, `GUEST_VERIFICATION_ENABLED`, the verification/notification channel/worker flags, and Resend configuration. Actual secret files and staff credentials remain ignored; this document does not read or copy them.
+
+Configuration is validated at startup. Production guest verification requires HTTPS, Resend and its automatic processor. Ordinary notification processing is independently opt-in. Chat defaults off and does not imply an AI provider. The Render Blueprint uses `sync: false` for runtime-owned flags/secrets; repository defaults alone do not prove dashboard values.
+
+Use `npm ci`, keep all lockfiles, upgrade deliberately and run relevant checks. Do not claim vulnerability-free dependencies, performance capacity or production delivery from a successful build. No dependencies or infrastructure are provisioned merely to author these documents.
+
+## Realtime transport
+
+Socket.IO is attached to the shared Node HTTP server. Vue receives authenticated ID-only change hints and reconciles over the existing protected HTTP APIs. JWT expiry/current role and guest database expiry are enforced; no Redis or Nginx is added. The process-local bus requires a shared adapter before multi-instance fan-out. See [the event contract](chat-realtime.md). The current tests use Node test runner; no Vitest/Supertest migration was made.
+
+## Payments increment
+
+Manual cash/verified bank-transfer collections and ADMIN refund records use
+PostgreSQL booking row locks, immutable ledger entries and saved retry receipts.
+VNPAY Sandbox uses Node crypto HMAC-SHA512 and native URL handling, without a new
+SDK, Redis or queue. Startup validates opt-in sandbox merchant configuration.
+Only the fixed sandbox host is supported; IPN verifies signed data and records
+sandbox results separately from real money. See [payments](payments.md).

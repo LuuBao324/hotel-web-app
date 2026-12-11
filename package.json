@@ -5,7 +5,8 @@
     "description": "Shared development tooling for HotelWebApp.",
     "scripts": {
         "format": "prettier . --write",
-        "format:check": "prettier . --check"
+        "format:check": "prettier . --check",
+        "docs:check": "node scripts/check-docs.mjs"
     },
     "devDependencies": {
         "prettier": "3.10.1"

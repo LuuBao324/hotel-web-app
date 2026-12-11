@@ -1,0 +1,312 @@
+# API Contract and Screen Coverage
+
+Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSON](openapi.json). This guide maps implemented user stories and screen controls to backend operations. Planned capabilities stay in the product/roadmap and do not acquire fictional endpoints.
+
+## 1 Read and verify the contract
+
+The audited baseline has **45 HTTP operations on 38 paths**, **65 reusable schemas**, **11 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+
+Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
+
+Run `npm run docs:check` at the repository root. It compares source routes and Vue route paths with the contract, validates local references/operation IDs/security links and checks screen/story coverage. `npm run docs:check -- --self-test` demonstrates missing-route, missing-screen and broken-reference detection using in-memory copies only. The check is intentionally static; it is not an official OpenAPI semantic validator, browser test or a replacement for real HTTP/PostgreSQL tests. It does not prove that a feature was enabled, a provider delivered email or a screen looked correct.
+
+## 2 Common request and response rules
+
+- JSON bodies use `Content-Type: application/json`; the application parser limit is 8 KB. Bodies marked strict reject unknown fields. Some public query schemas strip unused fields, while staff/guest-management filters are strict; do not assume every endpoint rejects every unknown query parameter.
+- Property dates use `YYYY-MM-DD`; arrival is inclusive, departure exclusive. Timestamps are UTC ISO instants. Stay lengths are 1–30 nights, calendar edits 1–31 nights and staff arrival filters 1–93 days.
+- Per-night bounded database integer prices are JSON numbers; booking totals, accepted snapshot amounts and guest nightly amounts are exact decimal strings. Always recalculate prices on the backend.
+- Most successful responses wrap `data`. Availability adds top-level `stay`; staff resource pages add top-level `pagination`; room options return top-level `data/nextCursor`; health is unwrapped; logout is 204 without a body. See each schema rather than assuming one global envelope.
+- Errors contain `code`, `message`, `requestId` and optional `fieldErrors`. Validation is usually 422; invalid guest verification exchange is deliberately 401. Other intentional categories include 401/403/404/409/429/503. Raw SQL, stack traces and secrets are excluded.
+- Booking/staff/chat private endpoints use no-store. Reference IDs, request IDs and room numbers are identifiers, not authentication credentials.
+- Origin-protected actions require exact configured `WEB_ORIGIN` plus JSON. Public booking creation does not use that action middleware; its input, idempotency and rate controls remain authoritative. Staff/guest/chat action requirements are per operation.
+
+### Credential boundaries
+
+| Scheme             | Used for                   | Transport and lifecycle                                                                                         |
+| ------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| StaffBearer        | Current active staff APIs  | Authorization Bearer JWT, five-minute access; role checks remain server-side                                    |
+| StaffRefreshCookie | Staff refresh/logout       | HttpOnly rotating opaque cookie; fixed 30-day family; production Secure/Strict/auth-path scope; Origin defenses |
+| BookingBearer      | One verified guest booking | Authorization Bearer `bm1_`, 15 minutes, memory-only browser access                                             |
+| ChatBearer         | One guest conversation     | Authorization Bearer `hc1_`, 24 hours; never grants booking access                                              |
+| Verification input | One link exchange only     | `bv1_` credential in the exchange body; single use, 15 minutes; not a management bearer                         |
+
+Login/refresh sets a refresh cookie but returns only an access JWT and projected staff identity in JSON. Logout clears the cookie and revokes refresh access; active-account access JWTs may remain valid until expiry. Guest access requests return a generic 202 and never return a verification link. Frontend fragments are removed before rendering and credentials are not stored in localStorage.
+
+### Gates, versions and retries
+
+`GUEST_VERIFICATION_ENABLED` gates request/exchange/private guest management routes; production also requires valid Resend verification processing. `CHAT_ENABLED` gates human guest/staff conversation endpoints. Public capability endpoints remain available when private feature routes are off. Disabled routes return 404; that is different from an empty inbox. Assistant capability is false; no AI endpoint is implemented.
+
+Booking creation requires `Idempotency-Key` UUID. Same normalized input/key returns the original creation acknowledgement and total even after amendments; different input with that key conflicts. Staff operations and date changes carry a body operation UUID and reviewed booking version. Exact same-actor replays return saved receipts, including after later state transitions. Unknown responses preserve the original client payload/key until explicit retry or authoritative reload. Chat append uses a separate `clientMessageId` UUID and exact-content/actor replay.
+
+## 3 Screen-to-backend matrix
+
+Each feature row below is included in the OpenAPI extension. All authenticated staff screens also share local workspace navigation: Overview, Reservations, Physical rooms, ADMIN Room types/rates and Conversations. The active section is identified; the navigation strip scrolls on narrow screens. Reservation detail returns keyboard focus to the opening result (or the results heading if that result no longer exists). These are local navigation behaviors and do not add endpoints. Shared staff refresh/current-identity/logout operations apply to every staff screen. Local-only controls are explicit rather than being assigned invented endpoints.
+
+### home
+
+Route: `/`. Source: [HomeView.vue](../frontend/src/views/public/HomeView.vue).
+
+| Feature                                | Stories | Backend operations or local behavior                                  |
+| -------------------------------------- | ------- | --------------------------------------------------------------------- |
+| Hotel content and room cards           | US-01   | `listPublishedRoomTypes`                                              |
+| Stay search and results                | US-02   | `searchAvailability`                                                  |
+| Hotel sections, gallery and room links | US-01   | Static content, public images and Vue navigation; no independent API. |
+
+### room-detail
+
+Route: `/rooms/:id`. Source: [RoomDetailView.vue](../frontend/src/views/public/RoomDetailView.vue).
+
+| Feature                               | Stories | Backend operations or local behavior                                    |
+| ------------------------------------- | ------- | ----------------------------------------------------------------------- |
+| Published room detail                 | US-01   | `getPublishedRoomType`                                                  |
+| Search dates and continue to checkout | US-02   | `searchAvailability`                                                    |
+| Gallery and reserve navigation        | US-01   | Approved image content and Vue route parameters; no upload/gallery API. |
+
+### checkout
+
+Route: `/reserve/:id`. Source: [BookingView.vue](../frontend/src/views/public/BookingView.vue).
+
+| Feature                                             | Stories             | Backend operations or local behavior                                                                              |
+| --------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Room, dated availability and current policy         | US-01, US-02, US-03 | `getPublishedRoomType`, `searchAvailability`, `getBookingPolicy`                                                  |
+| Guest fields, confirmation and unknown-result retry | US-03               | `createBooking`                                                                                                   |
+| Plan another stay and local attempt recovery        | US-03               | Clear/start a new local attempt only after explicit intent; preserve key/payload for an uncertain old submission. |
+
+### manage-booking
+
+Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/public/ManageBookingView.vue).
+
+| Feature                                               | Stories | Backend operations or local behavior                                                      |
+| ----------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| Capability, reference/email request and link exchange | US-04   | `getGuestManagementCapability`, `requestBookingAccess`, `exchangeBookingAccess`           |
+| Accepted booking and authoritative reload             | US-04   | `getGuestBooking`                                                                         |
+| Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                          |
+| Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API. |
+
+### staff-login
+
+Route: `/staff/login`. Source: [StaffLoginView.vue](../frontend/src/views/admin/StaffLoginView.vue).
+
+| Feature                      | Stories | Backend operations or local behavior |
+| ---------------------------- | ------- | ------------------------------------ |
+| Staff credentials            | US-06   | `loginStaff`                         |
+| Show/hide the password field | US-06   | Local input presentation only.       |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### staff-overview
+
+Route: `/staff`. Source: [StaffHomeView.vue](../frontend/src/views/admin/StaffHomeView.vue).
+
+| Feature                                            | Stories | Backend operations or local behavior                                         |
+| -------------------------------------------------- | ------- | ---------------------------------------------------------------------------- |
+| Hotel-day picker, Today, refresh and arrival links | US-07   | `getStaffOverview`                                                           |
+| Workspace navigation                               | US-06   | Vue navigation to protected staff pages; role checks also happen on the API. |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### staff-catalogue
+
+Route: `/staff/room-types`. Source: [StaffRoomTypesView.vue](../frontend/src/views/admin/StaffRoomTypesView.vue).
+
+| Feature                                            | Stories | Backend operations or local behavior                         |
+| -------------------------------------------------- | ------- | ------------------------------------------------------------ |
+| List, page and open draft/published records        | US-15   | `listStaffRoomTypes`, `getStaffRoomType`                     |
+| Create draft, save reviewed fields and publication | US-15   | `createRoomType`, `updateRoomType`, `setRoomTypePublication` |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### staff-calendar
+
+Route: `/staff/room-types/:id/calendar`. Source: [StaffCalendarView.vue](../frontend/src/views/admin/StaffCalendarView.vue).
+
+| Feature                                           | Stories | Backend operations or local behavior  |
+| ------------------------------------------------- | ------- | ------------------------------------- |
+| Type context and dated range                      | US-16   | `getStaffRoomType`, `getRoomCalendar` |
+| Save price/allotment/blocked/stop-sell atomically | US-16   | `updateRoomCalendar`                  |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### staff-physical-rooms
+
+Route: `/staff/physical-rooms`. Source: [StaffPhysicalRoomsView.vue](../frontend/src/views/admin/StaffPhysicalRoomsView.vue).
+
+| Feature                                      | Stories | Backend operations or local behavior                                       |
+| -------------------------------------------- | ------- | -------------------------------------------------------------------------- |
+| Filter, page and read physical rooms         | US-17   | `listPhysicalRooms`, `getPhysicalRoom`                                     |
+| ADMIN type options, create and reviewed edit | US-17   | `listStaffRoomTypes`, `createPhysicalRoom`, `updatePhysicalRoom`           |
+| Receptionist read-only controls              | US-17   | Vue hides write controls; the backend independently enforces ADMIN writes. |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### staff-bookings
+
+Route: `/staff/bookings`. Source: [StaffBookingsView.vue](../frontend/src/views/admin/StaffBookingsView.vue).
+
+| Feature                                                                  | Stories      | Backend operations or local behavior              |
+| ------------------------------------------------------------------------ | ------------ | ------------------------------------------------- |
+| Arrival/status/reference filters, paging and Overview                    | US-08        | `listStaffBookings`, `getStaffBooking`            |
+| Readable activity and accepted agreements                                | US-20        | `getStaffBooking`                                 |
+| Eligible room cards, assign/move/remove                                  | US-09        | `listEligiblePhysicalRooms`, `applyStayOperation` |
+| Check in guest                                                           | US-10        | `applyStayOperation`                              |
+| Check out and early departure                                            | US-11        | `applyStayOperation`                              |
+| Mark no-show                                                             | US-12        | `applyStayOperation`                              |
+| Quote/review/confirm date changes                                        | US-13        | `quoteStayChange`, `acceptStayChange`             |
+| Policy preview and cancellation                                          | US-14        | `previewStaffCancellation`, `cancelStaffBooking`  |
+| Overview/Operations/History, return to results and authoritative refresh | US-08, US-20 | `getStaffBooking`                                 |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### staff-chat
+
+Route: `/staff/conversations`. Source: [StaffChatView.vue](../frontend/src/views/admin/StaffChatView.vue).
+
+| Feature                                                | Stories | Backend operations or local behavior                              |
+| ------------------------------------------------------ | ------- | ----------------------------------------------------------------- |
+| Capability, open/closed filter and older conversations | US-19   | `getChatCapability`, `listStaffConversations`                     |
+| Realtime read/reconcile, reply/retry and close         | US-19   | `readStaffMessages`, `sendStaffMessage`, `closeStaffConversation` |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+### guest-chat
+
+Route: `cross-page widget`. Source: [GuestChat.vue](../frontend/src/components/chat/GuestChat.vue).
+
+| Feature                                                              | Stories | Backend operations or local behavior                                                                                                                                                                          |
+| -------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Opt-in human-support widget                                          | US-18   | `getChatCapability`                                                                                                                                                                                           |
+| Start, realtime exchange/retry, reconnect reads and retained closure | US-18   | `createGuestConversation`, `readGuestMessages`, `sendGuestMessage`, `closeGuestConversation`                                                                                                                  |
+| Floating launcher, minimize/reopen and scroll/focus controls         | US-18   | Local panel/draft/focus/unread/scroll state; minimize, send and close retain loaded history. A successful explicit new start replaces it; full refresh loses private access. See [guest chat](guest-chat.md). |
+
+### platform
+
+Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
+
+| Feature              | Stories  | Backend operations or local behavior |
+| -------------------- | -------- | ------------------------------------ |
+| Render health checks | Platform | `getHealth`                          |
+
+## 4 Complete implemented endpoint index
+
+| Method | Relative path                               | Operation ID                   | Credential / role                 | Feature gate       |
+| ------ | ------------------------------------------- | ------------------------------ | --------------------------------- | ------------------ |
+| GET    | `/health`                                   | `getHealth`                    | Public                            | —                  |
+| GET    | `/conversations/status`                     | `getChatCapability`            | Public                            | —                  |
+| GET    | `/bookings/access/status`                   | `getGuestManagementCapability` | Public                            | —                  |
+| GET    | `/room-types`                               | `listPublishedRoomTypes`       | Public                            | —                  |
+| GET    | `/room-types/{id}`                          | `getPublishedRoomType`         | Public                            | —                  |
+| GET    | `/availability`                             | `searchAvailability`           | Public                            | —                  |
+| GET    | `/bookings/policy`                          | `getBookingPolicy`             | Public                            | —                  |
+| POST   | `/bookings`                                 | `createBooking`                | Public                            | —                  |
+| POST   | `/staff/auth/login`                         | `loginStaff`                   | Public                            | —                  |
+| POST   | `/staff/auth/refresh`                       | `refreshStaffSession`          | StaffRefreshCookie                | —                  |
+| POST   | `/staff/auth/logout`                        | `logoutStaff`                  | StaffRefreshCookie                | —                  |
+| GET    | `/staff/auth/me`                            | `getCurrentStaff`              | StaffBearer                       | —                  |
+| GET    | `/staff/room-types`                         | `listStaffRoomTypes`           | StaffBearer · ADMIN               | —                  |
+| POST   | `/staff/room-types`                         | `createRoomType`               | StaffBearer · ADMIN               | —                  |
+| GET    | `/staff/room-types/{id}`                    | `getStaffRoomType`             | StaffBearer · ADMIN               | —                  |
+| PUT    | `/staff/room-types/{id}`                    | `updateRoomType`               | StaffBearer · ADMIN               | —                  |
+| PATCH  | `/staff/room-types/{id}/publication`        | `setRoomTypePublication`       | StaffBearer · ADMIN               | —                  |
+| GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                  |
+| PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                  |
+| GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| POST   | `/staff/physical-rooms`                     | `createPhysicalRoom`           | StaffBearer · ADMIN               | —                  |
+| GET    | `/staff/physical-rooms/{id}`                | `getPhysicalRoom`              | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| PUT    | `/staff/physical-rooms/{id}`                | `updatePhysicalRoom`           | StaffBearer · ADMIN               | —                  |
+| GET    | `/staff/bookings`                           | `listStaffBookings`            | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| GET    | `/staff/bookings/overview`                  | `getStaffOverview`             | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| GET    | `/staff/bookings/{id}`                      | `getStaffBooking`              | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| GET    | `/staff/bookings/{id}/room-options`         | `listEligiblePhysicalRooms`    | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| POST   | `/staff/bookings/{id}/operations`           | `applyStayOperation`           | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| GET    | `/staff/bookings/{id}/cancellation-preview` | `previewStaffCancellation`     | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| POST   | `/staff/bookings/{id}/cancellation`         | `cancelStaffBooking`           | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| POST   | `/staff/bookings/{id}/change-quote`         | `quoteStayChange`              | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| POST   | `/staff/bookings/{id}/stay-change`          | `acceptStayChange`             | StaffBearer · ADMIN, RECEPTIONIST | —                  |
+| POST   | `/bookings/access/verification-requests`    | `requestBookingAccess`         | Public                            | Guest verification |
+| POST   | `/bookings/access/verification-exchanges`   | `exchangeBookingAccess`        | Public                            | Guest verification |
+| GET    | `/bookings/{id}`                            | `getGuestBooking`              | BookingBearer                     | Guest verification |
+| GET    | `/bookings/{id}/cancellation-preview`       | `previewGuestCancellation`     | BookingBearer                     | Guest verification |
+| POST   | `/bookings/{id}/cancellation`               | `cancelGuestBooking`           | BookingBearer                     | Guest verification |
+| POST   | `/conversations`                            | `createGuestConversation`      | Public                            | Chat               |
+| GET    | `/conversations/{id}/messages`              | `readGuestMessages`            | ChatBearer                        | Chat               |
+| POST   | `/conversations/{id}/messages`              | `sendGuestMessage`             | ChatBearer                        | Chat               |
+| POST   | `/conversations/{id}/close`                 | `closeGuestConversation`       | ChatBearer                        | Chat               |
+| GET    | `/staff/conversations`                      | `listStaffConversations`       | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
+| GET    | `/staff/conversations/{id}/messages`        | `readStaffMessages`            | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
+| POST   | `/staff/conversations/{id}/messages`        | `sendStaffMessage`             | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
+| POST   | `/staff/conversations/{id}/close`           | `closeStaffConversation`       | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
+
+### One endpoint, several explicit stay actions
+
+| UI control                       | Body action   | Important server decision                                                                   |
+| -------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
+| Assign/change/move physical room | ASSIGN_ROOM   | Matching active room, all remaining nights and current occupancy; physical-room ID required |
+| Remove assignment                | UNASSIGN_ROOM | Confirmed only; preserves room-type sales inventory; room ID must be omitted                |
+| Check in guest                   | CHECK_IN      | Confirmed, assigned room, all-night allocation and valid hotel day                          |
+| Check out guest                  | CHECK_OUT     | In-house only; releases room/unused nights and preserves accepted charge                    |
+| Mark as no-show                  | NO_SHOW       | Confirmed after arrival day ends; release capacity once; terminal outcome                   |
+
+These use `applyStayOperation` with a discriminated request schema. They are not five missing routes or arbitrary status CRUD. Date amendment has separate quote/accept operations and explicit guest-acceptance attestation. Agreement history is embedded in `getStaffBooking`; no separate public history endpoint exists.
+
+## 5 Input limits, cursors and intentional API-only capability
+
+| Resource                 | Pagination / range                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| Public room catalogue    | Published matching types, ordered by starting price/ID; no cursor endpoint               |
+| Availability             | Complete 1–30-night stay; no inventory hold                                              |
+| Staff catalogue          | Default 20, max 50; descending numeric ID cursor                                         |
+| Physical rooms           | Default 30, max 50; descending ID; ALL/ACTIVE/INACTIVE and optional type filter          |
+| Staff bookings           | Default 20, max 50; arrival-date + UUID cursor and 1–93-day range                        |
+| Eligible physical rooms  | Fixed 30; ascending ID cursor                                                            |
+| Calendar                 | 1–31 nights; end excluded; null values identify unconfigured rate/supply                 |
+| Staff conversation inbox | Fixed 30; descending activity timestamp + UUID; open/closed filter                       |
+| Transcript               | Up to 50 messages after sequence; max 200 total; 2000 characters/message                 |
+| Embedded history         | Latest 20 events and 10 agreements, with overflow flags; older rows remain in PostgreSQL |
+
+Keep filters unchanged while following a cursor. Results are not a cross-request snapshot; writes may change eligibility/order. The physical-room API supports a room-type filter while its current UI exposes state filtering and type choice during editing. API parameter support does not by itself establish a corresponding visible control.
+
+Public access-request, exchange, guest-management and guest-chat throttles are documented per operation. Staff auth and booking submission also use shared PostgreSQL counters. Cookie/credential mutation recovery lives in the common session client, not a hidden extra endpoint.
+
+## 6 Internal work and future work
+
+Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. There is no implemented webhook, guest registration, housekeeping, media upload, payment/refund or AI route. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
+
+## 7 Maintenance contract
+
+For every new or changed feature: update the product story and roadmap state; add/update OpenAPI schemas, parameters, responses, security, gate and source binding; map every screen/use case or mark it local-only/platform-only; refresh this readable matrix; run documentation checks plus the relevant application tests. Never mark a route implemented merely because a planned schema is written. The static audit catches omissions in its declared Express/Vue source patterns; changing routing style requires extending the audit deliberately.
+
+## 8 Realtime event contract
+
+The HTTP inventory remains 45 operations. Socket.IO `/socket.io/` is a separate transport, documented in OpenAPI `x-realtime` and [the event contract](chat-realtime.md). Guest and staff chat screens use `chat:ready`, `conversation:updated` and (staff only) `inbox:updated` to trigger the existing authorized reads; all writes remain HTTP. Source-event coverage is checked by `docs:check`. Auth expiry/revocation, trusted-origin/rate controls, reconnect and best-effort single-process delivery are described in that contract.
+
+Typing adds client `typing:update` and server `conversation:typing`, documented in `x-realtime`. Both chat UIs display the opposite actor only; packets contain ID/boolean metadata and server-attributed sender, never draft content. See [typing lifecycle](chat-realtime.md#typing-indicators).
+
+Both screens render composing as a three-dot bounce bubble without visible sender
+text. Screen readers retain a status announcement; reduced-motion preferences
+disable the bounce. The event payload and active-draft lifecycle are unchanged.
+
+The client starts Socket.IO with HTTP long-polling and upgrades to WebSocket where
+available. Staff toolbar and guest header show live connection status, including
+rejected/throttled namespace access versus unavailable transport. Long-polling
+delivery is separate from eight-second HTTP reconciliation when disconnected.
+
+## Payments: implemented local contract
+
+| Screen/action                  | API                                          | Authority                                               |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------- |
+| Staff booking Payments tab     | GET `/staff/bookings/{id}/payments`          | Active ADMIN/RECEPTIONIST                               |
+| Record actual received funds   | POST `/staff/bookings/{id}/payments`         | Active ADMIN/RECEPTIONIST + Origin                      |
+| Record actual returned funds   | POST `/staff/bookings/{id}/refunds`          | Active ADMIN + Origin                                   |
+| Prepare staff sandbox checkout | POST `/staff/bookings/{id}/payment-attempts` | Active staff + Origin + sandbox config                  |
+| Verified guest payment summary | GET `/bookings/{id}/payments`                | Booking MANAGEMENT capability                           |
+| Prepare guest sandbox checkout | POST `/bookings/{id}/payment-attempts`       | Booking MANAGEMENT capability + Origin + sandbox config |
+| Provider sandbox result        | GET `/payments/vnpay/ipn`                    | Valid HMAC, merchant, amount and attempt                |
+| Browser return                 | GET `/payments/vnpay/return`                 | Informational 303 to `/payment-result`; no settlement   |
+
+All paths above are under `/api/v1`. POST bodies, response schemas and provider
+query fields are in OpenAPI. Manual writes use a persisted UUID/digest/receipt
+and current booking version; uncertain clients retry the saved request. Guest
+summary omits staff notes, identities and external references. Money is whole-VND
+decimal strings. Sandbox funds never enter the real-fund ledger. Invoices and real
+provider charges/refunds are absent. See [payments](payments.md) for examples and
+configuration. The inventory is now 53 operations and 12 routed screens.

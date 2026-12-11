@@ -6,13 +6,25 @@ Live demo: [Serein Saigon](https://serein-hotel.onrender.com). Setup and activat
 
 ## Project status
 
+Start with the [documentation index](docs/README.md): current system architecture
+(context/container/module diagrams), technology decisions, product stories and
+permissions, the [delivery board](docs/roadmap.md), and the
+[screen-to-API contract](docs/api-contract.md). The machine-readable contract is
+[OpenAPI 3.1 JSON](docs/openapi.json). Run `npm run docs:check -- --self-test`
+from the root to check source-route and screen coverage; CI runs the same gate.
+
 The user has expanded this project into a full one-hotel system. The
 [expanded business roadmap](docs/hotel-business-specification.md#expanded-delivery-modules)
 covers guest accounts, physical room operations, housekeeping, rate plans,
 payments, reporting and conversational AI. These planned modules are not all
 implemented. The existing booking application is the foundation for that work.
 
-The latest increment adds staff date amendments with live requoting, explicit guest
+The current guest chat has a floating circular launcher, two-sided messages,
+minimized unread replies and retained history after sending or closure. It uses
+the existing human support APIs plus authenticated Socket.IO hints, reconnect recovery and fallback reads. See
+[floating guest chat](docs/guest-chat.md) for session/retry behavior and verification.
+
+Staff date amendments use live requoting, explicit guest
 acceptance, atomic capacity changes and immutable agreement history. Original
 confirmation messages and creation receipts retain their accepted dates/prices.
 See [booking date changes](docs/booking-date-changes.md) for the API and limitations.
@@ -32,15 +44,14 @@ features are built.
 
 Guest/staff conversations provide private expiring chat
 sessions, durable messages, staff replies, closure and retry-safe submissions.
-Enable `CHAT_ENABLED=true` after applying migrations. It uses eight-second
-polling and does not yet call an AI model. The RAG and conversational booking
+Enable `CHAT_ENABLED=true` after applying migrations. It now uses Socket.IO push hints with protected HTTP reconciliation and does not call an AI model. See [the realtime contract](docs/chat-realtime.md) for local verification and multi-instance limits. The RAG and conversational booking
 contract is described in [the conversation architecture](docs/system-design.md#hotel-conversations-and-the-ai-expansion-path).
 
 The one-hotel MVP includes catalogue/search, atomic pay-at-hotel booking, verified
 guest booking management, staff identity, catalogue/calendar management, staff
 booking operations and a daily operations dashboard. Confirmation/cancellation
 and verification emails have separate opt-in automatic processors backed by
-PostgreSQL intent and leases. Online payments are not implemented.
+PostgreSQL intent and leases. Manual actual-fund collection/refund records and VNPAY Sandbox are implemented locally; real online payments are not enabled. See [payments](docs/payments.md).
 
 The daily dashboard and automatic ordinary notification processor are also
 implemented. Tests cover their authorization, dated inventory counts, event order,
@@ -430,7 +441,7 @@ Open a confirmed booking and choose **Review cancellation**. Both ADMIN and RECE
 
 The command rechecks current staff permission under a shared staff row lock, then takes the parent room-type shared lock, the booking's exclusive lock and nightly inventory locks in date order. The first lookup reads only immutable room-type routing data; the booking is read again after locking. Eligibility uses the saved `cancellation_deadline_at` and `clock_timestamp()` after all inventory locks are acquired. Cancellation is permitted strictly before the deadline; equal timestamps are rejected. The current catalogue, publication state and current policy version do not change an accepted agreement.
 
-One transaction marks every occupied booking night as released, changes CONFIRMED to CANCELLED and appends one event with the verified staff ID, trimmed reason and the same cancellation timestamp. It does not increment allotment or change blocked/stop-sell values: availability already subtracts unreleased allocations. Nightly prices, totals, accepted terms and history are retained. There are no online payments or refunds. An incomplete or partially released allocation set returns 409 `BOOKING_ALLOCATION_CONFLICT` for review, with no additional changes.
+One transaction marks every occupied booking night as released, changes CONFIRMED to CANCELLED and appends one event with the verified staff ID, trimmed reason and the same cancellation timestamp. It does not increment allotment or change blocked/stop-sell values: availability already subtracts unreleased allocations. Nightly prices, totals, accepted terms and history are retained. Cancellation does not initiate a charge or refund; separate manual fund records and sandbox results are described in [payments](docs/payments.md). An incomplete or partially released allocation set returns 409 `BOOKING_ALLOCATION_CONFLICT` for review, with no additional changes.
 
 Repeated or concurrent authorized requests return the original cancellation receipt without another release or event, even after the deadline. A changed retry reason does not replace the original event/actor. No separate idempotency key is required because the locked booking has a single allowed cancellation transition. Missing bookings return 404, invalid IDs/bodies 422, expired policy 409 `CANCELLATION_DEADLINE_PASSED`, and recognized lock timeouts 503 `BOOKING_BUSY`. Authorization, Origin and JSON failures retain the shared 401/403/415 behavior.
 

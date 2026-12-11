@@ -2,11 +2,11 @@
 
 Updated: 10 December 2026. Status: implemented booking/chat schema and expanded delivery roadmap.
 
-The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations, physical-room assignment/moves and stay lifecycle operations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production operational writes and live ordinary notification delivery retain their documented verification gates. Guest accounts, housekeeping, billing and RAG knowledge models remain roadmap work.
+The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations, physical-room assignment/moves and stay lifecycle operations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production operational writes and live ordinary notification delivery retain their documented verification gates. Guest accounts, housekeeping, real provider payments and RAG knowledge models remain roadmap work.
 
 ## 1 Entity relationships
 
-The current ERD contains all 18 implemented tables, including physical-room nightly allocation history and immutable accepted agreements. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
+The current ERD contains all 20 implemented tables, including physical-room nightly allocation history and immutable accepted agreements. Each has a versioned migration. Chat is opt-in and its AI/RAG extension is deferred. Operational rate counters use HMAC keys rather than raw IP addresses or account inputs.
 
 `PK` means primary key, `FK` means foreign key, and `UK` means unique. When several fields have a `PK` marker, they form ONE composite primary key. Fields marked nullable are optional; all other fields are required. Composite keys and exact FK mappings are grouped explicitly in section 1.2.
 
@@ -14,6 +14,40 @@ The current ERD contains all 18 implemented tables, including physical-room nigh
 
 ```mermaid
 erDiagram
+    booking_payments {
+        uuid id PK
+        uuid booking_id FK
+        uuid staff_user_id FK
+        payment_kind kind
+        payment_method method
+        bigint amount_vnd
+        varchar external_reference "nullable"
+        varchar note
+        uuid operation_id UK
+        varchar request_digest
+        jsonb result
+        timestamptz created_at
+    }
+    payment_attempts {
+        uuid id PK
+        uuid booking_id FK
+        uuid operation_id UK
+        varchar request_digest
+        bigint amount_vnd
+        varchar merchant_code
+        payment_attempt_status status
+        timestamptz created_at
+        timestamptz expires_at
+        text payment_url
+        varchar provider_transaction_id UK "nullable"
+        varchar response_code "nullable"
+        varchar callback_digest "nullable"
+        boolean requires_review
+        timestamptz resolved_at "nullable"
+    }
+    bookings ||--o{ booking_payments : records
+    staff_users ||--o{ booking_payments : records
+    bookings ||--o{ payment_attempts : simulates
     physical_rooms {
         integer id PK
         varchar(12) number UK
@@ -441,3 +475,19 @@ arrival list. Migration `20261210000100_add_booking_departures_index` adds
 `booking_nights_active_date_idx` on stay-date/room-type for unreleased nights.
 These supplement the existing arrival and inventory-lock lookup indexes; they
 are not evidence of measured dashboard throughput.
+
+## Payment data and concurrency
+
+`booking_payments` is an immutable actual-funds ledger; positive whole VND,
+FKs, unique operation UUIDs and request/receipt snapshots protect retry identity.
+UPDATE/DELETE are rejected by a migration trigger. ADMIN refunds compensate
+collections and cannot exceed net recorded funds. The booking row serializes
+money writes with other booking changes; its version increases for each accepted
+manual entry. Cancellation does not auto-settle money.
+
+`payment_attempts` contains VNPAY Sandbox only. Its unique partial index permits
+one PENDING attempt per booking; expiry is checked using database time. Successful
+provider transaction IDs are unique. Callback processing locks the booking and
+retains late/mismatched-state successes with a review flag. Sandbox results remain
+separate from actual funds; no payment state is inferred from stay status. See
+[payments](payments.md) for bounds, configuration and verification limits.

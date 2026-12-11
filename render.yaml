@@ -34,3 +34,9 @@ services:
             sync: false
           - key: STAFF_JWT_SECRET
             sync: false
+          - key: VNPAY_SANDBOX_ENABLED
+            sync: false
+          - key: VNPAY_TMN_CODE
+            sync: false
+          - key: VNPAY_HASH_SECRET
+            sync: false
