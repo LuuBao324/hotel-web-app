@@ -4663,7 +4663,7 @@
                 "operationId": "returnVnpaySandbox",
                 "tags": ["Payments"],
                 "summary": "Redirect to an informational sandbox return screen",
-                "description": "Ignores provider query values and never settles payment. Redirects to the fixed same-origin /payment-result without forwarding provider fields. Refresh the original verified booking tab to read the IPN-confirmed result.",
+                "description": "Redirects to the fixed same-origin /payment-result. A valid signed return adds only the attempt UUID as a fragment to correlate the checkout tab with the authorized booking tab. Return never settles payment.",
                 "security": [],
                 "responses": {
                     "303": {
@@ -8029,7 +8029,7 @@
             "features": [
                 {
                     "id": "return",
-                    "label": "Informational provider return; never claims payment success",
+                    "label": "Return result from the authorized booking tab after server verification",
                     "operationIds": ["returnVnpaySandbox"],
                     "userStories": ["US-22"]
                 }

@@ -20,6 +20,7 @@ import type { AvailableRoom } from '../../types/availability';
 import { formatDate, formatVnd, stayFromQuery } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
 import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
+import { rememberBookingLookup } from '../../services/booking-lookup-prefill';
 const guestManagement = useGuestManagementAvailability();
 
 const route = useRoute();
@@ -190,6 +191,7 @@ async function confirmBooking(): Promise<void> {
     const attempt = pending.value;
     try {
         const result = await submitBooking(attempt.input, attempt.key);
+        rememberBookingLookup(result.reference, attempt.input.guest.email);
         receipt.value = result;
         confirmedStay.value = {
             roomTypeId: attempt.input.roomTypeId,
@@ -284,7 +286,7 @@ function startAnotherStay(): void {
             <RouterLink
                 v-if="guestManagement.status.value === 'enabled'"
                 class="text-link manage-secondary"
-                :to="{ name: 'manage-booking' }"
+                :to="{ name: 'manage-booking', state: { bookingReference: receipt.reference } }"
                 >Manage this stay</RouterLink
             >
             <button class="button button-dark" @click="startAnotherStay">Plan another stay</button>

@@ -10,13 +10,20 @@ import {
 } from '../../services/guest-booking-session';
 import { onVerificationLink, takeVerificationLink } from '../../services/guest-verification-link';
 import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
-import { roomImage } from '../../content/hotel';
 import { formatDate } from '../../utils/stay';
+import { takeBookingLookupEmail } from '../../services/booking-lookup-prefill';
 
 const availability = useGuestManagementAvailability();
 const state = reactive(emptyGuestBookingState());
 const session = createGuestBookingSession(guestBookingApi, state);
-const form = reactive({ reference: '', email: '' });
+const carriedReference: unknown = window.history.state?.bookingReference;
+const form = reactive({
+    reference:
+        typeof carriedReference === 'string' && /^H-[0-9A-F]{24}$/.test(carriedReference)
+            ? carriedReference
+            : '',
+    email: takeBookingLookupEmail(carriedReference),
+});
 function acceptLink() {
     const link = takeVerificationLink();
     if (link.token || link.invalid) session.setLink(link.token, link.invalid);
@@ -71,9 +78,7 @@ async function requestLink() {
             ><span aria-current="page">Your stay</span>
         </nav>
         <header class="manage-heading">
-            <p class="eyebrow">YOUR STAY, AT YOUR PACE</p>
-            <h1>Your <em>booking.</em></h1>
-            <p>Find the details of your stay. Make room for a change, if plans have changed.</p>
+            <h1>Manage <em>booking.</em></h1>
         </header>
 
         <section v-if="availability.status.value === 'loading'" class="manage-panel" role="status">
@@ -108,9 +113,6 @@ async function requestLink() {
             >
         </section>
         <template v-else>
-            <p class="manage-preview-note">
-                Private access · verification links are single-use and expire after 15 minutes.
-            </p>
             <div
                 v-if="state.message && !state.requestSent"
                 class="manage-message"
@@ -121,36 +123,8 @@ async function requestLink() {
             </div>
 
             <div v-if="!state.verified" class="manage-entry-grid">
-                <aside class="manage-story">
-                    <p class="eyebrow">ONLY YOUR STAY. ONLY FOR YOU.</p>
-                    <h2>A private way<br />to <em>pick up your plans.</em></h2>
-                    <ol class="manage-steps">
-                        <li>
-                            <span>01</span>
-                            <div>
-                                <strong>Find your reference</strong>
-                                <p>Use the booking reference from your confirmation.</p>
-                            </div>
-                        </li>
-                        <li>
-                            <span>02</span>
-                            <div>
-                                <strong>Verify your access</strong>
-                                <p>Request a one-time link for the email on your booking.</p>
-                            </div>
-                        </li>
-                        <li>
-                            <span>03</span>
-                            <div>
-                                <strong>Make yourself at ease</strong>
-                                <p>Review your stay and the cancellation terms you accepted.</p>
-                            </div>
-                        </li>
-                    </ol>
-                </aside>
                 <section v-if="state.hasLink" class="manage-panel" aria-labelledby="verify-title">
-                    <p class="eyebrow">ONE SMALL STEP</p>
-                    <h2 id="verify-title">Welcome back<br />to <em>your stay.</em></h2>
+                    <h2 id="verify-title">Open your booking</h2>
                     <p>
                         Your one-time link is ready. Choose “Verify access” to open the booking
                         privately.
@@ -175,12 +149,13 @@ async function requestLink() {
                     </p>
                 </section>
                 <section v-else class="manage-panel" aria-labelledby="lookup-title">
-                    <p class="eyebrow">YOUR PRIVATE BOOKING</p>
-                    <h2 id="lookup-title">Let’s find<br /><em>your quiet corner.</em></h2>
+                    <h2 id="lookup-title">
+                        {{ state.requestSent ? 'Check your email' : 'Find your booking' }}
+                    </h2>
                     <template v-if="state.requestSent"
                         ><p role="status">
-                            If your details match, verification instructions will be available in
-                            the configured verification inbox for the recorded email.
+                            If the details match a booking, we will send a private access link to
+                            the email on that booking.
                         </p>
                         <button class="text-link" @click="session.forget()">
                             Request another link
@@ -189,7 +164,7 @@ async function requestLink() {
                     <form v-else @submit.prevent="requestLink">
                         <div class="guest-fields">
                             <label
-                                >Booking reference<input
+                                >Booking reference (from your confirmation)<input
                                     v-model="form.reference"
                                     name="booking-reference"
                                     autocomplete="off"
@@ -210,12 +185,11 @@ async function requestLink() {
                             /></label>
                         </div>
                         <button class="button button-dark" :disabled="state.busy">
-                            {{ state.busy ? 'Requesting access…' : 'Request verification link' }}
+                            {{ state.busy ? 'Requesting access…' : 'Send access link' }}
                         </button>
                     </form>
                     <p class="manage-small">
-                        A reference alone cannot open your booking. Private access lasts up to 15
-                        minutes. Refreshing or leaving this page requires a fresh link.
+                        The link can be used once and expires after 15 minutes.
                     </p>
                 </section>
             </div>
@@ -245,15 +219,6 @@ async function requestLink() {
                         >
                     </div>
                     <h2 id="stay-title">{{ state.booking.room.name }}</h2>
-                    <img
-                        class="manage-room-image"
-                        :src="roomImage(state.booking.room.name).src"
-                        :srcset="roomImage(state.booking.room.name).srcset"
-                        sizes="(max-width: 800px) 100vw, 700px"
-                        :alt="`Illustrative ${state.booking.room.name}`"
-                        width="1536"
-                        :height="roomImage(state.booking.room.name).height"
-                    />
                     <dl class="manage-facts">
                         <div>
                             <dt>Arrival</dt>
@@ -270,53 +235,62 @@ async function requestLink() {
                             </dd>
                         </div>
                         <div>
-                            <dt>Your company</dt>
+                            <dt>Guests and nights</dt>
                             <dd>
                                 {{ state.booking.guests }}
                                 {{ state.booking.guests === 1 ? 'guest' : 'guests' }} ·
                                 {{ nightCount }} {{ nightCount === 1 ? 'night' : 'nights' }}
                             </dd>
                         </div>
-                        <div>
-                            <dt>Guest</dt>
-                            <dd>{{ state.booking.guest.name }}</dd>
-                        </div>
-                        <div>
-                            <dt>Email</dt>
-                            <dd>{{ state.booking.guest.email }}</dd>
-                        </div>
-                        <div>
-                            <dt>Phone</dt>
-                            <dd>{{ state.booking.guest.phone }}</dd>
-                        </div>
                     </dl>
-                    <section class="manage-rates" aria-labelledby="rates-title">
-                        <h3 id="rates-title">The price you accepted</h3>
-                        <dl>
-                            <div v-for="night in state.booking.nightlyRates" :key="night.date">
-                                <dt>{{ formatDate(night.date) }}</dt>
-                                <dd>{{ money(night.priceVnd) }} VND</dd>
+                </section>
+                <GuestBookingPayments
+                    :key="state.booking.id"
+                    :read="session.paymentSummary"
+                    :start="session.startPayment"
+                    :cancelled="state.booking.status === 'CANCELLED'"
+                    :disabled="state.busy"
+                />
+                <section class="manage-booking-details" aria-label="Booking details">
+                    <details class="manage-detail">
+                        <summary>Price breakdown</summary>
+                        <section class="manage-rates" aria-label="Accepted nightly prices">
+                            <dl>
+                                <div v-for="night in state.booking.nightlyRates" :key="night.date">
+                                    <dt>{{ formatDate(night.date) }}</dt>
+                                    <dd>{{ money(night.priceVnd) }} VND</dd>
+                                </div>
+                                <div class="manage-total">
+                                    <dt>Booking total</dt>
+                                    <dd>{{ money(state.booking.totalVnd) }} VND</dd>
+                                </div>
+                            </dl>
+                            <p class="manage-small">
+                                These are your accepted nightly prices. Later rate changes do not
+                                change this agreement.
+                            </p>
+                        </section>
+                    </details>
+                    <details class="manage-detail">
+                        <summary>Guest details</summary>
+                        <dl class="manage-facts">
+                            <div>
+                                <dt>Guest</dt>
+                                <dd>{{ state.booking.guest.name }}</dd>
                             </div>
-                            <div class="manage-total">
-                                <dt>Total · pay at hotel</dt>
-                                <dd>{{ money(state.booking.totalVnd) }} VND</dd>
+                            <div>
+                                <dt>Email</dt>
+                                <dd>{{ state.booking.guest.email }}</dd>
+                            </div>
+                            <div>
+                                <dt>Phone</dt>
+                                <dd>{{ state.booking.guest.phone }}</dd>
                             </div>
                         </dl>
-                        <p class="manage-small">
-                            These are your accepted nightly prices. Later rate changes do not change
-                            this agreement.
-                        </p>
-                    </section>
-                    <GuestBookingPayments
-                        :key="state.booking.id"
-                        :read="session.paymentSummary"
-                        :start="session.startPayment"
-                        :disabled="state.busy"
-                    />
+                    </details>
                 </section>
                 <aside class="manage-panel manage-actions" aria-labelledby="changes-title">
-                    <p class="eyebrow">A LITTLE FLEXIBILITY</p>
-                    <h2 id="changes-title">Plans can<br /><em>find a new pace.</em></h2>
+                    <h2 id="changes-title">Cancellation</h2>
                     <template v-if="state.booking.status === 'CANCELLED'"
                         ><p class="manage-cancelled-title">Your stay has been cancelled.</p>
                         <p v-if="state.booking.cancelledAt">
@@ -372,8 +346,8 @@ async function requestLink() {
                         >
                             <h3 id="cancel-confirm-title">Cancel this stay?</h3>
                             <p>
-                                All {{ nightCount }} nights will be released. Your booking history
-                                will be kept.
+                                This cancels the entire stay. Any refund is handled separately by
+                                the hotel.
                             </p>
                             <button
                                 class="button button-dark"

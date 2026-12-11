@@ -126,4 +126,11 @@ UI controls use labels, keyboard focus, readable status names and responsive lay
 | FUT-11 | Production operations                             | Readiness, retention, monitored service metrics, restore rehearsal and measured multi-instance tests                                                          |
 | FUT-12 | RAG/conversational booking                        | Deferred; approved knowledge, live authorized tools, explicit guest confirmation and existing booking transaction                                             |
 
+After confirmation, **Manage booking** pre-fills the reference and the email entered in the current checkout session.
+Guests verify the email on the reservation before viewing its details.
+The verified view leads with stay and payment summaries, keeps rates and guest
+details expandable, and puts cancellation in its own section. Separate staff
+actions record payments received and refunds issued. The latter requires ADMIN.
+Sandbox checkout is displayed separately from the hotel balance. The result tab displays success only after reading the IPN-confirmed status through the authorized booking tab.
+
 Future routes belong in a reviewed design increment. The current OpenAPI contains implemented endpoints only. Track task state, dependencies and verification in [the roadmap](roadmap.md).

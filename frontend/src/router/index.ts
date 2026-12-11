@@ -12,7 +12,7 @@ export const router = createRouter({
     async scrollBehavior(to, _from, savedPosition) {
         if (savedPosition) return savedPosition;
         await nextTick();
-        if (to.name === 'manage-booking') return { top: 0 };
+        if (to.name === 'manage-booking' || to.name === 'payment-result') return { top: 0 };
         if (to.hash)
             return {
                 el: to.hash,

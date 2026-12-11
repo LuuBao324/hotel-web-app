@@ -6,7 +6,9 @@ claimed. The user selected VNPAY Sandbox. Sandbox merchant configuration is now 
 
 ## Actual funds recorded at the hotel
 
-Open a reservation under **Staff → Reservations → Payments**. ADMIN and
+Open a reservation under **Staff → Reservations → Payments**, then choose
+**Record payment** or **Record refund**. The balance and history are visible
+before opening an action form. ADMIN and
 RECEPTIONIST can record funds already received, as cash or a bank transfer they
 have independently verified. Transfers require an external transaction reference.
 ADMIN can record funds already returned. Neither action calls a bank/payment API.
@@ -113,12 +115,12 @@ staff notes, transfer references and actor IDs are omitted. Their existing
 booking-scoped management capability is checked inside the payment transaction.
 A booking reference/chat capability alone cannot authorize checkout or reads.
 
-Checkout opens in another tab to preserve the original memory-only verified
-booking session. Refresh its payment status after checkout. The provider return
-route only redirects to `/payment-result`; it never changes financial state or
-forwards provider query values. If the original tab was closed/refreshed, booking
-verification is required again. The return screen never claims success from a
-URL flag. Configuration can be disabled while balances/history remain readable.
+From the verified guest page, the sandbox action prepares checkout and opens it
+in another tab to preserve the memory-only booking session. If the browser blocks
+the tab, use the checkout link shown on the page. The guest page refreshes a pending
+attempt when it regains focus. Manual refresh remains available while waiting for
+the callback. The provider return
+route redirects to `/payment-result` and includes an attempt UUID fragment only when the return signature validates. The result tab queries the original authorized tab using a same-origin channel for that attempt. The original tab reads the existing payment API and shares only status and the review flag. A URL cannot establish payment success. The result tab can close and return the guest to the open booking. If that booking tab was closed or access expired, verification is required to read payment history. Configuration can be disabled while balances/history remain readable.
 
 ## Local setup and provider configuration
 

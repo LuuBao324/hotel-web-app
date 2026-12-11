@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import {
     parsePaymentBalance,
@@ -7,6 +8,42 @@ import {
     paymentIntentStore,
 } from '../src/services/payments.ts';
 import { guestPaymentsApi } from '../src/services/guest-payment-api.ts';
+import {
+    paymentResultChannel,
+    readPaymentResult,
+    servePaymentResult,
+} from '../src/services/payment-result-channel.ts';
+
+test(
+    'checkout result reads the matching tab and shares only the payment status',
+    { timeout: 2000 },
+    async (context) => {
+        const attempt = randomUUID();
+        const resultTab = paymentResultChannel(attempt);
+        const otherTab = paymentResultChannel(randomUUID());
+        let reads = 0;
+        const stop = servePaymentResult(attempt, async () => {
+            reads++;
+            return { status: 'SUCCEEDED', requiresReview: false, amountVnd: '123' };
+        });
+        context.after(() => {
+            stop();
+            resultTab.close();
+            otherTab.close();
+        });
+        const result = new Promise((resolve) => {
+            resultTab.onmessage = (event) => resolve(event.data);
+        });
+        otherTab.postMessage('read-status');
+        resultTab.postMessage({ status: 'SUCCEEDED' });
+        resultTab.postMessage('read-status');
+        const payload = await result;
+        assert.equal(reads, 1);
+        assert.deepEqual(payload, { status: 'SUCCEEDED', requiresReview: false });
+        assert.deepEqual(readPaymentResult(payload), payload);
+        assert.equal(readPaymentResult({ status: 'SUCCEEDED' }), null);
+    },
+);
 const id = '4f396475-b31d-4f4c-b56f-9a45ef942213';
 const operationId = 'aecc5cc7-a422-4f07-b7f0-8d83670ae051';
 const staffId = '0bdedcb6-6869-44d6-87cd-4ce5be9c1675';

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
+import { servePaymentResult } from '../../services/payment-result-channel';
 import { useStaffSession } from '../../stores/staff-session';
 import { StaffBookingApiError } from '../../services/staff-bookings';
 import {
@@ -16,6 +17,7 @@ const session = useStaffSession();
 const staffId = session.state.staff?.id;
 const balance = ref<PaymentBalance | null>(null);
 const kind = ref<'COLLECTION' | 'REFUND'>('COLLECTION');
+const formOpen = ref(false);
 const method = ref<'CASH' | 'BANK_TRANSFER'>('CASH');
 const amount = ref('');
 const reference = ref('');
@@ -27,6 +29,16 @@ const success = ref('');
 const pending = ref<PaymentIntent | null>(null);
 const storageBlocked = ref(false);
 const admin = computed(() => session.state.staff?.role === 'ADMIN');
+function openForm(action: 'COLLECTION' | 'REFUND') {
+    kind.value = action;
+    formOpen.value = true;
+    method.value = 'CASH';
+    amount.value = '';
+    reference.value = '';
+    note.value = '';
+    acknowledged.value = false;
+    success.value = '';
+}
 const onlineReceipt = ref<OnlineReceipt | null>(null);
 const onlinePending = ref<OnlineInput | null>(null);
 async function startOnline() {
@@ -81,10 +93,12 @@ function setBusy(value: boolean) {
     emit('busy', value);
 }
 async function refresh() {
+    if (busy.value || props.disabled || !permitted()) return;
     setBusy(true);
     error.value = '';
     try {
         await load();
+        if (permitted()) return balance.value;
     } catch (failure) {
         if (alive)
             error.value =
@@ -93,6 +107,17 @@ async function refresh() {
         if (alive) setBusy(false);
     }
 }
+watch(
+    () => onlineReceipt.value?.attemptId,
+    (attemptId, _previous, onCleanup) => {
+        if (!attemptId) return;
+        const stop = servePaymentResult(attemptId, async () => {
+            const latest = await refresh();
+            return latest?.attempts.find(({ id }) => id === attemptId);
+        });
+        if (stop) onCleanup(stop);
+    },
+);
 async function submit() {
     if (
         !permitted() ||
@@ -110,10 +135,17 @@ async function submit() {
             if (
                 !acknowledged.value ||
                 !/^[1-9][0-9]{0,17}$/.test(amount.value) ||
+                BigInt(amount.value) >
+                    BigInt(
+                        kind.value === 'COLLECTION'
+                            ? balance.value.outstandingVnd
+                            : balance.value.netPaidVnd,
+                    ) ||
                 !note.value.trim() ||
                 (method.value === 'BANK_TRANSFER' && !reference.value.trim())
             ) {
-                error.value = 'Review the amount, method, note and funds confirmation.';
+                error.value =
+                    'Check the available balance, payment method, note and funds confirmation.';
                 return;
             }
             const intent: PaymentIntent = {
@@ -125,7 +157,7 @@ async function submit() {
                     method: method.value,
                     note: note.value.trim(),
                     acknowledged: true,
-                    ...(reference.value.trim()
+                    ...(method.value === 'BANK_TRANSFER' && reference.value.trim()
                         ? { externalReference: reference.value.trim() }
                         : {}),
                 },
@@ -143,7 +175,8 @@ async function submit() {
         reference.value = '';
         note.value = '';
         acknowledged.value = false;
-        success.value = 'Payment entry recorded.';
+        formOpen.value = false;
+        success.value = intent.kind === 'COLLECTION' ? 'Payment recorded.' : 'Refund recorded.';
         try {
             await load();
         } catch {
@@ -213,15 +246,15 @@ onScopeDispose(() => {
         <template v-if="balance">
             <dl class="payment-balance-grid">
                 <div>
-                    <dt>Accepted total</dt>
+                    <dt>Booking total</dt>
                     <dd>{{ money(balance.agreementTotalVnd) }} VND</dd>
                 </div>
                 <div>
-                    <dt>Net received</dt>
+                    <dt>Net paid</dt>
                     <dd>{{ money(balance.netPaidVnd) }} VND</dd>
                 </div>
                 <div>
-                    <dt>Agreement balance</dt>
+                    <dt>Remaining booking balance</dt>
                     <dd>{{ money(balance.outstandingVnd) }} VND</dd>
                 </div>
                 <div v-if="balance.creditVnd !== '0'">
@@ -239,15 +272,44 @@ onScopeDispose(() => {
                 {{ money(pending.body.amountVnd) }} VND. Retry uses the original request and cannot
                 record it twice.
             </p>
-            <form class="payment-form" @submit.prevent="submit">
-                <fieldset :disabled="busy || disabled || Boolean(pending) || storageBlocked">
-                    <legend>Record funds</legend>
-                    <label for="payment-kind"
-                        >Entry type<select id="payment-kind" v-model="kind">
-                            <option value="COLLECTION">Money received</option>
-                            <option v-if="admin" value="REFUND">Money returned · Admin</option>
-                        </select></label
-                    >
+            <div v-if="!formOpen && !pending" class="payment-action-row">
+                <button
+                    v-if="balance.canCollect"
+                    type="button"
+                    class="button button-dark"
+                    :disabled="busy || disabled || storageBlocked"
+                    @click="openForm('COLLECTION')"
+                >
+                    Record payment
+                </button>
+                <button
+                    v-if="admin && balance.netPaidVnd !== '0'"
+                    type="button"
+                    class="button manage-cancel-button"
+                    :disabled="busy || disabled || storageBlocked"
+                    @click="openForm('REFUND')"
+                >
+                    Record refund
+                </button>
+            </div>
+            <form v-if="formOpen || pending" class="payment-form" @submit.prevent="submit">
+                <fieldset v-if="!pending" :disabled="busy || disabled || storageBlocked">
+                    <legend>
+                        {{
+                            kind === 'COLLECTION'
+                                ? 'Record payment received'
+                                : 'Record refund issued'
+                        }}
+                    </legend>
+                    <p class="chat-disclosure">
+                        {{ kind === 'COLLECTION' ? 'Maximum payment' : 'Maximum refund' }}:
+                        {{
+                            money(
+                                kind === 'COLLECTION' ? balance.outstandingVnd : balance.netPaidVnd,
+                            )
+                        }}
+                        VND
+                    </p>
                     <label for="payment-amount"
                         >Amount (whole VND)<input
                             id="payment-amount"
@@ -263,14 +325,12 @@ onScopeDispose(() => {
                             <option value="BANK_TRANSFER">Bank transfer · verified by staff</option>
                         </select></label
                     >
-                    <label for="payment-reference"
-                        >Transaction reference
-                        {{ method === 'BANK_TRANSFER' ? '(required)' : '(optional)'
-                        }}<input
+                    <label v-if="method === 'BANK_TRANSFER'" for="payment-reference"
+                        >Verified transaction reference<input
                             id="payment-reference"
                             v-model="reference"
                             maxlength="100"
-                            :required="method === 'BANK_TRANSFER'"
+                            required
                     /></label>
                     <label for="payment-note"
                         >Note<textarea
@@ -311,8 +371,19 @@ onScopeDispose(() => {
                             ? 'Saving…'
                             : pending
                               ? 'Retry saved payment request'
-                              : 'Record payment entry'
+                              : kind === 'COLLECTION'
+                                ? 'Confirm payment record'
+                                : 'Confirm refund record'
                     }}
+                </button>
+                <button
+                    v-if="!pending"
+                    type="button"
+                    class="text-link manage-secondary"
+                    :disabled="busy || disabled"
+                    @click="formOpen = false"
+                >
+                    Cancel
                 </button>
             </form>
             <h4>Payment history</h4>
@@ -330,14 +401,20 @@ onScopeDispose(() => {
                     </div>
                     <p>{{ entry.note }}</p>
                     <p v-if="entry.externalReference">Reference: {{ entry.externalReference }}</p>
-                    <small
-                        >Recorded by staff {{ entry.staffUserId.slice(0, 8) }} ·
-                        {{ entry.operationId.slice(0, 8) }}</small
-                    >
+                    <details>
+                        <summary>Audit details</summary>
+                        <small
+                            >Staff {{ entry.staffUserId }} · Operation
+                            {{ entry.operationId }}</small
+                        >
+                    </details>
                 </li>
             </ol>
-            <section class="booking-policy-card" aria-label="VNPAY Sandbox">
-                <h4>Online payment · Sandbox</h4>
+            <details
+                v-if="balance.onlineAvailable || balance.attempts.length"
+                class="manage-detail sandbox-checkout"
+            >
+                <summary>VNPAY Sandbox · Test payment</summary>
                 <p>
                     Test transactions are separate from actual funds received. Sandbox success does
                     not settle the real balance above.
@@ -374,7 +451,7 @@ onScopeDispose(() => {
                         >
                     </li>
                 </ul>
-            </section>
+            </details>
         </template>
     </section>
 </template>

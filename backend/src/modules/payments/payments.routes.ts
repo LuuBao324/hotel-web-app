@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import type { VnpayConfig } from './vnpay.js';
+import { decodeVnpayReference, verifyVnpayQuery, type VnpayConfig } from './vnpay.js';
 import { createOnlinePaymentsService } from './online-payments.service.js';
 import { createOnlinePaymentsController } from './online-payments.controller.js';
 export function createPaymentsRouter(
@@ -18,9 +18,11 @@ export function createPaymentsRouter(
         createOnlinePaymentsService(database, config),
     );
     router.get('/vnpay/ipn', controller.ipn);
-    // Return is informational only. Do not forward provider query data or settle payment here.
-    router.get('/vnpay/return', (_req, res) => {
-        res.redirect(303, `${webOrigin}/payment-result`);
+    // The attempt ID only correlates the two browser tabs. IPN owns settlement.
+    router.get('/vnpay/return', (req, res) => {
+        const verified = config && verifyVnpayQuery(req.query, config);
+        const attempt = verified && decodeVnpayReference(verified.vnp_TxnRef);
+        res.redirect(303, `${webOrigin}/payment-result${attempt ? `#attempt=${attempt}` : ''}`);
     });
     return router;
 }

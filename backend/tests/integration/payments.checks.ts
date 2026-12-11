@@ -442,6 +442,14 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
                 assert.equal(response.status, 303);
                 assert.equal(
                     response.headers.get('location'),
+                    `http://127.0.0.1:5173/payment-result#attempt=${next.attemptId}`,
+                );
+                const invalidReturn = await fetch(
+                    `http://127.0.0.1:${address.port}/payments/vnpay/return?vnp_TxnRef=${next.attemptId}`,
+                    { redirect: 'manual' },
+                );
+                assert.equal(
+                    invalidReturn.headers.get('location'),
                     'http://127.0.0.1:5173/payment-result',
                 );
                 assert.equal(

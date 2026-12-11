@@ -76,12 +76,14 @@ Route: `/reserve/:id`. Source: [BookingView.vue](../frontend/src/views/public/Bo
 
 Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/public/ManageBookingView.vue).
 
-| Feature                                               | Stories | Backend operations or local behavior                                                      |
-| ----------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- |
-| Capability, reference/email request and link exchange | US-04   | `getGuestManagementCapability`, `requestBookingAccess`, `exchangeBookingAccess`           |
-| Accepted booking and authoritative reload             | US-04   | `getGuestBooking`                                                                         |
-| Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                          |
-| Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API. |
+| Feature                                               | Stories | Backend operations or local behavior                                                                         |
+| ----------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
+| Capability, reference/email request and link exchange | US-04   | `getGuestManagementCapability`, `requestBookingAccess`, `exchangeBookingAccess`                              |
+| Accepted booking and authoritative reload             | US-04   | `getGuestBooking`                                                                                            |
+| Carry the confirmed booking reference into lookup     | US-04   | Reference comes from router state and the newly entered email from memory. Email verification still applies. |
+| Hotel balance and separate sandbox checkout           | US-21   | See the Payments contract below. The guest page refreshes pending status on tab return.                      |
+| Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                                             |
+| Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API.                    |
 
 ### staff-login
 
@@ -292,16 +294,16 @@ delivery is separate from eight-second HTTP reconciliation when disconnected.
 
 ## Payments: implemented local contract
 
-| Screen/action                  | API                                          | Authority                                               |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------------------- |
-| Staff booking Payments tab     | GET `/staff/bookings/{id}/payments`          | Active ADMIN/RECEPTIONIST                               |
-| Record actual received funds   | POST `/staff/bookings/{id}/payments`         | Active ADMIN/RECEPTIONIST + Origin                      |
-| Record actual returned funds   | POST `/staff/bookings/{id}/refunds`          | Active ADMIN + Origin                                   |
-| Prepare staff sandbox checkout | POST `/staff/bookings/{id}/payment-attempts` | Active staff + Origin + sandbox config                  |
-| Verified guest payment summary | GET `/bookings/{id}/payments`                | Booking MANAGEMENT capability                           |
-| Prepare guest sandbox checkout | POST `/bookings/{id}/payment-attempts`       | Booking MANAGEMENT capability + Origin + sandbox config |
-| Provider sandbox result        | GET `/payments/vnpay/ipn`                    | Valid HMAC, merchant, amount and attempt                |
-| Browser return                 | GET `/payments/vnpay/return`                 | Informational 303 to `/payment-result`; no settlement   |
+| Screen/action                  | API                                          | Authority                                                    |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------ |
+| Staff booking Payments tab     | GET `/staff/bookings/{id}/payments`          | Active ADMIN/RECEPTIONIST                                    |
+| Record actual received funds   | POST `/staff/bookings/{id}/payments`         | Active ADMIN/RECEPTIONIST + Origin                           |
+| Record actual returned funds   | POST `/staff/bookings/{id}/refunds`          | Active ADMIN + Origin                                        |
+| Prepare staff sandbox checkout | POST `/staff/bookings/{id}/payment-attempts` | Active staff + Origin + sandbox config                       |
+| Verified guest payment summary | GET `/bookings/{id}/payments`                | Booking MANAGEMENT capability                                |
+| Prepare guest sandbox checkout | POST `/bookings/{id}/payment-attempts`       | Booking MANAGEMENT capability + Origin + sandbox config      |
+| Provider sandbox result        | GET `/payments/vnpay/ipn`                    | Valid HMAC, merchant, amount and attempt                     |
+| Browser return                 | GET `/payments/vnpay/return`                 | 303 to `/payment-result` with correlation fragment if signed |
 
 All paths above are under `/api/v1`. POST bodies, response schemas and provider
 query fields are in OpenAPI. Manual writes use a persisted UUID/digest/receipt
