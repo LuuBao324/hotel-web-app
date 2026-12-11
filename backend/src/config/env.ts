@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import { readResendConfig } from '../modules/notifications/resend.config.js';
+import { readVnpayConfig } from '../modules/payments/vnpay.js';
 
 const envSchema = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -85,3 +86,4 @@ if (env.GUEST_VERIFICATION_WORKER_ENABLED || env.NOTIFICATION_WORKER_ENABLED) {
     // Validate before listening or claiming work. Never include credentials in startup errors.
     readResendConfig(process.env);
 }
+export const vnpayConfig = readVnpayConfig(process.env, env.WEB_ORIGIN);

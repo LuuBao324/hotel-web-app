@@ -5,6 +5,8 @@ import {
     type GuestBooking,
     type GuestPreview,
 } from './guest-booking-api.ts';
+import { guestPaymentsApi } from './guest-payment-api.ts';
+import type { OnlineInput } from './payments.ts';
 
 export interface GuestBookingState {
     hasLink: boolean;
@@ -104,8 +106,51 @@ export function createGuestBookingSession(
         state.confirming = false;
         state.cancellationUncertain = false;
     }
+    async function paymentRequest<T>(
+        operation: (credentials: GuestAccess, signal: AbortSignal) => Promise<T>,
+    ) {
+        if (!access)
+            throw new GuestBookingApiError(
+                401,
+                'BOOKING_ACCESS_DENIED',
+                'Verify your booking access to continue.',
+            );
+        const credentials = access;
+        const task = begin();
+        if (!task)
+            throw new GuestBookingApiError(
+                409,
+                'REQUEST_BUSY',
+                'Wait for the current booking request.',
+            );
+        try {
+            const result = await operation(credentials, task.signal);
+            if (!task.current())
+                throw new GuestBookingApiError(
+                    401,
+                    'BOOKING_ACCESS_DENIED',
+                    'Booking access has ended.',
+                );
+            return result;
+        } catch (error) {
+            if (task.current()) failure(error);
+            throw error;
+        } finally {
+            task.finish();
+        }
+    }
     return {
         state,
+        paymentSummary() {
+            return paymentRequest((credentials, signal) =>
+                guestPaymentsApi.summary(credentials, signal),
+            );
+        },
+        startPayment(input: OnlineInput) {
+            return paymentRequest((credentials, signal) =>
+                guestPaymentsApi.start(credentials, signal, input),
+            );
+        },
         forget,
         setLink(token: string | null, invalid = false) {
             if (disposed) return;
@@ -247,7 +292,8 @@ export function createGuestBookingSession(
                 };
                 state.preview = null;
                 state.cancellationUncertain = false;
-                state.message = 'Your stay has been cancelled. No payment has been collected.';
+                state.message =
+                    'Your stay has been cancelled. Cancellation does not automatically refund recorded payments.';
             } catch (error) {
                 if (task.current()) {
                     failure(error);

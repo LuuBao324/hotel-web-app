@@ -22,6 +22,7 @@ import { runRealtimeChecks } from './conversations-realtime.checks.js';
 import { runPhysicalRoomChecks } from './physical-rooms.checks.js';
 import { runBookingOperationsChecks } from './booking-operations.checks.js';
 import { runBookingChangesChecks } from './booking-changes.checks.js';
+import { runPaymentChecks } from './payments.checks.js';
 import {
     addCalendarDays,
     getPropertyDate,
@@ -40,6 +41,7 @@ process.env.SERVE_FRONTEND = 'false';
 process.env.TRUST_PROXY_HOPS = '0';
 process.env.GUEST_VERIFICATION_ENABLED = 'false';
 process.env.CHAT_ENABLED = 'false';
+process.env.VNPAY_SANDBOX_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_WORKER_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_CHANNEL = 'LOCAL';
 delete process.env.GUEST_VERIFICATION_SECRET;
@@ -703,4 +705,7 @@ test('booking stay operations serialize assignment, arrival, departure and no-sh
 
 test('booking date amendments preserve agreements and atomically reallocate nightly capacity', async (context) => {
     await runBookingChangesChecks(context, database.prisma, testUrl.toString(), baseUrl);
+});
+test('booking payments enforce balances, authorization, retry safety and sandbox IPN integrity', async (context) => {
+    await runPaymentChecks(context, database.prisma, baseUrl);
 });

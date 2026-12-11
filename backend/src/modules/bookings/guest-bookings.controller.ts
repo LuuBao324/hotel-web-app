@@ -7,7 +7,7 @@ import {
 } from './guest-bookings.schemas.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 
-function credentials(req: Request) {
+export function guestBookingCredentials(req: Request) {
     const bearer = req.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]+)$/);
     if (!bearer)
         throw new HttpError(
@@ -29,15 +29,15 @@ export function createGuestBookingsController(
     service: ReturnType<typeof createGuestBookingsService>,
 ) {
     const detail: RequestHandler = async (req, res) => {
-        const { id, token } = credentials(req);
+        const { id, token } = guestBookingCredentials(req);
         res.json({ data: await service.detail(id, token) });
     };
     const cancellationPreview: RequestHandler = async (req, res) => {
-        const { id, token } = credentials(req);
+        const { id, token } = guestBookingCredentials(req);
         res.json({ data: await service.cancellationPreview(id, token) });
     };
     const cancel: RequestHandler = async (req, res) => {
-        const { id, token } = credentials(req);
+        const { id, token } = guestBookingCredentials(req);
         if (!guestCancellationSchema.safeParse(req.body).success)
             throw new HttpError(
                 422,

@@ -18,6 +18,8 @@ import { createIdentityRouter } from './modules/identity/identity.routes.js';
 import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
 import { createPhysicalRoomsRouter } from './modules/physical-rooms/physical-rooms.routes.js';
 import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.routes.js';
+import { createPaymentsRouter } from './modules/payments/payments.routes.js';
+import { vnpayConfig } from './config/env.js';
 import { createBookingVerificationRouter } from './modules/bookings/booking-verification.routes.js';
 import { createGuestBookingsRouter } from './modules/bookings/guest-bookings.routes.js';
 import {
@@ -62,6 +64,7 @@ if (env.CHAT_ENABLED) {
     );
 }
 app.use('/api/v1/bookings', bookingRouter);
+app.use('/api/v1/payments', createPaymentsRouter(prisma, vnpayConfig, env.WEB_ORIGIN));
 app.use(
     '/api/v1/staff/physical-rooms',
     createPhysicalRoomsRouter(prisma, identityService, env.WEB_ORIGIN),
@@ -87,12 +90,19 @@ if (env.GUEST_VERIFICATION_ENABLED && env.GUEST_VERIFICATION_SECRET) {
             env.GUEST_VERIFICATION_SECRET,
             env.WEB_ORIGIN,
             env.NOTIFICATION_CHANNEL,
+            vnpayConfig,
         ),
     );
 }
 app.use(
     '/api/v1/staff/bookings',
-    createStaffBookingsRouter(prisma, identityService, env.WEB_ORIGIN, env.NOTIFICATION_CHANNEL),
+    createStaffBookingsRouter(
+        prisma,
+        identityService,
+        env.WEB_ORIGIN,
+        env.NOTIFICATION_CHANNEL,
+        vnpayConfig,
+    ),
 );
 app.use(
     '/api/v1/staff/auth',

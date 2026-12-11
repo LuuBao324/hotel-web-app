@@ -2255,6 +2255,75 @@ em {
     font-size: 0.65rem;
     color: var(--muted);
 }
+.payment-balance-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 16px;
+    padding: 20px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    margin-block: 20px;
+}
+.payment-balance-grid dt {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.payment-balance-grid dd {
+    margin-top: 8px;
+    font-weight: 600;
+}
+.payment-form fieldset {
+    display: grid;
+    gap: 16px;
+    border: 0;
+    padding: 0;
+    margin-block: 20px;
+}
+.payment-form label {
+    display: grid;
+    gap: 8px;
+}
+.payment-form input:not([type='checkbox']),
+.payment-form select,
+.payment-form textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--line);
+    background: white;
+    font: inherit;
+}
+.payment-form .payment-confirmation {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+.payment-confirmation input {
+    flex-shrink: 0;
+}
+.payment-history {
+    list-style: none;
+    padding: 0;
+    margin-top: 16px;
+}
+.payment-history li {
+    padding-block: 16px;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+.payment-history li div {
+    display: grid;
+    gap: 6px;
+}
+.payment-history span,
+.payment-history small {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.payment-history p {
+    margin-block: 8px;
+}
 .chat-typing {
     display: flex;
     align-items: center;

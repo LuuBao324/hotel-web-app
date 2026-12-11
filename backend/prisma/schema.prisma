@@ -123,6 +123,8 @@ model Booking {
   outboxEvents           OutboxEvent[]
   accessGrants           BookingAccessGrant[]
   agreements             BookingAgreement[]
+  payments               BookingPayment[]
+  paymentAttempts        PaymentAttempt[]
 
   @@unique([id, roomTypeId], map: "bookings_id_room_type_key")
   @@index([roomTypeId], map: "bookings_room_type_idx")
@@ -242,6 +244,7 @@ model StaffUser {
   bookingEvents   BookingEvent[]
   chatMessages    ChatMessage[]
   bookingAgreements BookingAgreement[]
+  payments        BookingPayment[]
 
   @@map("staff_users")
 }
@@ -264,6 +267,72 @@ model RefreshSession {
   @@index([staffUserId], map: "refresh_sessions_staff_idx")
   @@index([expiresAt], map: "refresh_sessions_expiry_idx")
   @@map("refresh_sessions")
+}
+
+enum PaymentAttemptStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+
+  @@map("payment_attempt_status")
+}
+
+model PaymentAttempt {
+  id                    String               @id @db.Uuid
+  bookingId             String               @map("booking_id") @db.Uuid
+  operationId           String               @unique @map("operation_id") @db.Uuid
+  requestDigest         String               @map("request_digest") @db.VarChar(64)
+  amountVnd             BigInt               @map("amount_vnd")
+  merchantCode          String               @map("merchant_code") @db.VarChar(32)
+  status                PaymentAttemptStatus @default(PENDING)
+  createdAt             DateTime             @map("created_at") @db.Timestamptz(3)
+  expiresAt             DateTime             @map("expires_at") @db.Timestamptz(3)
+  paymentUrl            String               @map("payment_url") @db.Text
+  providerTransactionId String?              @unique @map("provider_transaction_id") @db.VarChar(15)
+  responseCode          String?              @map("response_code") @db.VarChar(2)
+  callbackDigest        String?              @map("callback_digest") @db.VarChar(64)
+  requiresReview        Boolean              @default(false) @map("requires_review")
+  resolvedAt            DateTime?            @map("resolved_at") @db.Timestamptz(3)
+  booking               Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([bookingId, createdAt, id])
+  @@map("payment_attempts")
+}
+
+enum PaymentKind {
+  COLLECTION
+  REFUND
+
+  @@map("payment_kind")
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+
+  @@map("payment_method")
+}
+
+model BookingPayment {
+  id                String        @id @default(uuid()) @db.Uuid
+  bookingId         String        @map("booking_id") @db.Uuid
+  staffUserId       String        @map("staff_user_id") @db.Uuid
+  kind              PaymentKind
+  method            PaymentMethod
+  amountVnd         BigInt        @map("amount_vnd")
+  externalReference String?       @map("external_reference") @db.VarChar(100)
+  note              String        @db.VarChar(300)
+  operationId       String        @unique @map("operation_id") @db.Uuid
+  requestDigest     String        @map("request_digest") @db.VarChar(64)
+  result            Json          @db.JsonB
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staffUser         StaffUser     @relation(fields: [staffUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([bookingId, createdAt, id])
+  @@index([staffUserId])
+  @@map("booking_payments")
 }
 
 model AuthRateLimit {

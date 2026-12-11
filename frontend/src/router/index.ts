@@ -25,6 +25,11 @@ export const router = createRouter({
     },
     routes: [
         {
+            path: '/payment-result',
+            name: 'payment-result',
+            component: () => import('../views/public/PaymentResultView.vue'),
+        },
+        {
             path: '/staff/physical-rooms',
             name: 'staff-physical-rooms',
             component: () => import('../views/admin/StaffPhysicalRoomsView.vue'),

@@ -5,6 +5,7 @@ import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffBookingCancellation from '../../components/bookings/StaffBookingCancellation.vue';
 import StaffBookingOperations from '../../components/bookings/StaffBookingOperations.vue';
 import StaffBookingChange from '../../components/bookings/StaffBookingChange.vue';
+import StaffBookingPayments from '../../components/bookings/StaffBookingPayments.vue';
 import { bookingStatusLabel, isBookingStatus } from '../../services/booking-status';
 import { useStaffSession } from '../../stores/staff-session';
 import {
@@ -49,10 +50,11 @@ const form = reactive({
 const applied = ref<BookingFilters | null>(null);
 const bookings = ref<StaffBooking[]>([]);
 const selected = ref<StaffBookingDetail | null>(null);
-const detailTab = ref<'overview' | 'operations' | 'history'>('overview');
+const detailTab = ref<'overview' | 'operations' | 'payments' | 'history'>('overview');
 const detailTabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'operations', label: 'Operations' },
+    { id: 'payments', label: 'Payments' },
     { id: 'history', label: 'History' },
 ] as const;
 function eventTitle(type: BookingEvent['eventType']): string {
@@ -86,6 +88,16 @@ function afterDateChange() {
     cancellationSuccess.value = 'Stay dates updated. Assign a physical room for the new dates.';
     cancelling.value = false;
     void open(selected.value.id);
+}
+async function afterPayment() {
+    const id = selected.value?.id;
+    if (!id || !permitted.value) return;
+    try {
+        const detail = await session.authorized((token) => staffBookingsApi.detail(token, id));
+        if (alive && permitted.value && selected.value?.id === id) selected.value = detail;
+    } catch (failure) {
+        if (alive && permitted.value) await failed(failure);
+    }
 }
 const nextCursor = ref<string | null>(null);
 const busy = ref(false);
@@ -558,6 +570,15 @@ void load();
                                     @reload="open(selected.id)"
                                 />
                             </details>
+                        </div>
+                        <div v-if="detailTab === 'payments'" class="booking-detail-panel">
+                            <StaffBookingPayments
+                                :key="selected.id"
+                                :booking-id="selected.id"
+                                :disabled="busy"
+                                @busy="cancelling = $event"
+                                @changed="afterPayment"
+                            />
                         </div>
                         <div v-show="detailTab === 'history'" class="booking-detail-panel">
                             <header class="workflow-heading">

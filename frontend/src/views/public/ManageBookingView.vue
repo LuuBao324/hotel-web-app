@@ -2,6 +2,7 @@
 import { computed, onMounted, onScopeDispose, reactive } from 'vue';
 import { RouterLink } from 'vue-router';
 import { guestBookingApi } from '../../services/guest-booking-api';
+import GuestBookingPayments from '../../components/bookings/GuestBookingPayments.vue';
 import { bookingStatusLabel } from '../../services/booking-status';
 import {
     createGuestBookingSession,
@@ -306,6 +307,12 @@ async function requestLink() {
                             this agreement.
                         </p>
                     </section>
+                    <GuestBookingPayments
+                        :key="state.booking.id"
+                        :read="session.paymentSummary"
+                        :start="session.startPayment"
+                        :disabled="state.busy"
+                    />
                 </section>
                 <aside class="manage-panel manage-actions" aria-labelledby="changes-title">
                     <p class="eyebrow">A LITTLE FLEXIBILITY</p>
@@ -316,8 +323,8 @@ async function requestLink() {
                             Recorded {{ moment(state.booking.cancelledAt) }} (Ho Chi Minh City).
                         </p>
                         <p>
-                            Your original agreement remains available here. No payment has been
-                            collected.
+                            Your original agreement remains available here. Recorded payments are
+                            separate from cancellation; contact the hotel about settlement.
                         </p></template
                     >
                     <p v-else-if="state.booking.status !== 'CONFIRMED'">

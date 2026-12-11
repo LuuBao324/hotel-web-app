@@ -7,12 +7,18 @@ import { createStaffBookingsController } from './staff-bookings.controller.js';
 import { createStaffBookingsService } from './staff-bookings.service.js';
 import { createBookingOperationsService } from './booking-operations.service.js';
 import { createBookingChangesService } from './booking-changes.service.js';
+import { createPaymentsService } from '../payments/payments.service.js';
+import { createPaymentsController } from '../payments/payments.controller.js';
+import { createOnlinePaymentsController } from '../payments/online-payments.controller.js';
+import { createOnlinePaymentsService } from '../payments/online-payments.service.js';
+import type { VnpayConfig } from '../payments/vnpay.js';
 
 export function createStaffBookingsRouter(
     database: PrismaClient,
     identity: IdentityService,
     origin: string,
     notificationChannel: NotificationChannel = 'LOCAL',
+    vnpayConfig: VnpayConfig | null = null,
 ) {
     const router = Router();
     const controller = createStaffBookingsController(
@@ -26,6 +32,21 @@ export function createStaffBookingsRouter(
         next();
     });
     router.use(requireStaff(identity, ['ADMIN', 'RECEPTIONIST']));
+    const payments = createPaymentsController(
+        createPaymentsService(database, Boolean(vnpayConfig)),
+    );
+    const online = createOnlinePaymentsController(
+        createOnlinePaymentsService(database, vnpayConfig),
+    );
+    router.post('/:id/payment-attempts', requireWebOrigin(origin), online.staffCreate);
+    router.get('/:id/payments', payments.read);
+    router.post('/:id/payments', requireWebOrigin(origin), payments.collect);
+    router.post(
+        '/:id/refunds',
+        requireStaff(identity, ['ADMIN']),
+        requireWebOrigin(origin),
+        payments.refund,
+    );
     router.get('/overview', controller.overview);
     router.get('/', controller.list);
     router.post('/:id/change-quote', requireWebOrigin(origin), controller.changeQuote);
