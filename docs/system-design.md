@@ -76,10 +76,10 @@ flowchart LR
     CLI --> Files[Ignored local mailbox files]
 ```
 
-The development Compose file starts PostgreSQL for host-run Vite and Express.
-The separate root Compose stack runs the Docker image and its own database.
-Redis and Nginx are not local services. Integration tests use disposable
-PostgreSQL databases on loopback.
+The local Compose file in `infra/compose` defines PostgreSQL and the separate
+frontend and backend images. Host-run Vite and Express use the same database. Nginx serves Vue and forwards API and Socket.IO traffic to
+Express on the Compose network. Integration tests use disposable PostgreSQL
+databases on loopback.
 
 ## 4 Module diagram: inside Express
 
@@ -164,6 +164,10 @@ Persisted create keys and request digests prevent duplicate bookings. Staff acti
 Staff JWTs use HS256 with issuer, audience, type and expiry checks. Browser access tokens remain in memory; rotating refresh tokens use a Secure/HttpOnly/SameSite=Strict cookie in production and hashed PostgreSQL records. Current staff role/status is checked on every protected request and again under a staff lock for writes. Logout/reuse revokes refresh access; already-issued access JWTs may remain valid until expiry for otherwise active staff.
 
 Guest management uses a single-use 15-minute email verification grant followed by a 15-minute booking-scoped `bm1_` credential. Guest chat uses a separate 24-hour `hc1_` capability. These are not staff JWTs and cannot substitute for each other. Request/reference identifiers alone do not authorize private reads or cancellation. Guest credentials stay in memory; refreshed pages may require verification again. Guest accounts and persistent guest sessions are pending UX work.
+
+An ADMIN can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
+
+Staff recovery uses an ADMIN-issued code that expires after 15 minutes. Its SHA-256 digest is stored on the target account. Reissuing replaces the old code. Redemption atomically consumes the code, changes the password hash and revokes refresh sessions. The code is shown once and handed over directly by the administrator.
 
 ## 7 Cache, Redis, reverse proxy and CDN decisions
 

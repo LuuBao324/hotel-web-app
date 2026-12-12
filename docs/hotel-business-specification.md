@@ -133,4 +133,8 @@ details expandable, and puts cancellation in its own section. Separate staff
 actions record payments received and refunds issued. The latter requires ADMIN.
 Sandbox checkout is displayed separately from the hotel balance. The result tab displays success only after reading the IPN-confirmed status through the authorized booking tab.
 
+Signed-in administrators can change their password from the staff overview by providing the current password and confirming a new one. After the change, staff sign in again. Admin-assisted recovery remains separate.
+
+Staff who forget a password request a recovery code from an administrator. An ADMIN reauthenticates and generates a single-use code for another active staff account. Staff redeem the code on the sign-in page. The last administrator still requires infrastructure recovery.
+
 Future routes belong in a reviewed design increment. The current OpenAPI contains implemented endpoints only. Track task state, dependencies and verification in [the roadmap](roadmap.md).

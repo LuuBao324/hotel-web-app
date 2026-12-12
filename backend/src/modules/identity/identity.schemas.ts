@@ -2,6 +2,31 @@ import { z } from 'zod';
 
 export const sessionActionSchema = z.object({}).strict();
 
+export const issueRecoverySchema = z
+    .object({
+        email: z
+            .email()
+            .max(254)
+            .transform((value) => value.toLowerCase()),
+        currentPassword: z.string().min(1).max(128),
+    })
+    .strict();
+
+export const redeemRecoverySchema = z
+    .object({
+        code: z.string().regex(/^sr1_[A-Za-z0-9_-]{43}$/),
+        newPassword: z.string().min(12).max(128),
+    })
+    .strict();
+
+export const changePasswordSchema = z
+    .object({
+        currentPassword: z.string().min(1).max(128),
+        newPassword: z.string().min(12).max(128),
+    })
+    .strict()
+    .refine(({ currentPassword, newPassword }) => currentPassword !== newPassword);
+
 export const loginSchema = z
     .object({
         email: z

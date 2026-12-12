@@ -4683,6 +4683,239 @@
                 "x-web-origin-required": false,
                 "x-ui-features": ["payment-result:return"]
             }
+        },
+        "/staff/auth/change-password": {
+            "post": {
+                "operationId": "changeStaffPassword",
+                "tags": ["Staff identity"],
+                "summary": "Change the signed-in administrator password",
+                "description": "Requires the current password and revokes all refresh sessions. Issued access tokens keep their original expiration.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["currentPassword", "newPassword"],
+                                "properties": {
+                                    "currentPassword": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128,
+                                        "format": "password"
+                                    },
+                                    "newPassword": {
+                                        "type": "string",
+                                        "minLength": 12,
+                                        "maxLength": 128,
+                                        "format": "password"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Password changed and refresh cookie cleared."
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "403": {
+                        "description": "Origin or role rejected"
+                    },
+                    "409": {
+                        "description": "Password changed concurrently"
+                    },
+                    "415": {
+                        "description": "JSON required"
+                    },
+                    "422": {
+                        "description": "Input or current password invalid"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    },
+                    "500": {
+                        "description": "Unexpected failure"
+                    }
+                },
+                "x-ui-features": ["staff-overview:change-password"]
+            }
+        },
+        "/staff/auth/password-recovery-codes": {
+            "post": {
+                "operationId": "issueStaffRecoveryCode",
+                "tags": ["Staff identity"],
+                "summary": "Issue a 15-minute one-time recovery code for another staff account",
+                "description": "Issue a 15-minute one-time recovery code for another staff account",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["email", "currentPassword"],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email"
+                                    },
+                                    "currentPassword": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "maxLength": 128
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Recovery code issued.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["code"],
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin or role rejected"
+                    },
+                    "415": {
+                        "description": "JSON required"
+                    },
+                    "422": {
+                        "description": "Invalid input or credentials"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    },
+                    "500": {
+                        "description": "Unexpected failure"
+                    },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
+                    "404": {
+                        "description": "Active account not found"
+                    }
+                },
+                "x-ui-features": ["staff-overview:password-recovery"]
+            }
+        },
+        "/staff/auth/password-resets": {
+            "post": {
+                "operationId": "redeemStaffRecoveryCode",
+                "tags": ["Staff identity"],
+                "summary": "Reset a staff password with a one-time recovery code",
+                "description": "Reset a staff password with a one-time recovery code",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["code", "newPassword"],
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "minLength": 47,
+                                        "maxLength": 47
+                                    },
+                                    "newPassword": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "minLength": 12,
+                                        "maxLength": 128
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Password reset and refresh cookie cleared."
+                    },
+                    "403": {
+                        "description": "Origin or role rejected"
+                    },
+                    "415": {
+                        "description": "JSON required"
+                    },
+                    "422": {
+                        "description": "Invalid input or credentials"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    },
+                    "500": {
+                        "description": "Unexpected failure"
+                    }
+                },
+                "x-ui-features": ["staff-login:password-recovery"]
+            }
         }
     },
     "components": {
@@ -7732,6 +7965,12 @@
                     "userStories": ["US-06"],
                     "localOnly": true,
                     "localBehavior": "Local input presentation only."
+                },
+                {
+                    "id": "password-recovery",
+                    "label": "Reset a staff password with a one-time recovery code",
+                    "operationIds": ["redeemStaffRecoveryCode"],
+                    "userStories": ["US-06"]
                 }
             ]
         },
@@ -7755,6 +7994,18 @@
                     "userStories": ["US-06"],
                     "localOnly": true,
                     "localBehavior": "Shared workspace links expose all staff sections, with ADMIN-only catalogue navigation, active-section indication and narrow-screen scrolling. Backend authorization remains authoritative."
+                },
+                {
+                    "id": "change-password",
+                    "label": "Change own password as ADMIN",
+                    "operationIds": ["changeStaffPassword"],
+                    "userStories": ["US-06"]
+                },
+                {
+                    "id": "password-recovery",
+                    "label": "Issue a 15-minute one-time recovery code for another staff account",
+                    "operationIds": ["issueStaffRecoveryCode"],
+                    "userStories": ["US-06"]
                 }
             ]
         },

@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { hash, verify, argon2id } from 'argon2';
 import type { PrismaClient, StaffRole } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
-import { loginSchema } from './identity.schemas.js';
+import {
+    changePasswordSchema,
+    issueRecoverySchema,
+    loginSchema,
+    redeemRecoverySchema,
+} from './identity.schemas.js';
 import { assertStaffPermissions } from './identity.permissions.js';
 import {
     createAccessTokens,
@@ -47,6 +52,129 @@ export function createIdentityService(database: PrismaClient, secret: string) {
     }
 
     return {
+        async issueRecovery(staffId: string, raw: unknown, ip: string) {
+            await rateLimit('recovery-issue-ip', ip, 30);
+            await rateLimit('recovery-issue-admin', staffId, 10);
+            const parsed = issueRecoverySchema.safeParse(raw);
+            if (!parsed.success)
+                throw new HttpError(
+                    422,
+                    'VALIDATION_ERROR',
+                    'Enter a staff email and your current password.',
+                );
+            const { email, currentPassword } = parsed.data;
+            const admin = await database.staffUser.findUnique({ where: { id: staffId } });
+            assertStaffPermissions(admin, ['ADMIN']);
+            if (!(await verify(admin.passwordHash, currentPassword)))
+                throw new HttpError(
+                    422,
+                    'CURRENT_PASSWORD_INVALID',
+                    'The current password is incorrect.',
+                );
+            if (email === admin.normalizedEmail)
+                throw new HttpError(
+                    422,
+                    'RECOVERY_SELF',
+                    'Use Change password for your own account.',
+                );
+
+            const code = `sr1_${refreshToken()}`;
+            await database.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT id FROM staff_users
+                    WHERE id = ${staffId}::uuid OR normalized_email = ${email} ORDER BY id FOR UPDATE`;
+                const actor = await tx.staffUser.findUnique({ where: { id: staffId } });
+                assertStaffPermissions(actor, ['ADMIN']);
+                if (actor.passwordHash !== admin.passwordHash) denied();
+                const changed = await tx.$executeRaw`UPDATE staff_users
+                    SET password_reset_hash = ${tokenHash(code)}, password_reset_expires_at = clock_timestamp() + interval '15 minutes'
+                    WHERE normalized_email = ${email} AND is_active AND id <> ${staffId}::uuid`;
+                if (changed !== 1)
+                    throw new HttpError(
+                        404,
+                        'STAFF_NOT_FOUND',
+                        'No active staff account matches this email.',
+                    );
+            });
+            return { code };
+        },
+
+        async redeemRecovery(raw: unknown, ip: string): Promise<void> {
+            await rateLimit('recovery-redeem-ip', ip, 15);
+            const parsed = redeemRecoverySchema.safeParse(raw);
+            const invalid = () =>
+                new HttpError(
+                    422,
+                    'RECOVERY_INVALID',
+                    'The recovery code is invalid, expired, or already used.',
+                );
+            if (!parsed.success) throw invalid();
+            const digest = tokenHash(parsed.data.code);
+            const target = await database.staffUser.findUnique({
+                where: { passwordResetHash: digest },
+                select: { id: true, isActive: true, passwordHash: true },
+            });
+            if (!target?.isActive) throw invalid();
+            if (await verify(target.passwordHash, parsed.data.newPassword))
+                throw new HttpError(422, 'VALIDATION_ERROR', 'Choose a different password.');
+            const passwordHash = await hash(parsed.data.newPassword, { type: argon2id });
+            await database.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${target.id}::uuid FOR UPDATE`;
+                const changed = await tx.$executeRaw`UPDATE staff_users
+                    SET password_hash = ${passwordHash}, password_reset_hash = NULL,
+                        password_reset_expires_at = NULL, updated_at = clock_timestamp()
+                    WHERE id = ${target.id}::uuid AND is_active AND password_reset_hash = ${digest}
+                        AND password_reset_expires_at > clock_timestamp()`;
+                if (changed !== 1) throw invalid();
+                await tx.$executeRaw`UPDATE refresh_sessions SET revoked_at = clock_timestamp()
+                    WHERE staff_user_id = ${target.id}::uuid AND revoked_at IS NULL`;
+            });
+        },
+
+        async changePassword(staffId: string, raw: unknown, ip: string): Promise<void> {
+            await rateLimit('password-change-ip', ip, 30);
+            await rateLimit('password-change-staff', staffId, 10);
+            const parsed = changePasswordSchema.safeParse(raw);
+            if (!parsed.success)
+                throw new HttpError(
+                    422,
+                    'VALIDATION_ERROR',
+                    'Choose a different password of 12 to 128 characters.',
+                );
+
+            const staff = await database.staffUser.findUnique({
+                where: { id: staffId },
+                select: { role: true, isActive: true, passwordHash: true },
+            });
+            assertStaffPermissions(staff, ['ADMIN']);
+            if (!(await verify(staff.passwordHash, parsed.data.currentPassword)))
+                throw new HttpError(
+                    422,
+                    'CURRENT_PASSWORD_INVALID',
+                    'The current password is incorrect.',
+                );
+            const passwordHash = await hash(parsed.data.newPassword, { type: argon2id });
+            await database.$transaction(async (tx) => {
+                // A concurrent login or refresh must finish before all sessions are revoked.
+                await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR UPDATE`;
+                const current = await tx.staffUser.findUnique({
+                    where: { id: staffId },
+                    select: { role: true, isActive: true, passwordHash: true },
+                });
+                assertStaffPermissions(current, ['ADMIN']);
+                if (current.passwordHash !== staff.passwordHash)
+                    throw new HttpError(
+                        409,
+                        'PASSWORD_CHANGED',
+                        'The password changed. Sign in again.',
+                    );
+                await tx.staffUser.update({
+                    where: { id: staffId },
+                    data: { passwordHash, passwordResetHash: null, passwordResetExpiresAt: null },
+                });
+                await tx.$executeRaw`UPDATE refresh_sessions SET revoked_at = clock_timestamp()
+                    WHERE staff_user_id = ${staffId}::uuid AND revoked_at IS NULL`;
+            });
+        },
         async login(raw: unknown, ip: string) {
             await rateLimit('login-ip', ip, 30);
             const parsed = loginSchema.safeParse(raw);

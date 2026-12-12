@@ -96,9 +96,14 @@ Route: `/staff/login`. Source: [StaffLoginView.vue](../frontend/src/views/admin/
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
+Staff sign-in can redeem a recovery code with `redeemStaffRecoveryCode`. An ADMIN can issue a code for another active staff member from Overview via `issueStaffRecoveryCode`.
+
 ### staff-overview
 
 Route: `/staff`. Source: [StaffHomeView.vue](../frontend/src/views/admin/StaffHomeView.vue).
+
+Signed-in administrators can change their own password through
+`changeStaffPassword`. The API requires the current password and revokes all refresh sessions.
 
 | Feature                                            | Stories | Backend operations or local behavior                                         |
 | -------------------------------------------------- | ------- | ---------------------------------------------------------------------------- |
@@ -204,6 +209,7 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | POST   | `/staff/auth/refresh`                       | `refreshStaffSession`          | StaffRefreshCookie                | —                  |
 | POST   | `/staff/auth/logout`                        | `logoutStaff`                  | StaffRefreshCookie                | —                  |
 | GET    | `/staff/auth/me`                            | `getCurrentStaff`              | StaffBearer                       | —                  |
+| POST   | `/staff/auth/change-password`               | `changeStaffPassword`          | StaffBearer (ADMIN), Origin       | —                  |
 | GET    | `/staff/room-types`                         | `listStaffRoomTypes`           | StaffBearer · ADMIN               | —                  |
 | POST   | `/staff/room-types`                         | `createRoomType`               | StaffBearer · ADMIN               | —                  |
 | GET    | `/staff/room-types/{id}`                    | `getStaffRoomType`             | StaffBearer · ADMIN               | —                  |

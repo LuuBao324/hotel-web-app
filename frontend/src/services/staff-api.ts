@@ -68,12 +68,22 @@ async function request(
                     ? 'The email or password is incorrect, or this account is unavailable.'
                     : 'Your session has ended. Please sign in again.',
             403: 'This request is not allowed. Open the configured hotel website to sign in.',
-            422: 'Please check your email and password.',
+            422:
+                path === 'change-password'
+                    ? 'Check your current password and choose a different password of 12 to 128 characters.'
+                    : 'Please check your email and password.',
+            409: 'Your password may have changed. Sign in again before retrying.',
             429: 'Too many attempts. Wait 15 minutes before trying again.',
         };
         throw new StaffApiError(
             response.status,
-            messages[response.status] ??
+            (path === 'password-resets' && response.status === 422
+                ? 'Check the recovery code and choose a different password of 12 to 128 characters.'
+                : path === 'password-recovery-codes' && response.status === 404
+                  ? 'No active staff account matches that email.'
+                  : path === 'password-recovery-codes' && response.status === 422
+                    ? 'Check the staff email and your current password. Use Change password for your own account.'
+                    : messages[response.status]) ??
                 'The staff service is unavailable. Please try again later.',
         );
     }
@@ -127,3 +137,31 @@ export const staffApi: StaffTransport = {
         return result;
     },
 };
+
+export async function issueStaffRecovery(token: string, email: string, currentPassword: string) {
+    const data = await request(
+        'password-recovery-codes',
+        'POST',
+        { email, currentPassword },
+        token,
+    );
+    if (
+        !record(data) ||
+        typeof data.code !== 'string' ||
+        !/^sr1_[A-Za-z0-9_-]{43}$/.test(data.code)
+    )
+        throw new StaffApiError(0, 'Could not read the recovery code. Generate a new code.');
+    return data.code;
+}
+
+export async function redeemStaffRecovery(code: string, newPassword: string) {
+    await request('password-resets', 'POST', { code, newPassword });
+}
+
+export async function changeStaffPassword(
+    accessToken: string,
+    currentPassword: string,
+    newPassword: string,
+) {
+    await request('change-password', 'POST', { currentPassword, newPassword }, accessToken);
+}

@@ -81,6 +81,125 @@ export async function runIdentityChecks(
     }
 
     try {
+        await context.test('admin issues a one-time staff recovery code', async () => {
+            const target = await database.staffUser.create({
+                data: {
+                    normalizedEmail: 'recover-staff@example.test',
+                    passwordHash: admin.passwordHash,
+                    role: 'RECEPTIONIST',
+                },
+            });
+            const actor = await signIn();
+            const desk = await service.login(
+                { email: target.normalizedEmail, password },
+                'recover-test',
+            );
+            const issue = await fetch(`${endpoint}/password-recovery-codes`, {
+                method: 'POST',
+                headers: {
+                    Origin: origin,
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${actor.access}`,
+                },
+                body: JSON.stringify({ email: target.normalizedEmail, currentPassword: password }),
+            });
+            assert.equal(issue.status, 201);
+            const {
+                data: { code },
+            } = await issue.json();
+            assert.match(code, /^sr1_[A-Za-z0-9_-]{43}$/);
+            const newPassword = 'Fictional-recovered-password-2027';
+            const invalid = await post('password-resets', {
+                code: 'sr1_' + 'a'.repeat(43),
+                newPassword,
+            });
+            assert.equal(invalid.status, 422);
+            const results = await Promise.all([
+                post('password-resets', { code, newPassword }),
+                post('password-resets', { code, newPassword }),
+            ]);
+            assert.deepEqual(results.map((r) => r.status).sort(), [204, 422]);
+            await assert.rejects(service.refresh(desk.refreshToken, 'recover-test'), {
+                status: 401,
+            });
+            assert.equal(
+                (await post('login', { email: target.normalizedEmail, password: newPassword }))
+                    .status,
+                200,
+            );
+            await resetLimits();
+        });
+        await context.test(
+            'admin changes their own password and revokes every refresh session',
+            async () => {
+                const account = await database.staffUser.create({
+                    data: {
+                        normalizedEmail: 'change-password@example.test',
+                        passwordHash: await hash(password, { type: argon2id }),
+                        role: 'ADMIN',
+                    },
+                });
+                const first = await service.login(
+                    { email: account.normalizedEmail, password },
+                    'change-test',
+                );
+                const second = await service.login(
+                    { email: account.normalizedEmail, password },
+                    'change-test',
+                );
+                const nextPassword = 'Different-fictional-password-2027';
+                const change = (currentPassword: string, token?: string, requestOrigin = origin) =>
+                    fetch(`${endpoint}/change-password`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: requestOrigin,
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({ currentPassword, newPassword: nextPassword }),
+                    });
+                assert.equal((await change(password)).status, 401);
+                const receptionist = await database.staffUser.create({
+                    data: {
+                        normalizedEmail: 'change-receptionist@example.test',
+                        passwordHash: account.passwordHash,
+                        role: 'RECEPTIONIST',
+                    },
+                });
+                const desk = await service.login(
+                    { email: receptionist.normalizedEmail, password },
+                    'change-test',
+                );
+                assert.equal((await change(password, desk.accessToken)).status, 403);
+                assert.equal(
+                    (await change(password, first.accessToken, 'https://other.example')).status,
+                    403,
+                );
+                const wrong = await change('wrong-password', first.accessToken);
+                assert.equal(wrong.status, 422);
+                assert.equal((await wrong.json()).code, 'CURRENT_PASSWORD_INVALID');
+                const changed = await change(password, first.accessToken);
+                assert.equal(changed.status, 204);
+                assert.match(changed.headers.get('set-cookie') ?? '', /hotel_staff_refresh=;/);
+                for (const session of [first, second])
+                    await assert.rejects(service.refresh(session.refreshToken, 'change-test'), {
+                        status: 401,
+                    });
+                assert.equal(
+                    (await post('login', { email: account.normalizedEmail, password })).status,
+                    401,
+                );
+                assert.equal(
+                    (
+                        await post('login', {
+                            email: account.normalizedEmail,
+                            password: nextPassword,
+                        })
+                    ).status,
+                    200,
+                );
+            },
+        );
         await context.test(
             'out-of-band provisioning hashes passwords and never overwrites an existing staff account',
             async () => {

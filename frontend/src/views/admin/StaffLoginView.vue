@@ -2,6 +2,7 @@
 import { reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
+import StaffRecovery from '../../components/layout/StaffRecovery.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import { courtyardImage } from '../../content/hotel';
 
@@ -10,6 +11,7 @@ const router = useRouter();
 const form = reactive({ email: '', password: '' });
 const showPassword = ref(false);
 const submitting = ref(false);
+const passwordChanged = window.history.state?.passwordChanged === true;
 watch(
     () => session.authenticated,
     (authenticated) => {
@@ -54,6 +56,9 @@ async function signIn(): Promise<void> {
                 <p class="eyebrow">WELCOME BACK</p>
                 <h2 id="staff-login-title">Staff sign in.</h2>
                 <p>Sign in with your hotel staff account.</p>
+                <p v-if="passwordChanged" role="status">
+                    Password changed. Sign in with your new password.
+                </p>
                 <div
                     v-if="session.state.message"
                     class="staff-message"
@@ -123,10 +128,8 @@ async function signIn(): Promise<void> {
                         }}
                     </button>
                 </form>
-                <p class="staff-login-help">
-                    Accounts are provided by the hotel administrator. Public registration and
-                    password recovery are not available in this demo.
-                </p>
+                <StaffRecovery v-if="!session.state.pendingLogout" />
+                <p class="staff-login-help">Accounts are provided by the hotel administrator.</p>
             </section>
         </main>
     </StaffShell>

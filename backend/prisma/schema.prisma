@@ -236,6 +236,8 @@ model StaffUser {
   id              String           @id @default(uuid()) @db.Uuid
   normalizedEmail String           @unique @map("normalized_email") @db.VarChar(254)
   passwordHash    String           @map("password_hash") @db.Text
+  passwordResetHash String?        @unique @map("password_reset_hash") @db.VarChar(64)
+  passwordResetExpiresAt DateTime? @map("password_reset_expires_at") @db.Timestamptz(3)
   role            StaffRole
   isActive        Boolean          @default(true) @map("is_active")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
