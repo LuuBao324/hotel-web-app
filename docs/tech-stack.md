@@ -124,5 +124,6 @@ Registry audits do not verify authorization, deployment or resistance to abuse.
 
 The root Dockerfile builds both applications from their npm lockfiles on the
 same Node version as CI. The runtime serves Vue and Express together, with
-PostgreSQL as a separate service. Root Compose builds and runs the image locally.
-Git-backed Render builds it after CI passes. See [the deployment guide](deployment.md).
+PostgreSQL as a separate service. For local preview, `infra/compose/compose.yaml` builds the
+frontend and backend Dockerfiles separately and reuses the development database.
+Git-backed Render builds the root Dockerfile after CI passes. See [the deployment guide](deployment.md).

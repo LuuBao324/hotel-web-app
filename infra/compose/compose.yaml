@@ -1,5 +1,15 @@
 name: hotelwebapp
 
+x-local-backend-env: &local-backend-env
+    NODE_ENV: development
+    BIND_HOST: 0.0.0.0
+    PORT: '3000'
+    TRUST_PROXY_HOPS: '1'
+    CHAT_ENABLED: 'true'
+    WEB_ORIGIN: http://127.0.0.1:${APP_PORT:-8080}
+    STAFF_JWT_SECRET: ${STAFF_JWT_SECRET:-}
+    DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER in infra/compose/.env}:${POSTGRES_PASSWORD:?Set URL-safe POSTGRES_PASSWORD in infra/compose/.env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in infra/compose/.env}
+
 services:
     postgres:
         image: postgres:18.7-bookworm
@@ -16,6 +26,59 @@ services:
             interval: 5s
             timeout: 3s
             retries: 12
+
+    frontend:
+        build: ../../frontend
+        ports:
+            - '127.0.0.1:${APP_PORT:-8080}:8080'
+        depends_on:
+            backend:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']
+            interval: 5s
+            timeout: 4s
+            retries: 12
+
+    backend:
+        build: ../../backend
+        environment: *local-backend-env
+        depends_on:
+            postgres:
+                condition: service_healthy
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'node',
+                    '-e',
+                    'fetch("http://127.0.0.1:3000/api/v1/health").then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))',
+                ]
+            interval: 5s
+            timeout: 4s
+            retries: 12
+            start_period: 15s
+
+    k6:
+        profiles: [tools]
+        image: grafana/k6:2.4.0
+        volumes:
+            - ./loadtests:/scripts:ro
+        depends_on:
+            frontend:
+                condition: service_healthy
+        command: ['run', '/scripts/availability.js']
+
+    seed:
+        profiles: [tools]
+        build:
+            context: ../../backend
+            target: build
+        environment: *local-backend-env
+        depends_on:
+            backend:
+                condition: service_healthy
+        command: ['npm', 'run', 'db:seed']
 
 volumes:
     postgres_data:

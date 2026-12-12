@@ -172,7 +172,7 @@ Choose a local password in `infra/compose/.env`. Copy `backend/.env.example` to 
 Set `STAFF_JWT_SECRET` to a cryptographically random value of at least 64 characters in `backend/.env`. Generate 48 random bytes with Node's `crypto.randomBytes(48).toString('base64url')`; never commit or share the result. This workspace already has a generated local secret. Set `WEB_ORIGIN=http://127.0.0.1:5173` for the Vite proxy and use that exact origin in the browser. Production requires `NODE_ENV=production`, HTTPS and a matching HTTPS `WEB_ORIGIN`. All API replicas must share the signing secret. Startup rejects missing/invalid configuration.
 
 ```powershell
-docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml up -d --wait
+docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml up -d --wait postgres
 cd backend
 npm run db:migrate
 npm run db:generate
@@ -186,7 +186,7 @@ PostgreSQL is published only on `127.0.0.1:5433` by default, with a named volume
 To stop the local database without deleting its volume, run from the repository root:
 
 ```powershell
-docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml stop
+docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml stop postgres
 ```
 
 Do not use volume deletion or database reset commands to resolve connection or migration problems. Diagnose the environment, connection, and migration state first.

@@ -20,24 +20,52 @@ commitment.
 
 ## Local container preview
 
-With Docker Desktop or Docker Engine and Compose running, copy
-`.env.docker.example` to `.env.docker`. Set a random URL-safe database password
-and a separate random JWT secret of at least 64 characters in the copied file.
-From the repository root, run:
+The local services and environment file live together in `infra/compose`.
+Keep the existing PostgreSQL credentials in `infra/compose/.env`. For a fresh
+checkout, copy `infra/compose/.env.example` there and set a URL-safe database
+password and a random JWT secret of at least 64 characters. Existing installations
+should add `STAFF_JWT_SECRET` if it is missing. From the repository root, run:
 
 ```sh
-docker compose --env-file .env.docker up --build -d --wait
-docker compose --env-file .env.docker run --rm --build seed
+docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml up --build -d --wait
 ```
 
-Open http://127.0.0.1:8080. Compose rebuilds the app image when requested,
-starts a separate PostgreSQL container, and waits for the app's health check.
-The app applies migrations on startup. The optional seed command populates the
-catalogue and 90 days of fictional stock and rates. Only the local app port is
-published. The existing development Compose file and its database are separate.
-The container preview leaves guest email verification and external delivery
-disabled. Use `docker compose --env-file .env.docker down` to stop the preview
-while preserving its data volume.
+Open http://127.0.0.1:8080. The frontend image serves Vue with Nginx and proxies
+`/api` and `/socket.io` to the backend image. The backend applies migrations on
+startup and its port stays inside Compose. The same PostgreSQL service and `hotelwebapp_postgres_data` volume serve both
+preview and hot reload. Append `postgres` to the Compose `up` command to start
+only the database for host-run development.
+PostgreSQL stays available on loopback port 5433 for host-run development.
+
+If the old `serein-docker` project is still running, stop its app and PostgreSQL
+containers before starting the split stack. Keep its volume for any data that
+was written there. The split stack uses the original development database and
+does not merge records from the old preview volume.
+
+To populate a fresh database with fictional rooms and dated inventory, use:
+
+```sh
+docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml run --rm --build seed
+```
+
+Stop only the preview app with
+`docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml stop frontend backend`
+to keep the shared database available. Guest email verification and external
+delivery remain disabled in this preview. Render uses the root Dockerfile to
+serve both applications from its single web service.
+
+To benchmark availability on the running local stack, run:
+
+```sh
+docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml run --rm k6
+```
+
+k6 sends 100 read requests per second for 30 seconds through Nginx to Express.
+The setup check requires at least one available room for the next three nights.
+Seed an empty local catalogue first. The benchmark checks for p95 below 200 ms,
+under 1% HTTP errors, valid room results and zero dropped iterations. It targets
+the Compose frontend hostname. The benchmark measures one local read endpoint.
+The tool is opt-in.
 
 ## 1. Create the database
 

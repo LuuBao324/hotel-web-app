@@ -109,12 +109,16 @@ jobs:
               run: docker compose --env-file infra/compose/.env.example -f infra/compose/compose.yaml config --quiet
             - name: Validate Render build script syntax
               run: bash -n infra/render/build.sh
-            - name: Build and run the application image
-              run: docker compose --env-file .env.docker.example up --build --wait --wait-timeout 120
-            - name: Check the UI and database-backed catalogue
+            - name: Build and run the split Compose stack
+              run: docker compose --env-file infra/compose/.env.example -f infra/compose/compose.yaml up --build --wait --wait-timeout 120
+            - name: Check Vue, API routing and Socket.IO through Nginx
               run: |
                   curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q 'Serein Saigon'
+                  curl --fail --silent --show-error http://127.0.0.1:8080/manage-booking | grep -q 'Serein Saigon'
                   curl --fail --silent --show-error http://127.0.0.1:8080/api/v1/room-types | grep -q '"data"'
+                  curl --fail --silent --show-error -H 'Origin: http://127.0.0.1:8080' 'http://127.0.0.1:8080/socket.io/?EIO=4&transport=polling' | grep -q '"sid"'
+            - name: Build the single-service Render image
+              run: docker build --tag serein-render:ci .
             - name: Report container logs on failure
               if: failure()
-              run: docker compose --env-file .env.docker.example logs --tail 80
+              run: docker compose --env-file infra/compose/.env.example -f infra/compose/compose.yaml logs --tail 80
