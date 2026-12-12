@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Serein Saigon system architecture</title>
+        <style>
+            body {
+                margin: 0;
+                background: #fbfaf7;
+                color: #243b31;
+                font-family: Arial, Helvetica, sans-serif;
+            }
+            main {
+                max-width: 960px;
+                margin: auto;
+                padding: 24px 16px;
+            }
+            h1 {
+                margin: 0 0 12px;
+                font:
+                    400 36px Georgia,
+                    serif;
+            }
+            p {
+                color: #545f55;
+                line-height: 1.5;
+            }
+            .diagram {
+                overflow-x: auto;
+            }
+            .diagram:focus-visible {
+                outline: 2px solid #293e32;
+                outline-offset: 2px;
+            }
+            svg {
+                display: block;
+                width: 100%;
+                min-width: 960px;
+            }
+            .node {
+                font-size: 18px;
+                font-weight: 700;
+                fill: #243b31;
+            }
+            .detail {
+                font-size: 13px;
+                fill: #545f55;
+            }
+            .label,
+            .zone {
+                font:
+                    11px Consolas,
+                    monospace;
+                letter-spacing: 0.06em;
+                fill: #425448;
+            }
+            @media print {
+                svg {
+                    min-width: 0;
+                }
+                .diagram {
+                    overflow: visible;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Serein Saigon system architecture</h1>
+            <p>
+                Hosted demo topology. The guest site, staff dashboard, API and realtime chat share
+                one web origin.
+            </p>
+            <div
+                class="diagram"
+                tabindex="0"
+                role="region"
+                aria-label="Scrollable architecture diagram"
+            >
+                <svg
+                    viewBox="0 0 960 600"
+                    xmlns="http://www.w3.org/2000/svg"
+                    role="img"
+                    aria-labelledby="system-architecture-title system-architecture-desc"
+                >
+                    <title id="system-architecture-title">Serein Saigon system architecture</title>
+                    <desc id="system-architecture-desc">
+                        Guest and staff browsers reach one Render service that accesses Neon
+                        PostgreSQL and optionally integrates with Resend and VNPAY Sandbox, with
+                        deployment triggered by passing GitHub checks.
+                    </desc>
+                    <defs>
+                        <marker
+                            id="arrow"
+                            markerWidth="8"
+                            markerHeight="6"
+                            refX="7"
+                            refY="3"
+                            orient="auto"
+                        >
+                            <polygon points="0 0, 8 3, 0 6" fill="#526456" />
+                        </marker>
+                    </defs>
+                    <rect width="960" height="600" fill="#fbfaf7" />
+                    <rect
+                        x="300"
+                        y="172"
+                        width="304"
+                        height="216"
+                        rx="8"
+                        fill="#f0f1eb"
+                        stroke="#adb6aa"
+                    />
+                    <text class="zone" x="316" y="192">RENDER · ONE DOCKER WEB SERVICE</text>
+                    <path
+                        d="M216,252 H312"
+                        fill="none"
+                        stroke="#526456"
+                        stroke-width="1.5"
+                        marker-end="url(#arrow)"
+                    />
+                    <path
+                        d="M452,120 V172"
+                        fill="none"
+                        stroke="#526456"
+                        stroke-width="1.5"
+                        stroke-dasharray="5 4"
+                        marker-end="url(#arrow)"
+                    />
+                    <path
+                        d="M592,252 H704"
+                        fill="none"
+                        stroke="#526456"
+                        stroke-width="1.5"
+                        marker-end="url(#arrow)"
+                    />
+                    <path
+                        d="M592,304 H674 Q682,304 682,312 V406 Q682,414 690,414 H704"
+                        fill="none"
+                        stroke="#526456"
+                        stroke-width="1.5"
+                        stroke-dasharray="5 4"
+                        marker-end="url(#arrow)"
+                    />
+                    <path
+                        d="M704,506 H650 Q642,506 642,498 V360 Q642,352 634,352 H592"
+                        fill="none"
+                        stroke="#526456"
+                        stroke-width="1.5"
+                        stroke-dasharray="5 4"
+                        marker-end="url(#arrow)"
+                    />
+                    <g>
+                        <rect x="222" y="226" width="72" height="18" rx="2" fill="#fbfaf7" />
+                        <text class="label" x="258" y="239" text-anchor="middle">HTTPS</text>
+                    </g>
+                    <g>
+                        <rect x="462" y="140" width="96" height="18" rx="2" fill="#fbfaf7" />
+                        <text class="label" x="510" y="153" text-anchor="middle">CHECKS PASS</text>
+                    </g>
+                    <g>
+                        <rect x="617" y="226" width="62" height="18" rx="2" fill="#fbfaf7" />
+                        <text class="label" x="648" y="239" text-anchor="middle">SQL</text>
+                    </g>
+                    <g>
+                        <rect x="690" y="344" width="60" height="18" rx="2" fill="#fbfaf7" />
+                        <text class="label" x="720" y="357" text-anchor="middle">EMAIL</text>
+                    </g>
+                    <g>
+                        <rect x="654" y="444" width="78" height="18" rx="2" fill="#fbfaf7" />
+                        <text class="label" x="693" y="457" text-anchor="middle">SIGNED IPN</text>
+                    </g>
+                    <g>
+                        <rect
+                            x="24"
+                            y="204"
+                            width="192"
+                            height="96"
+                            rx="6"
+                            fill="#fbfaf7"
+                            stroke="#686e64"
+                        />
+                        <text class="node" x="40" y="234">Guest and staff</text>
+                        <text class="detail" x="40" y="257">Vue 3 in the browser</text>
+                        <text class="detail" x="40" y="276">Public site and dashboard</text>
+                    </g>
+                    <g>
+                        <rect
+                            x="312"
+                            y="204"
+                            width="280"
+                            height="168"
+                            rx="6"
+                            fill="#e6eae0"
+                            stroke="#293e32"
+                        />
+                        <text class="node" x="328" y="234">Node.js / Express</text>
+                        <text class="detail" x="328" y="257">Vue assets and REST /api/v1</text>
+                        <text class="detail" x="328" y="276">Socket.IO chat updates</text>
+                        <text class="detail" x="328" y="295">In-process email workers</text>
+                        <text class="detail" x="328" y="314">Prisma and transactional SQL</text>
+                    </g>
+                    <g>
+                        <rect
+                            x="312"
+                            y="36"
+                            width="280"
+                            height="84"
+                            rx="6"
+                            fill="#fbfaf7"
+                            stroke="#686e64"
+                        />
+                        <text class="node" x="328" y="66">GitHub Actions</text>
+                        <text class="detail" x="328" y="89">
+                            Build, test and Docker smoke check
+                        </text>
+                    </g>
+                    <g>
+                        <rect
+                            x="704"
+                            y="204"
+                            width="232"
+                            height="96"
+                            rx="6"
+                            fill="#fbfaf7"
+                            stroke="#686e64"
+                        />
+                        <text class="node" x="720" y="234">Neon PostgreSQL</text>
+                        <text class="detail" x="720" y="257">Bookings, rates and inventory</text>
+                        <text class="detail" x="720" y="276">Sessions, chat and email jobs</text>
+                    </g>
+                    <g>
+                        <rect
+                            x="704"
+                            y="380"
+                            width="232"
+                            height="68"
+                            rx="6"
+                            fill="#fbfaf7"
+                            stroke="#686e64"
+                        />
+                        <text class="node" x="720" y="410">Resend</text>
+                        <text class="detail" x="720" y="433">Email delivery when enabled</text>
+                    </g>
+                    <g>
+                        <rect
+                            x="704"
+                            y="472"
+                            width="232"
+                            height="68"
+                            rx="6"
+                            fill="#fbfaf7"
+                            stroke="#686e64"
+                        />
+                        <text class="node" x="720" y="502">VNPAY Sandbox</text>
+                        <text class="detail" x="720" y="525">Hosted checkout and signed IPN</text>
+                    </g>
+                    <path d="M24,568 H936" stroke="#dedfd6" />
+                    <path d="M24,586 H56" stroke="#526456" stroke-width="1.5" />
+                    <text class="detail" x="66" y="590">Application traffic</text>
+                    <path
+                        d="M224,586 H256"
+                        stroke="#526456"
+                        stroke-width="1.5"
+                        stroke-dasharray="5 4"
+                    />
+                    <text class="detail" x="266" y="590">
+                        Deployment or feature-gated integration
+                    </text>
+                </svg>
+            </div>
+            <p>
+                Local Docker Compose runs Nginx, Express, PostgreSQL and Redis for dated
+                availability. Nginx serves Vue and proxies API and Socket.IO requests. The hosted
+                demo uses Render-managed ingress.
+            </p>
+        </main>
+    </body>
+</html>

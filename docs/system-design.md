@@ -1,6 +1,6 @@
 # System Architecture
 
-Updated: 11 December 2026. Repository baseline: `605e90a` before this documentation increment.
+Updated 12 December 2026.
 
 This document describes the implemented one-hotel system and marks future options explicitly. The live demo is [Serein Saigon](https://serein-hotel.onrender.com). API details are in [OpenAPI](openapi.json), screen coverage in [the API guide](api-contract.md), delivery state in [the roadmap](roadmap.md), and relational constraints in [the ERD](database-design.md).
 
@@ -13,9 +13,9 @@ The repository is a monorepo with independent root, frontend and backend npm ins
 | Decision               | Current implementation                                             | Implication                                                                        |
 | ---------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | Web/API origin         | Same-origin Express serves compiled Vue and `/api/v1`              | Browser credentials and staff cookies have one configured web origin               |
-| HTTP ingress           | Render-managed HTTPS ingress                                       | No project-managed Nginx process/configuration                                     |
+| HTTP ingress           | Render-managed HTTPS ingress                                       | Local Compose uses Nginx, while Render supplies hosted ingress                     |
 | Persistent database    | Neon PostgreSQL; local/CI PostgreSQL in Docker                     | Database authority survives Render restarts                                        |
-| Application data cache | No Redis or application read cache                                 | Availability is read from PostgreSQL and rechecked when writing                    |
+| Application data cache | Optional Redis for public dated availability                       | Search results can be up to 10 seconds old; writes recheck PostgreSQL              |
 | Public asset cache     | Browser HTTP cache headers in Express                              | Hashed assets: one year/immutable; other static assets: one hour; HTML: revalidate |
 | Email work             | PostgreSQL outbox/delivery tables and expiring leases              | No Redis/BullMQ dependency; email failure cannot undo a booking                    |
 | Worker deployment      | Opt-in processors inside the Node process; manual CLI entry points | Process sleep/redeploy pauses sending; durable rows remain in PostgreSQL           |
@@ -42,6 +42,8 @@ VNPAY Sandbox is an opt-in external test collaborator. Guest accounts, real onli
 
 ## 3 Container diagram: applications and datastores
 
+Open the [standalone architecture diagram](system-architecture.html) in a browser for the hosted topology.
+
 ```mermaid
 flowchart TB
     subgraph Browser[User browser]
@@ -54,9 +56,11 @@ flowchart TB
         Edge --> Node
         Node --> Build
     end
-    SPA -->|HTTPS JSON and asset requests| Edge
+    SPA -->|HTTPS assets, REST and Socket.IO| Edge
     Node -->|Prisma and parameterized SQL over configured TLS connection| DB[(Neon PostgreSQL)]
     Node -->|HTTPS when delivery is enabled| Mail[Resend]
+    SPA -->|Optional hosted checkout| Pay[VNPAY Sandbox]
+    Pay -->|Signed IPN callback| Edge
     Actions[GitHub Actions] -->|Validate source and build| Deploy[Render build]
     Deploy -->|Build frontend/backend, migrate, start| Node
 ```
@@ -71,6 +75,7 @@ Render provides managed TLS and HTTP-to-HTTPS redirection; the repository does n
 flowchart LR
     Browser[Browser] -->|HTTP| Vite[Vite dev server]
     Vite -->|Development API proxy| Express[Express on loopback]
+    Express -. Optional dated search cache .-> Redis[(Compose Redis)]
     Express -->|Bounded connection pool| PG[(Docker Compose PostgreSQL)]
     CLI[Optional local mailbox worker] --> PG
     CLI --> Files[Ignored local mailbox files]
@@ -89,10 +94,12 @@ flowchart TB
     Middleware --> Controllers[Feature routes and controllers — Zod input boundaries]
     Controllers --> Catalogue[room-types — public catalogue and ADMIN calendar]
     Controllers --> Availability[availability — advisory dated search]
-    Controllers --> Identity[identity — staff access and refresh lifecycle]
+    Controllers --> Identity[identity — staff access, refresh and password recovery]
     Controllers --> Bookings[bookings — creation, access, cancellation, stays and amendments]
     Controllers --> Rooms[physical-rooms — numbered room directory]
     Controllers --> Chat[conversations — private guest and staff messaging]
+    Controllers --> Payments[payments — desk ledger and sandbox checkout]
+    Payments --> Prisma
     Bookings --> NotificationIntent[notifications — transactional enqueue helper]
     Catalogue --> Prisma[Shared Prisma client and explicit locking SQL]
     Availability --> Prisma
@@ -174,14 +181,14 @@ Staff recovery uses an ADMIN-issued code that expires after 15 minutes. Its SHA-
 | Concern                        | Current owner                                    | When to revisit                                                                             |
 | ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | Booking/inventory truth        | PostgreSQL, including row locks and constraints  | Never replace correctness with cache/queue order                                            |
-| Availability reads             | PostgreSQL; no Redis cache                       | Profile latency/load first; cache only advisory results with bounded TTL/invalidation       |
+| Availability reads             | Redis cache-aside with PostgreSQL fallback       | 10-second TTL; public date and guest-count keys                                             |
 | Refresh sessions and throttles | PostgreSQL hashes/families and atomic counters   | Change stores only with a measured need and equivalent guarantees                           |
 | Email queue                    | PostgreSQL transactional intent and leases       | A dedicated process can consume the same tables; BullMQ/Redis is an optional later decision |
 | Public static content          | Express cache headers and browser cache          | Evaluate object storage/CDN for uploads or measured media-delivery needs                    |
 | Private API responses          | no-store on booking/staff/chat management routes | Never put guest/admin data in a public CDN cache                                            |
 | HTTPS and upstream routing     | Render-managed ingress                           | Self-managed VPS deployment would need an explicitly designed proxy such as Nginx/Caddy     |
 
-Redis is a memory-oriented cache/broker option; Nginx is a reverse proxy/web server option. Neither is configured simply to make the diagram look larger. The current same-origin hosted deployment does not require running another proxy inside Node. There is no committed Nginx configuration, Redis client, Redis service, cache invalidation layer or BullMQ job pipeline.
+Redis is a memory-oriented cache/broker option; Nginx is a reverse proxy/web server option. The current same-origin hosted deployment does not require running another proxy inside Node. The local Nginx configuration serves the Vue build and proxies API and Socket.IO traffic. Local Compose enables the Redis availability cache by default. The Render Blueprint provisions a private Free Key Value instance and injects its internal URL when synced. A manually managed service can set the Redis URL in its environment. BullMQ is outside the current deployment.
 
 ### Future scale path — not deployed
 
@@ -192,7 +199,7 @@ flowchart LR
     API --> DB[(PostgreSQL with a measured connection budget)]
     Worker[Dedicated leased email processor] --> DB
     Worker --> Mail[Resend]
-    API -. Optional advisory cache after profiling .-> Cache[(Redis)]
+    API -. Optional availability cache .-> Cache[(Redis)]
     Browser -. Optional public media delivery .-> CDN[CDN and object storage]
 ```
 

@@ -12,7 +12,7 @@ commitment.
   without inbound traffic. The first visit after sleeping can take longer.
 - [Neon Free](https://neon.com/pricing) provides PostgreSQL with usage limits and
   automatic suspension when idle. Check current quotas before creating a project.
-- The root `render.yaml` selects the free plan. No paid worker, Redis, custom
+- The root `render.yaml` selects the free plan. No paid worker, custom
   domain, object storage or CDN configuration is needed for this increment.
 - Render's filesystem is ephemeral. PostgreSQL holds bookings, inventory,
   sessions, rate-limit counters and notification intent. Do not save uploads,
@@ -66,6 +66,43 @@ Seed an empty local catalogue first. The benchmark checks for p95 below 200 ms,
 under 1% HTTP errors, valid room results and zero dropped iterations. It targets
 the Compose frontend hostname. The benchmark measures one local read endpoint.
 The tool is opt-in.
+
+### Hot reload with Vite and Express
+
+Start only the Compose database using the `up -d --wait postgres` arguments
+with the same Compose file and environment file above. Copy
+`backend/.env.example` to `backend/.env` if it is missing. Set `DATABASE_URL`
+to match the Compose database credentials and loopback port (5433 by default),
+set a random `STAFF_JWT_SECRET` of at least 64 characters, and use
+`WEB_ORIGIN=http://127.0.0.1:5173`.
+
+From `backend/`, run `npm ci`, `npm run db:generate`, `npm run db:migrate`,
+`npm run db:seed`, and `npm run dev`. In a second terminal under `frontend/`,
+run `npm ci` and `npm run dev`. Open http://127.0.0.1:5173. Vite proxies
+`/api` and `/socket.io` to Express on port 3000.
+
+### Availability cache
+
+The full local Compose stack starts a disposable Redis service. For a
+host-run backend, start Compose Redis and set
+`AVAILABILITY_REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`.
+If you set `REDIS_PORT` in the Compose environment, use that port in the URL.
+
+The Render Blueprint defines a Free private Key Value instance in Singapore and injects its internal URL. For a standalone web service, set `AVAILABILITY_REDIS_URL` after provisioning a
+private or TLS-enabled Redis endpoint. Redis uses a 10-second TTL for dated
+availability and falls back to PostgreSQL when disabled or unavailable. Search
+responses keep their HTTP `no-store` header. To run the focused checks against a
+local Redis instance, set `TEST_AVAILABILITY_REDIS_URL` to its loopback URL and run
+`node --import tsx --test tests/integration/availability-cache.test.ts` from `backend/`.
+
+### Create a local staff account
+
+Install backend dependencies with `npm ci` and set up `backend/.env` with the
+loopback Compose database URL and JWT secret as described in the hot-reload steps.
+Set `STAFF_CREATE_EMAIL`, `STAFF_CREATE_PASSWORD` (12–128 characters), and
+`STAFF_CREATE_ROLE=ADMIN` in that ignored file, then run `npm run db:generate`
+and `npm run staff:create` from `backend/`. Remove the staff creation values
+from the file after provisioning the account.
 
 ## 1. Create the database
 

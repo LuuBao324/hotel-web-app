@@ -10,6 +10,8 @@ Updated: 10 December 2026. All project documents are English; explanations to th
 | [Technology reference](tech-stack.md)                    | Installed versions, responsibilities, rationale, runtime configuration and actual test/build tools                             |
 | [Product specification](hotel-business-specification.md) | User stories, permission matrix, journeys, lifecycle, commercial rules, acceptance criteria and future scope                   |
 
+[Hosted topology (standalone HTML)](system-architecture.html)
+
 ## Delivery and integration contracts
 
 - [Roadmap](roadmap.md): checkbox/status board, current focus, evidence, missing work and blockers.
