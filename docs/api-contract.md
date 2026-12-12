@@ -244,6 +244,10 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | POST   | `/staff/conversations/{id}/messages`        | `sendStaffMessage`             | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
 | POST   | `/staff/conversations/{id}/close`           | `closeStaffConversation`       | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
 
+Dated availability uses a server-side Redis cache when configured. Results may
+reflect a snapshot up to 10 seconds old. The API still returns HTTP
+`no-store` and booking rechecks inventory and price in PostgreSQL.
+
 ### One endpoint, several explicit stay actions
 
 | UI control                       | Body action   | Important server decision                                                                   |

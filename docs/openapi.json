@@ -334,7 +334,7 @@
                 "operationId": "searchAvailability",
                 "tags": ["Public booking"],
                 "summary": "Search all-night room-type availability",
-                "description": "Advisory search only; no hold. Every night must have rate and remaining inventory; departure is excluded.",
+                "description": "Advisory search without a hold. Every night must have a rate and remaining inventory. Departure is excluded. Results may be cached for up to 10 seconds. Booking checks live inventory.",
                 "security": [],
                 "responses": {
                     "200": {

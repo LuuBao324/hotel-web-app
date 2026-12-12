@@ -49,20 +49,20 @@ See [OpenAPI security schemes](openapi.json) for the exact credential used by ea
 
 ## 4 Infrastructure, cache and delivery
 
-| Component                    | Currently used        | Notes                                                                                          |
-| ---------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- |
-| Render                       | Yes                   | One Node web service serves API and compiled Vue; Blueprint in `render.yaml`                   |
-| Neon                         | Yes                   | Durable hosted PostgreSQL via `DATABASE_URL`; never put real URLs in documentation             |
-| Docker Compose               | Local/CI              | Database-only development setup plus a separate containerized app preview                      |
-| Render-managed ingress       | Yes                   | Managed HTTPS; the project has no Nginx container/configuration                                |
-| Redis                        | No                    | No Redis dependency, server, cache keys, distributed lock or queue                             |
-| BullMQ                       | No                    | Current jobs use PostgreSQL intent and leases                                                  |
-| Browser asset cache          | Yes                   | Express emits cache headers for public assets; API private data remains no-store               |
-| Dedicated CDN/object storage | Not configured        | Committed images/WebP assets are served by Express; uploads are not implemented                |
-| Resend                       | Opt-in                | Native fetch transport, durable retries and acceptance receipts; runtime flags control sending |
-| Local mailbox                | Development/test only | Deduplicated ignored files; unsuitable for Render's ephemeral filesystem                       |
+| Component                    | Currently used             | Notes                                                                                          |
+| ---------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
+| Render                       | Yes                        | One Node web service serves API and compiled Vue; Blueprint in `render.yaml`                   |
+| Neon                         | Yes                        | Durable hosted PostgreSQL via `DATABASE_URL`; never put real URLs in documentation             |
+| Docker Compose               | Local/CI                   | Database-only development setup plus a separate containerized app preview                      |
+| Render-managed ingress       | Yes                        | Managed HTTPS on Render; Nginx runs in local Compose                                           |
+| Redis                        | Compose / opt-in elsewhere | Public availability response cache with a 10-second TTL                                        |
+| BullMQ                       | No                         | Current jobs use PostgreSQL intent and leases                                                  |
+| Browser asset cache          | Yes                        | Express emits cache headers for public assets; API private data remains no-store               |
+| Dedicated CDN/object storage | Not configured             | Committed images/WebP assets are served by Express; uploads are not implemented                |
+| Resend                       | Opt-in                     | Native fetch transport, durable retries and acceptance receipts; runtime flags control sending |
+| Local mailbox                | Development/test only      | Deduplicated ignored files; unsuitable for Render's ephemeral filesystem                       |
 
-A cache, reverse proxy, job broker and CDN solve different problems. The current cache is the browser's HTTP cache. PostgreSQL outbox rows are durable tasks, not a Redis cache. A future Redis cache may serve advisory reads after profiling; booking transactions still recheck PostgreSQL. Self-hosting on a VPS could introduce Nginx/Caddy for routing/TLS, but no such deployment exists.
+A cache, reverse proxy, job broker and CDN solve different problems. Express sets browser cache headers for public static assets. Redis optionally caches dated availability, while PostgreSQL stores durable outbox tasks and remains authoritative for booking transactions. Self-hosting on a VPS could introduce Nginx/Caddy for routing/TLS, but no such deployment exists.
 
 Render behavior is documented by the provider: [managed TLS](https://render.com/docs/tls), [web-service port binding](https://render.com/docs/web-services#port-binding), [Free service sleep and ephemeral files](https://render.com/docs/free). The free demo has operational limits; measured uptime, high availability and capacity are not established by selecting a provider.
 
@@ -99,7 +99,7 @@ Use `npm ci`, keep all lockfiles, upgrade deliberately and run relevant checks. 
 
 ## Realtime transport
 
-Socket.IO is attached to the shared Node HTTP server. Vue receives authenticated ID-only change hints and reconciles over the existing protected HTTP APIs. JWT expiry/current role and guest database expiry are enforced; no Redis or Nginx is added. The process-local bus requires a shared adapter before multi-instance fan-out. See [the event contract](chat-realtime.md). The current tests use Node test runner; no Vitest/Supertest migration was made.
+Socket.IO is attached to the shared Node HTTP server. Vue receives authenticated ID-only change hints and reconciles over the existing protected HTTP APIs. JWT expiry/current role and guest database expiry are enforced. Local Nginx proxies Socket.IO, and Redis is used only for availability reads. The process-local bus requires a shared adapter before multi-instance fan-out. See [the event contract](chat-realtime.md). The current tests use Node test runner; no Vitest/Supertest migration was made.
 
 ## Payments increment
 

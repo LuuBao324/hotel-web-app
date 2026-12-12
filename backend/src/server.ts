@@ -1,3 +1,4 @@
+import { availabilityCache } from './modules/availability/availability.controller.js';
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './config/database.js';
@@ -72,6 +73,7 @@ function shutdown(): void {
             console.error('Failed to finish server shutdown');
             process.exitCode = 1;
         } finally {
+            availabilityCache.close();
             clearTimeout(deadline);
         }
     })();

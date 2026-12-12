@@ -40,6 +40,13 @@ const envSchema = z.object({
         .default('false')
         .transform((value) => value === 'true'),
     GUEST_VERIFICATION_SECRET: z.string().min(64).optional(),
+    AVAILABILITY_REDIS_URL: z
+        .url()
+        .refine(
+            (value) => ['redis:', 'rediss:'].includes(new URL(value).protocol),
+            'AVAILABILITY_REDIS_URL must use the Redis protocol.',
+        )
+        .optional(),
     DATABASE_URL: z
         .string()
         .url()

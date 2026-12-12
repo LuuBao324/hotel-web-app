@@ -18,6 +18,11 @@ services:
             value: '1'
           - key: BOOKING_RATE_LIMIT
             value: '20'
+          - key: AVAILABILITY_REDIS_URL
+            fromService:
+                type: keyvalue
+                name: serein-availability-cache
+                property: connectionString
           - key: CHAT_ENABLED
             sync: false
           - key: NOTIFICATION_CHANNEL
@@ -40,3 +45,11 @@ services:
             sync: false
           - key: VNPAY_HASH_SECRET
             sync: false
+
+    - type: keyvalue
+      name: serein-availability-cache
+      region: singapore
+      plan: free
+      ipAllowList: []
+      maxmemoryPolicy: allkeys-lru
+      persistenceMode: 'off'

@@ -45,6 +45,7 @@ process.env.VNPAY_SANDBOX_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_WORKER_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_CHANNEL = 'LOCAL';
 delete process.env.GUEST_VERIFICATION_SECRET;
+delete process.env.AVAILABILITY_REDIS_URL;
 assert.ok(configuredUrl, 'Configure DATABASE_URL before running integration tests.');
 
 const testUrl = new URL(configuredUrl);

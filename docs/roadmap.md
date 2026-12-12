@@ -1,5 +1,9 @@
 # Delivery Roadmap
 
+**Availability cache:** Local Compose enables the 10-second Redis cache for dated searches. All 237 backend tests passed. Through local Nginx, the availability API created an expiring Redis entry and still returned HTTP 200 with the same result while Redis was stopped. Hosted activation and latency measurement remain open.
+
+**Architecture documentation:** Added a hosted topology diagram and shortened the README. The deployment guide now carries the hot-reload setup, and the architecture reference distinguishes the local Nginx proxy from Render ingress.
+
 **Staff password recovery:** An authenticated ADMIN reenters their password to issue a 15-minute code for another active staff account. Staff paste it on the sign-in page and choose a new password. Redemption updates the password and revokes refresh sessions atomically. The local Docker stack applied the migration and reached healthy status. All 235 backend and 98 frontend checks passed, including concurrent redemption and refresh revocation. The last ADMIN still uses infrastructure recovery.
 
 **Administrator password change:** Staff Overview provides a self-service form for signed-in administrators who know their current password. The server changes the hash and revokes refresh sessions in one transaction. Issued access tokens keep their original expiry. The protected HTTP flow passed in the 234-test backend suite, and the frontend build and 98 frontend checks passed. Account recovery for staff who forgot their password and deployment remain separate.
@@ -84,7 +88,7 @@ Local documentation verification passed: `npm run docs:check -- --self-test` (45
 | OPS-03    | ☐     | 🟧 Missing | Verified backup restoration and recovery targets                       | Record a restore rehearsal and provider/configuration ownership; no claim that a hosted database proves recoverability                                                                                                                                                 |
 | SCALE-01  | ☐     | 🟧 Missing | Measured multi-instance behavior and load capacity                     | Test shared DB correctness, connection budgets, lock waits, p95/p99 and error rate; then set supported targets                                                                                                                                                         |
 | SCALE-02  | ☐     | ⬜ Todo    | Controlled migration/release runner before replicas                    | Current one-service startup migration must become a single release step for horizontal scale                                                                                                                                                                           |
-| CACHE-01  | ☐     | ⬜ Todo    | Cache/CDN decision based on measurements                               | Current cache is browser HTTP caching; profile before Redis or external CDN/object storage. No Redis/Nginx service is silently required/provisioned                                                                                                                    |
+| CACHE-01  | ☑     | 🟩 Done    | Redis availability cache                                               | 10-second TTL, PostgreSQL fallback and Redis integration checks. Hosted activation and performance measurements remain open.                                                                                                                                           |
 
 ## Product sequence after documentation
 
