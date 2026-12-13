@@ -204,13 +204,51 @@ async function request(path: string, token?: string, body?: unknown): Promise<un
     if (!record(payload)) return invalid();
     return payload.data;
 }
-export async function chatCapability(): Promise<boolean> {
+export async function chatCapabilities() {
     try {
         const body = await request('/conversations/status');
-        return record(body) && body.enabled === true;
+        if (record(body)) {
+            return { staff: body.enabled === true, assistant: body.assistantEnabled === true };
+        }
     } catch {
-        return false;
+        // A feature discovery failure keeps the chat launcher hidden.
     }
+    return { staff: false, assistant: false };
+}
+export async function chatCapability(): Promise<boolean> {
+    return (await chatCapabilities()).staff;
+}
+export interface AssistantReply {
+    answer: string;
+    needsStaff?: boolean;
+    to?: { path: string; query?: Record<string, string> };
+}
+export async function askHotelAssistant(question: string): Promise<AssistantReply> {
+    const result = await request('/assistant/questions', undefined, { question });
+    if (!record(result) || typeof result.answer !== 'string') return invalid();
+    const { answer, action } = result;
+    if (action === null) return { answer };
+    if (!record(action)) return invalid();
+    if (action.kind === 'staff_handoff') return { answer, needsStaff: true };
+    if (action.kind === 'manage_booking') return { answer, to: { path: '/manage-booking' } };
+    if (
+        action.kind !== 'availability' ||
+        typeof action.checkIn !== 'string' ||
+        typeof action.checkOut !== 'string' ||
+        typeof action.guests !== 'number'
+    )
+        return invalid();
+    return {
+        answer,
+        to: {
+            path: '/',
+            query: {
+                checkIn: action.checkIn,
+                checkOut: action.checkOut,
+                guests: String(action.guests),
+            },
+        },
+    };
 }
 export function createGuestChatClient() {
     let id = '';

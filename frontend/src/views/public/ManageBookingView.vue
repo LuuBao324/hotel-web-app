@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, reactive } from 'vue';
-import { RouterLink } from 'vue-router';
-import { guestBookingApi } from '../../services/guest-booking-api';
+import { computed, nextTick, onMounted, onScopeDispose, reactive } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+import { guestBookingApi, type GuestAccess } from '../../services/guest-booking-api';
 import GuestBookingPayments from '../../components/bookings/GuestBookingPayments.vue';
 import { bookingStatusLabel } from '../../services/booking-status';
 import {
@@ -13,6 +13,27 @@ import { useGuestManagementAvailability } from '../../composables/useGuestManage
 import { formatDate } from '../../utils/stay';
 import { takeBookingLookupEmail } from '../../services/booking-lookup-prefill';
 
+import { ownedAccess } from '../../services/guest-account';
+const props = defineProps<{ ownedId?: string; recoveredAccess?: GuestAccess }>();
+const emit = defineEmits<{ closeRecovered: [] }>();
+const router = useRouter();
+const accountError = reactive({ message: '', loading: !!props.ownedId });
+async function openAccountStay() {
+    if (!props.ownedId) return;
+    accountError.loading = true;
+    accountError.message = '';
+    try {
+        await session.openOwned(await ownedAccess(props.ownedId));
+    } catch (e) {
+        accountError.message = e instanceof Error ? e.message : 'Could not open your reservation.';
+    } finally {
+        accountError.loading = false;
+    }
+    if (state.booking && router.currentRoute.value.hash === '#payment') {
+        await nextTick();
+        document.getElementById('payment')?.focus();
+    }
+}
 const availability = useGuestManagementAvailability();
 const state = reactive(emptyGuestBookingState());
 const session = createGuestBookingSession(guestBookingApi, state);
@@ -31,6 +52,16 @@ function acceptLink() {
 acceptLink();
 const unsubscribe = onVerificationLink(acceptLink);
 function closeView() {
+    if (props.recoveredAccess) {
+        session.forget();
+        emit('closeRecovered');
+        return;
+    }
+    if (props.ownedId) {
+        session.forget();
+        void router.push({ name: 'my-reservations' });
+        return;
+    }
     const uncertain = state.cancellationUncertain;
     session.forget();
     form.reference = '';
@@ -40,6 +71,14 @@ function closeView() {
             'Private view closed. Request a fresh link to check whether the cancellation completed.';
 }
 onMounted(() => {
+    if (props.recoveredAccess) {
+        void session.openOwned(props.recoveredAccess);
+        return;
+    }
+    if (props.ownedId) {
+        void openAccountStay();
+        return;
+    }
     void availability.load();
     window.addEventListener('pagehide', closeView);
 });
@@ -48,7 +87,9 @@ onScopeDispose(() => {
     unsubscribe();
     session.dispose();
 });
-const enabled = computed(() => availability.status.value === 'enabled');
+const enabled = computed(
+    () => !!props.ownedId || !!props.recoveredAccess || availability.status.value === 'enabled',
+);
 const money = (value: string) => new Intl.NumberFormat('en-GB').format(BigInt(value));
 const moment = (value: string) =>
     new Intl.DateTimeFormat('en-GB', {
@@ -75,13 +116,31 @@ async function requestLink() {
     >
         <nav class="breadcrumbs" aria-label="Breadcrumb">
             <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
+            ><RouterLink v-if="ownedId" to="/my-reservations">My reservations</RouterLink
             ><span aria-current="page">Your stay</span>
         </nav>
         <header class="manage-heading">
-            <h1>Manage <em>booking.</em></h1>
+            <h1>Your reservation</h1>
         </header>
 
-        <section v-if="availability.status.value === 'loading'" class="manage-panel" role="status">
+        <section v-if="ownedId && (accountError.loading || !state.verified)" class="manage-panel">
+            <p role="status">
+                {{ accountError.message || state.message || 'Opening your reservation…' }}
+            </p>
+            <button v-if="!accountError.loading" class="text-link" @click="openAccountStay">
+                Retry
+            </button>
+            <RouterLink class="text-link" to="/my-reservations">My reservations</RouterLink>
+        </section>
+        <section v-else-if="recoveredAccess && !state.verified" class="manage-panel">
+            <p role="status">{{ state.message || 'Opening your reservation…' }}</p>
+            <button class="text-link" @click="closeView">Return to reservations</button>
+        </section>
+        <section
+            v-else-if="!ownedId && availability.status.value === 'loading'"
+            class="manage-panel"
+            role="status"
+        >
             <span class="loading-spinner" aria-hidden="true"></span> Preparing your private booking
             access…
         </section>
@@ -245,6 +304,8 @@ async function requestLink() {
                     </dl>
                 </section>
                 <GuestBookingPayments
+                    id="payment"
+                    tabindex="-1"
                     :key="state.booking.id"
                     :read="session.paymentSummary"
                     :start="session.startPayment"

@@ -1,4 +1,5 @@
 import './services/guest-verification-link';
+import './services/booking-email';
 import { createApp } from 'vue';
 import { pinia } from './stores';
 import App from './App.vue';

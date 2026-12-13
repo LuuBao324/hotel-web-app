@@ -18,7 +18,7 @@ Run `npm run docs:check` at the repository root. It compares source routes and V
 - Most successful responses wrap `data`. Availability adds top-level `stay`; staff resource pages add top-level `pagination`; room options return top-level `data/nextCursor`; health is unwrapped; logout is 204 without a body. See each schema rather than assuming one global envelope.
 - Errors contain `code`, `message`, `requestId` and optional `fieldErrors`. Validation is usually 422; invalid guest verification exchange is deliberately 401. Other intentional categories include 401/403/404/409/429/503. Raw SQL, stack traces and secrets are excluded.
 - Booking/staff/chat private endpoints use no-store. Reference IDs, request IDs and room numbers are identifiers, not authentication credentials.
-- Origin-protected actions require exact configured `WEB_ORIGIN` plus JSON. Public booking creation does not use that action middleware; its input, idempotency and rate controls remain authoritative. Staff/guest/chat action requirements are per operation.
+- Origin-protected actions require exact configured `WEB_ORIGIN` plus JSON. Public booking creation also requires the configured Origin. Staff/guest/chat action requirements are per operation.
 
 ### Credential boundaries
 
@@ -281,7 +281,7 @@ Public access-request, exchange, guest-management and guest-chat throttles are d
 
 ## 6 Internal work and future work
 
-Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. There is no implemented webhook, guest registration, housekeeping, media upload, payment/refund or AI route. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
+Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. Guest identity, VNPAY IPN, recorded collections/refunds and the read-only assistant are mapped in this contract. Housekeeping and media upload remain planned. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
 
 ## 7 Maintenance contract
 
@@ -322,3 +322,25 @@ summary omits staff notes, identities and external references. Money is whole-VN
 decimal strings. Sandbox funds never enter the real-fund ledger. Invoices and real
 provider charges/refunds are absent. See [payments](payments.md) for examples and
 configuration. The inventory is now 53 operations and 12 routed screens.
+
+## Guest AI questions
+
+`POST /api/v1/assistant/questions` accepts `{ "question": "..." }` from the configured web origin when AI is enabled.
+The response contains `data.answer` and an optional action for public availability or Manage Booking.
+Provider errors return `503 ASSISTANT_UNAVAILABLE`; staff chat remains available when enabled.
+
+The assistant may return `action.kind=staff_handoff`. With staff chat enabled,
+the guest widget uses the existing conversation-create and message-send APIs
+to forward the latest question. Earlier AI replies stay in the browser.
+
+My reservations uses a one-day HttpOnly session. Checkout requires the configured Origin. A Google guest session is optional. The owned-detail screen exchanges session ownership for short-lived booking access, then reuses the existing detail, cancellation and payment API. Legacy verification remains available for reservations created before the read-only links were introduced. See [guest booking flow](guest-booking-flow.md).
+
+### Phase 1 booking email access
+
+| Method | Path                               | Purpose                                                                       |
+| ------ | ---------------------------------- | ----------------------------------------------------------------------------- |
+| POST   | /booking-email/view                | Read a summary using the confirmation link.                                   |
+| POST   | /booking-email/codes               | Request a code using an email or view token. Returns an opaque challenge ID.  |
+| POST   | /booking-email/codes/exchange      | Verify the code once and issue email-scoped access.                           |
+| POST   | /booking-email/reservations        | List reservations for a verified email.                                       |
+| POST   | /booking-email/reservations/access | Exchange verified email access for an existing booking-management capability. |

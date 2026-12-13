@@ -8,6 +8,7 @@ import {
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { bookingInputSchema, idempotencyKeySchema, type BookingInput } from './bookings.schemas.js';
+import { bookingViewToken, hashBookingCredential } from './booking-view-token.js';
 import { calculateRoomSubtotal } from './booking-pricing.js';
 import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
 import { agreementSnapshotSchema, ensureCurrentAgreement } from './booking-agreements.js';
@@ -68,6 +69,7 @@ export function createBookingService(
     database: PrismaClient,
     policy: BookingPolicy,
     notificationChannel: NotificationChannel = 'LOCAL',
+    viewLinkSecret?: string,
 ) {
     const policySnapshot = z
         .object({
@@ -76,7 +78,12 @@ export function createBookingService(
         })
         .parse({ version: policy.version, terms: policy.terms });
 
-    async function allocate(input: BookingInput, key: string, requestDigest: string) {
+    async function allocate(
+        input: BookingInput,
+        key: string,
+        requestDigest: string,
+        ownerId?: string,
+    ) {
         return database.$transaction(
             async (tx) => {
                 await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
@@ -195,6 +202,8 @@ export function createBookingService(
                 const booking = await tx.booking.create({
                     data: {
                         reference: `H-${randomUUID().replaceAll('-', '').slice(0, 24).toUpperCase()}`,
+                        ownerId,
+                        paymentChoice: input.paymentChoice,
                         roomTypeId: room.id,
                         checkIn: arrival,
                         checkOut: departure,
@@ -212,6 +221,11 @@ export function createBookingService(
                     },
                     select: acknowledgementSelect,
                 });
+                if (ownerId)
+                    await tx.guestAccount.update({
+                        where: { id: ownerId },
+                        data: { name: input.guest.name, phone: input.guest.phone },
+                    });
                 await tx.bookingNight.createMany({
                     data: rates.map((rate) => ({
                         bookingId: booking.id,
@@ -229,6 +243,15 @@ export function createBookingService(
                         createdAt: currentTime[0].now,
                     },
                 });
+                if (viewLinkSecret)
+                    await tx.bookingViewLink.create({
+                        data: {
+                            bookingId: booking.id,
+                            tokenHash: hashBookingCredential(
+                                bookingViewToken(viewLinkSecret, booking.id),
+                            ),
+                        },
+                    });
                 await enqueueBookingNotification(
                     tx,
                     booking.id,
@@ -256,7 +279,7 @@ export function createBookingService(
                 cancellationDeadlineAt: policy.getCancellationDeadline(checkIn.data).toISOString(),
             };
         },
-        async createBooking(rawInput: unknown, rawKey: unknown) {
+        async createBooking(rawInput: unknown, rawKey: unknown, ownerId?: string) {
             const parsed = bookingInputSchema.safeParse(rawInput);
             const key = idempotencyKeySchema.safeParse(rawKey);
             if (!parsed.success || !key.success) {
@@ -266,10 +289,21 @@ export function createBookingService(
                     'Provide valid booking details and an idempotency key.',
                 );
             }
-            const requestDigest = digest(parsed.data);
+            const legacyDigest = digest(parsed.data);
+            const requestDigest = ownerId
+                ? createHash('sha256')
+                      .update(
+                          JSON.stringify([
+                              ownerId,
+                              parsed.data.paymentChoice ?? 'HOTEL',
+                              legacyDigest,
+                          ]),
+                      )
+                      .digest('hex')
+                : legacyDigest;
             for (let attempt = 0; ; attempt++) {
                 try {
-                    return await allocate(parsed.data, key.data, requestDigest);
+                    return await allocate(parsed.data, key.data, requestDigest, ownerId);
                 } catch (error) {
                     if (
                         attempt < 2 &&

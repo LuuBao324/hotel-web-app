@@ -1,3 +1,4 @@
+import { bookingViewToken, hashBookingCredential } from '../bookings/booking-view-token.js';
 import { z } from 'zod';
 import type { PrismaClient, NotificationEventType } from '../../generated/prisma/client.js';
 import { NotificationFailure } from './notification-errors.js';
@@ -22,6 +23,8 @@ export async function loadNotificationMessage(
                 where: { id: event.bookingId },
                 select: {
                     reference: true,
+                    paymentChoice: true,
+                    viewLink: { select: { tokenHash: true } },
                     status: true,
                     guestName: true,
                     guestEmail: true,
@@ -86,6 +89,15 @@ export async function loadNotificationMessage(
     const confirmed = event.eventType === 'BOOKING_CONFIRMED';
     const date = (value: Date) => value.toISOString().slice(0, 10);
     // Render the immutable agreement for the event, not the booking's latest status or current rates.
+    const { env } = await import('../../config/env.js');
+    const token = bookingViewToken(
+        env.GUEST_VERIFICATION_SECRET ?? env.STAFF_JWT_SECRET,
+        event.bookingId,
+    );
+    const view =
+        confirmed && current.viewLink?.tokenHash === hashBookingCredential(token)
+            ? ['View booking: ' + env.WEB_ORIGIN + '/booking-access#view=' + token, '']
+            : [];
     const text = [
         `Hello ${booking.guestName},`,
         '',
@@ -99,11 +111,14 @@ export async function loadNotificationMessage(
         ),
         `Accepted total: ${booking.totalVnd.toString()} ${booking.currency}`,
         confirmed
-            ? 'Payment is due at the hotel.'
+            ? current.paymentChoice === 'ONLINE_SANDBOX'
+                ? 'Check the payment status in your reservation.'
+                : 'Payment is due at the hotel.'
             : `Cancelled at: ${booking.cancelledAt?.toISOString()}. No online refund was issued.`,
         `Accepted cancellation policy (${policy.data.version}): ${policy.data.terms}`,
         `Cancellation deadline: ${booking.cancellationDeadlineAt.toISOString()}`,
         '',
+        ...view,
         'This reference alone does not authorize access to or cancellation of a booking.',
         'Serein Saigon — fictional hotel portfolio project.',
     ].join('\n');

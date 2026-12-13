@@ -67,6 +67,7 @@ function eventTitle(type: BookingEvent['eventType']): string {
         CHECKED_OUT: 'Guest checked out',
         NO_SHOW: 'Guest marked as no-show',
         STAY_CHANGED: 'Stay dates changed',
+        OWNER_LINKED: 'Guest account linked',
     };
     return labels[type];
 }

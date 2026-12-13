@@ -20,6 +20,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=build /app/prisma/migrations ./prisma/migrations
 ENV BIND_HOST=0.0.0.0
+RUN install -d -m 0700 -o node -g node /app/.local/booking-codes
 USER node
 EXPOSE 3000
 CMD ["sh", "-c", "npm run db:migrate && exec node dist/server.js"]

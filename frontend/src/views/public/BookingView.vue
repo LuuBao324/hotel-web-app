@@ -19,13 +19,17 @@ import {
 import type { AvailableRoom } from '../../types/availability';
 import { formatDate, formatVnd, stayFromQuery } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
-import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
-import { rememberBookingLookup } from '../../services/booking-lookup-prefill';
-const guestManagement = useGuestManagementAvailability();
+import type { GuestProfile } from '../../services/guest-account';
+const props = defineProps<{ profile: GuestProfile | null; onlineEnabled: boolean }>();
+const paymentChoice = ref<'HOTEL' | 'ONLINE_SANDBOX'>('HOTEL');
 
 const route = useRoute();
 const router = useRouter();
-const guest = reactive({ name: '', email: '', phone: '' });
+const guest = reactive({
+    name: props.profile?.name ?? '',
+    email: props.profile?.email ?? '',
+    phone: props.profile?.phone ?? '',
+});
 const accepted = ref(false);
 const loading = ref(false);
 const submitting = ref(false);
@@ -65,7 +69,7 @@ function restoreSavedBooking(): void {
     confirmedStay.value = null;
     pending.value = null;
     try {
-        const saved = readSavedBooking();
+        const saved = readSavedBooking(props.profile?.id);
         if (saved?.status === 'pending') pending.value = saved.attempt;
         if (
             saved?.status === 'confirmed' &&
@@ -167,6 +171,7 @@ async function confirmBooking(): Promise<void> {
             policy: { ...policy.value },
             input: {
                 ...stay.value,
+                paymentChoice: paymentChoice.value,
                 roomTypeId: roomId.value,
                 guest: {
                     name: guest.name.trim(),
@@ -179,7 +184,7 @@ async function confirmBooking(): Promise<void> {
         };
         try {
             // Persist before sending: a reload must replay the exact same request and key.
-            saveBooking({ status: 'pending', attempt });
+            saveBooking({ status: 'pending', attempt }, props.profile?.id);
             pending.value = attempt;
         } catch {
             error.value =
@@ -191,7 +196,6 @@ async function confirmBooking(): Promise<void> {
     const attempt = pending.value;
     try {
         const result = await submitBooking(attempt.input, attempt.key);
-        rememberBookingLookup(result.reference, attempt.input.guest.email);
         receipt.value = result;
         confirmedStay.value = {
             roomTypeId: attempt.input.roomTypeId,
@@ -204,16 +208,25 @@ async function confirmBooking(): Promise<void> {
         guest.email = '';
         guest.phone = '';
         try {
-            saveBooking({ status: 'confirmed', receipt: result, summary: confirmedStay.value });
+            saveBooking(
+                { status: 'confirmed', receipt: result, summary: confirmedStay.value },
+                props.profile?.id,
+            );
         } catch {
             // If storage fails, the original persisted key still makes a reload safe to replay.
         }
         pending.value = null;
+        if (props.profile && attempt.input.paymentChoice === 'ONLINE_SANDBOX')
+            await router.push({
+                name: 'owned-reservation',
+                params: { id: result.bookingId },
+                hash: '#payment',
+            });
     } catch (failure: unknown) {
         error.value = failure instanceof Error ? failure.message : 'Please retry this request.';
         if (failure instanceof BookingRequestError && failure.definitive) {
             try {
-                clearSavedBooking();
+                clearSavedBooking(props.profile?.id);
                 pending.value = null;
                 accepted.value = false;
                 if (failure.code !== 'VALIDATION_ERROR') await loadReview();
@@ -228,7 +241,7 @@ async function confirmBooking(): Promise<void> {
 
 function startAnotherStay(): void {
     try {
-        clearSavedBooking();
+        clearSavedBooking(props.profile?.id);
         receipt.value = null;
         confirmedStay.value = null;
         void loadReview();
@@ -269,7 +282,7 @@ function startAnotherStay(): void {
                     <dd class="booking-reference">{{ receipt.reference }}</dd>
                 </div>
                 <div>
-                    <dt>Total · pay at the hotel</dt>
+                    <dt>Reservation total</dt>
                     <dd>{{ money(receipt.totalVnd) }} VND</dd>
                 </div>
                 <div>
@@ -279,27 +292,33 @@ function startAnotherStay(): void {
             </dl>
             <p class="checkout-note">
                 No payment has been collected. Keep this confirmation for your records.
-                <template v-if="guestManagement.status.value !== 'enabled'"
-                    >Online booking management is not available on this demo yet.</template
-                >
             </p>
             <RouterLink
-                v-if="guestManagement.status.value === 'enabled'"
+                v-if="profile"
                 class="text-link manage-secondary"
-                :to="{ name: 'manage-booking', state: { bookingReference: receipt.reference } }"
-                >Manage this stay</RouterLink
+                :to="{ name: 'owned-reservation', params: { id: receipt.bookingId } }"
+                >Manage this reservation</RouterLink
+            >
+            <RouterLink v-else class="text-link manage-secondary" to="/booking-access"
+                >Find or manage this reservation by email</RouterLink
             >
             <button class="button button-dark" @click="startAnotherStay">Plan another stay</button>
         </section>
         <template v-else>
             <nav class="breadcrumbs" aria-label="Breadcrumb">
-                <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
-                ><span aria-current="page">Reserve your stay</span>
+                <RouterLink :to="{ name: 'home', query: route.query, hash: '#rooms' }"
+                    >Rooms</RouterLink
+                >
+                <span aria-hidden="true">/</span>
+                <template v-if="roomId && !pending">
+                    <RouterLink :to="detailLink">Room details</RouterLink>
+                    <span aria-hidden="true">/</span>
+                </template>
+                <span aria-current="page">Review and reserve</span>
             </nav>
             <header class="checkout-heading">
-                <p class="eyebrow">YOUR QUIET CORNER AWAITS</p>
                 <h1>Review your <em>stay.</em></h1>
-                <p>One room. Your whole stay. Payment at the hotel.</p>
+                <p>Review the dates, payment choice and cancellation terms.</p>
             </header>
             <div v-if="!pending && (!stay || roomId === null)" class="empty-state">
                 <h2>Let’s choose your stay first.</h2>
@@ -421,6 +440,7 @@ function startAnotherStay(): void {
                             <label
                                 >Email address<input
                                     v-model="guest.email"
+                                    :readonly="profile !== null"
                                     name="email"
                                     type="email"
                                     autocomplete="email"
@@ -432,11 +452,30 @@ function startAnotherStay(): void {
                                     v-model="guest.phone"
                                     name="phone"
                                     type="tel"
+                                    minlength="7"
                                     autocomplete="tel"
                                     required
                                     maxlength="32"
                             /></label>
                         </div>
+                        <fieldset class="guest-fields">
+                            <legend>Payment method</legend>
+                            <label class="terms-checkbox"
+                                ><input type="radio" v-model="paymentChoice" value="HOTEL" />Pay at
+                                the hotel</label
+                            >
+                            <label v-if="onlineEnabled" class="terms-checkbox"
+                                ><input
+                                    type="radio"
+                                    v-model="paymentChoice"
+                                    value="ONLINE_SANDBOX"
+                                />Pay online with VNPAY (sandbox)</label
+                            >
+                            <p v-if="paymentChoice === 'ONLINE_SANDBOX'">
+                                Your room will be confirmed first. Continue to the test payment from
+                                your reservation.
+                            </p>
+                        </fieldset>
                         <div v-if="summaryPolicy" class="checkout-policy">
                             <h3>A little peace of mind.</h3>
                             <p>{{ summaryPolicy.terms }}.</p>
@@ -445,10 +484,7 @@ function startAnotherStay(): void {
                                 {{ deadline(summaryPolicy.cancellationDeadlineAt) }} · hotel time
                                 (UTC+7).
                             </p>
-                            <p>
-                                This is a fictional demo policy. Online cancellation is not
-                                available yet.
-                            </p>
+                            <p>Review cancellation eligibility in My reservations.</p>
                         </div>
                         <label class="terms-checkbox"
                             ><input v-model="accepted" type="checkbox" required /><span
@@ -461,7 +497,11 @@ function startAnotherStay(): void {
                             :disabled="!accepted || submitting"
                             type="submit"
                         >
-                            Confirm stay · Pay at hotel
+                            {{
+                                paymentChoice === 'HOTEL'
+                                    ? 'Confirm stay and pay at the hotel'
+                                    : 'Confirm stay and continue to payment'
+                            }}
                         </button>
                         <p class="checkout-note">
                             Your room is allocated only when confirmation succeeds. No card details

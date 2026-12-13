@@ -1,5 +1,17 @@
 # Delivery Roadmap
 
+**Phase 1 — Booking and guest access.** Anonymous checkout, reusable read-only email links, one-time email codes, and Google linking of eligible ownerless bookings are implemented. The local Compose stack applied both migrations and served six room types. All 245 backend tests and 98 frontend tests passed. Google provider and external-inbox checks depend on live credentials and a Resend-verified sender domain. See [acceptance exercises](guest-booking-flow.md#phase-1-local-acceptance).
+
+**Guest booking journey:** Implemented Google account checkout, owned reservations, hotel/sandbox payment choice and six room fixtures. Anonymous writes and cross-account reads are covered by isolated PostgreSQL tests. The local Compose stack built successfully, 244 backend and 98 frontend tests passed, and the contract gate covered 63 operations across 14 routed screens. Chrome rendered six room cards and gated checkout at 390px and 1440px. Live Google sign-in awaits local OAuth client credentials; live VNPAY IPN requires a reachable registered sandbox endpoint. See [setup and debugging](guest-booking-flow.md).
+
+**Guest and staff interface refresh:** Room results follow the search, checkout preserves the return path, and desktop staff navigation uses a sidebar. The guest sign-in proposal is documented for a later increment. The production build, 98 frontend tests and API documentation checks passed. Chrome checked five public routes and staff sign-in at 390px and 1440px. Docker was offline, so populated screens and authenticated staff views still need visual acceptance.
+
+**Unified guest chat:** The widget starts with AI, forwards the latest unresolved question into the staff conversation, and preserves earlier assistant replies in a collapsed section. The staff inbox and reply panel use the booking workspace style. A local Chrome check verified a real Gemini policy answer and confirmed that one synthetic question was delivered to staff. Six assistant tests and 98 frontend tests passed. Authenticated staff browser layout verification remains open.
+
+**Ask AI interface:** The booking-styled Ask AI panel adds suggested questions, separate support controls, and a fixed composer. The app retains the assistant draft when switching channels or minimizing. Local browser checks cover desktop and narrow mobile, keyboard focus after choosing a prompt, and a live Gemini policy reply.
+
+**Guest AI assistant:** Implemented opt-in intent classification, approved answers and read-only dated availability in guest chat. Assistant checks use mocked OpenAI and Gemini responses, including HTTP origin and throttling checks. The frontend build, 98 frontend tests and API contract checks passed. Live model verification, RAG and conversational booking remain open.
+
 **Availability cache:** Local Compose enables the 10-second Redis cache for dated searches. All 237 backend tests passed. Through local Nginx, the availability API created an expiring Redis entry and still returned HTTP 200 with the same result while Redis was stopped. Hosted activation and latency measurement remain open.
 
 **Architecture documentation:** Added a hosted topology diagram and shortened the README. The deployment guide now carries the hot-reload setup, and the architecture reference distinguishes the local Nginx proxy from Render ingress.

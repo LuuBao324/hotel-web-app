@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { nextTick, ref, watch, onMounted } from 'vue';
-import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
+import { nextTick, ref, watch } from 'vue';
+
 import { RouterLink, useRoute } from 'vue-router';
 
 const menuOpen = ref(false);
@@ -10,10 +10,6 @@ async function closeMenu(): Promise<void> {
     await nextTick();
     menuToggle.value?.focus();
 }
-const guestManagement = useGuestManagementAvailability();
-onMounted(() => {
-    void guestManagement.load();
-});
 const route = useRoute();
 watch(
     () => route.fullPath,
@@ -32,11 +28,8 @@ watch(
                 <span class="wordmark-location">SAIGON</span>
             </RouterLink>
             <nav class="desktop-nav" aria-label="Main navigation">
-                <RouterLink
-                    v-if="guestManagement.status.value === 'enabled'"
-                    :to="{ name: 'manage-booking' }"
-                    >Your stay</RouterLink
-                >
+                <RouterLink to="/my-reservations">My reservations</RouterLink>
+                <RouterLink to="/booking-access">Find booking</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"
@@ -44,7 +37,6 @@ watch(
                 >
             </nav>
             <div class="header-actions">
-                <span class="header-language" aria-label="Language: English">EN</span>
                 <RouterLink
                     :to="{ name: 'home', hash: '#plan-stay' }"
                     class="button button-dark header-book"
@@ -71,11 +63,8 @@ watch(
             aria-label="Mobile navigation"
             @click="menuOpen = false"
         >
-            <RouterLink
-                v-if="guestManagement.status.value === 'enabled'"
-                :to="{ name: 'manage-booking' }"
-                >Manage your stay</RouterLink
-            >
+            <RouterLink to="/my-reservations">My reservations</RouterLink>
+            <RouterLink to="/booking-access">Find booking</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"

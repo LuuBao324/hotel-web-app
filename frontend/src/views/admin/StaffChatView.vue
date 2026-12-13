@@ -301,13 +301,12 @@ onScopeDispose(() => {
 <template>
     <StaffShell>
         <main id="main-content" class="staff-home page-width">
-            <header class="staff-welcome">
-                <p class="eyebrow">THE SEREIN CONVERSATIONS</p>
-                <h1>Guest conversations.</h1>
+            <header class="staff-welcome support-heading">
+                <h1>Guest support</h1>
                 <p>
                     {{
                         connection === 'connected'
-                            ? 'Guest messages update as they arrive.'
+                            ? 'Read and reply to guests who need the hotel team.'
                             : 'Connecting live updates. Messages are still checked automatically.'
                     }}
                 </p>
@@ -345,8 +344,9 @@ onScopeDispose(() => {
                     </button>
                 </div>
                 <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
-                <div class="staff-chat-layout">
-                    <section class="chat-inbox" aria-label="Guest conversations">
+                <div class="staff-chat-layout support-workspace">
+                    <section class="chat-inbox support-inbox" aria-label="Guest conversations">
+                        <h2>Inbox</h2>
                         <p v-if="!conversations.length" class="chat-disclosure">
                             No messages in this inbox yet.
                         </p>
@@ -355,6 +355,7 @@ onScopeDispose(() => {
                             :key="conversation.id"
                             class="chat-thread"
                             :class="{ 'chat-thread-selected': selected?.id === conversation.id }"
+                            :aria-pressed="selected?.id === conversation.id"
                             :disabled="busy || Boolean(pending)"
                             @click="open(conversation.id)"
                         >
@@ -384,7 +385,9 @@ onScopeDispose(() => {
                         <template v-if="selected">
                             <header>
                                 <h2>{{ selected.displayName }}</h2>
-                                <span>{{ selected.status }}</span>
+                                <span class="support-state">{{
+                                    selected.status === 'OPEN' ? 'Open' : 'Closed'
+                                }}</span>
                             </header>
                             <p class="chat-disclosure">
                                 Chat identity is unverified. A guest must use booking verification
@@ -453,7 +456,7 @@ onScopeDispose(() => {
                             </button>
                         </template>
                         <div v-else class="chat-selection-empty">
-                            <h2>Your guest conversations.</h2>
+                            <h2>Select a conversation</h2>
                             <p>
                                 Choose a conversation from the inbox to read its messages and reply.
                             </p>
@@ -464,3 +467,47 @@ onScopeDispose(() => {
         </main>
     </StaffShell>
 </template>
+
+<style scoped>
+.support-heading {
+    padding-bottom: clamp(1rem, 3vw, 2rem);
+}
+.support-workspace {
+    gap: clamp(0.75rem, 2vw, 1.5rem);
+}
+.support-workspace .support-inbox,
+.support-workspace .staff-chat-thread {
+    min-width: 0;
+    border-radius: 0.75rem;
+    background: var(--paper);
+}
+.support-inbox h2 {
+    margin: 0.25rem 0.5rem 0.75rem;
+    font:
+        400 1.5rem/1.2 Georgia,
+        serif;
+}
+.support-inbox .chat-thread {
+    margin-bottom: 0.35rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+}
+.support-inbox .chat-thread-selected {
+    border-color: var(--olive);
+}
+.support-state {
+    padding: 0.3rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: #eef0e9;
+    color: var(--ink);
+    font-size: 0.85rem;
+}
+.support-workspace .chat-history {
+    border-radius: 0.5rem;
+    background: #f2f2ec;
+}
+.support-workspace .chat-history p {
+    overflow-wrap: anywhere;
+}
+</style>

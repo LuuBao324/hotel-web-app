@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { nextTick } from 'vue';
 import HomeView from '../views/public/HomeView.vue';
 import RoomDetailView from '../views/public/RoomDetailView.vue';
-import BookingView from '../views/public/BookingView.vue';
+import GuestAccountView from '../views/public/GuestAccountView.vue';
 import { pinia } from '../stores';
 import { useStaffSession } from '../stores/staff-session';
 import { captureVerificationLocation } from '../services/guest-verification-link';
@@ -12,7 +12,12 @@ export const router = createRouter({
     async scrollBehavior(to, _from, savedPosition) {
         if (savedPosition) return savedPosition;
         await nextTick();
-        if (to.name === 'manage-booking' || to.name === 'payment-result') return { top: 0 };
+        if (
+            to.name === 'owned-reservation' ||
+            to.name === 'manage-booking' ||
+            to.name === 'payment-result'
+        )
+            return { top: 0 };
         if (to.hash)
             return {
                 el: to.hash,
@@ -24,6 +29,11 @@ export const router = createRouter({
         return { top: 0 };
     },
     routes: [
+        {
+            path: '/booking-access',
+            name: 'booking-email',
+            component: () => import('../views/public/BookingEmailView.vue'),
+        },
         {
             path: '/payment-result',
             name: 'payment-result',
@@ -76,7 +86,9 @@ export const router = createRouter({
             component: () => import('../views/admin/StaffHomeView.vue'),
             meta: { staffArea: true, requiresStaff: true },
         },
-        { path: '/reserve/:id', name: 'booking', component: BookingView },
+        { path: '/reserve/:id', name: 'booking', component: GuestAccountView },
+        { path: '/my-reservations', name: 'my-reservations', component: GuestAccountView },
+        { path: '/my-reservations/:id', name: 'owned-reservation', component: GuestAccountView },
         {
             path: '/',
             name: 'home',

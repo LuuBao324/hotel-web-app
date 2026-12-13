@@ -41,6 +41,7 @@ process.env.SERVE_FRONTEND = 'false';
 process.env.TRUST_PROXY_HOPS = '0';
 process.env.GUEST_VERIFICATION_ENABLED = 'false';
 process.env.CHAT_ENABLED = 'false';
+process.env.HOTEL_AI_ENABLED = 'false';
 process.env.VNPAY_SANDBOX_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_WORKER_ENABLED = 'false';
 process.env.GUEST_VERIFICATION_CHANNEL = 'LOCAL';

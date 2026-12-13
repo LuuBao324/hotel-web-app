@@ -127,3 +127,12 @@ same Node version as CI. The runtime serves Vue and Express together, with
 PostgreSQL as a separate service. For local preview, `infra/compose/compose.yaml` builds the
 frontend and backend Dockerfiles separately and reuses the development database.
 Git-backed Render builds the root Dockerfile after CI passes. See [the deployment guide](deployment.md).
+
+## Guest AI assistant
+
+The optional provider adapter calls OpenAI Responses or Gemini generateContent using Node's built-in
+`fetch`. Structured Outputs restrict the provider to a fixed intent enum.
+Express selects the approved response and uses the existing availability service
+for dated searches. The assistant has no provider SDK or vector-store dependency.
+
+Guest authentication uses Google OpenID Connect, server-side code exchange with PKCE and jose JWKS verification. PostgreSQL stores guest profiles and session hashes. See [local configuration](guest-booking-flow.md#local-google-setup).

@@ -134,8 +134,7 @@ async function checkStay(query: StayQuery): Promise<void> {
                         </figcaption>
                     </figure>
                     <section class="detail-description">
-                        <p class="eyebrow">MAKE YOURSELF AT HOME</p>
-                        <h2>Nothing to rush.<br /><em>Nowhere else to be.</em></h2>
+                        <h2>About this room</h2>
                         <p>{{ room.description }}</p>
                         <p>
                             A space to set down your bags and settle into a different rhythm. Stay
@@ -158,8 +157,8 @@ async function checkStay(query: StayQuery): Promise<void> {
                     </section>
                 </div>
                 <aside class="stay-panel" aria-labelledby="stay-panel-title">
-                    <p class="eyebrow">A LITTLE TIME FOR YOURSELF</p>
-                    <h2 id="stay-panel-title">Make it <em>your stay.</em></h2>
+                    <p class="eyebrow">RESERVATIONS</p>
+                    <h2 id="stay-panel-title">Check your dates</h2>
                     <p class="stay-starting">
                         From <strong>{{ formatVnd(room.pricePerNight) }} VND</strong> / night
                     </p>

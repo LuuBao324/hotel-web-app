@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue';
-import { chatCapability, createGuestChatClient } from '../../services/conversations';
+import { chatCapabilities, createGuestChatClient } from '../../services/conversations';
+import HotelAssistant from './HotelAssistant.vue';
 import {
     createChatUpdateQueue,
     createTypingPulse,
@@ -10,6 +11,8 @@ import {
 import { useGuestChatSession } from '../../composables/useGuestChatSession';
 
 const enabled = ref(false);
+const assistantEnabled = ref(false);
+const assistantMode = computed(() => assistantEnabled.value && !state.conversation);
 const client = createGuestChatClient();
 const chat = useGuestChatSession(client);
 const state = chat.state;
@@ -112,6 +115,14 @@ async function hideChat() {
     await nextTick();
     launcher.value?.focus();
 }
+async function handoff(question: string): Promise<boolean> {
+    if (!enabled.value) return false;
+    await chat.start();
+    if (!alive || !state.conversation) return false;
+    state.draft = question;
+    await send();
+    return true;
+}
 async function send() {
     typingPulse.stop();
     nearBottom.value = true;
@@ -149,7 +160,10 @@ watch(
     },
 );
 onMounted(async () => {
-    enabled.value = await chatCapability();
+    const capabilities = await chatCapabilities();
+    if (!alive) return;
+    enabled.value = capabilities.staff;
+    assistantEnabled.value = capabilities.assistant;
     if (!alive || !enabled.value) return;
     timer = setInterval(reconcileVisible, 8000);
     document.addEventListener('visibilitychange', onVisibility);
@@ -166,7 +180,7 @@ onScopeDispose(() => {
 </script>
 
 <template>
-    <div v-if="enabled" class="guest-chat">
+    <div v-if="enabled || assistantEnabled" class="guest-chat">
         <button
             ref="launcher"
             class="chat-launcher"
@@ -208,7 +222,7 @@ onScopeDispose(() => {
             }}</span>
         </button>
         <section
-            v-if="state.open"
+            v-show="state.open"
             id="hotel-chat-panel"
             class="chat-panel"
             aria-labelledby="hotel-chat-title"
@@ -220,9 +234,11 @@ onScopeDispose(() => {
                     <h2 id="hotel-chat-title" ref="chatHeading" tabindex="-1">Serein guest care</h2>
                     <p>
                         {{
-                            state.conversation
-                                ? chatConnectionLabel(connection)
-                                : 'Hotel team · replies appear here'
+                            assistantMode
+                                ? 'AI assistant'
+                                : state.conversation
+                                  ? chatConnectionLabel(connection)
+                                  : 'Hotel team · replies appear here'
                         }}
                     </p>
                 </div>
@@ -235,10 +251,21 @@ onScopeDispose(() => {
                     −
                 </button>
             </header>
-            <p class="guest-chat-notice">
-                A conversation with our hotel team. Keep passwords and payment details private.
+            <HotelAssistant
+                v-if="assistantEnabled"
+                :staff-active="!assistantMode"
+                :handoff="enabled ? handoff : undefined"
+            />
+            <p v-if="!assistantMode" class="guest-chat-notice">
+                {{
+                    assistantEnabled
+                        ? state.messages.some((message) => message.sender === 'GUEST')
+                            ? 'Sent to the hotel team. Replies will appear here.'
+                            : 'Your conversation with the hotel team.'
+                        : 'A conversation with our hotel team. Keep passwords and payment details private.'
+                }}
             </p>
-            <p v-if="state.syncError" class="guest-chat-connection" role="status">
+            <p v-if="!assistantMode && state.syncError" class="guest-chat-connection" role="status">
                 {{ state.syncError }}
                 <button
                     type="button"
@@ -249,8 +276,14 @@ onScopeDispose(() => {
                     Refresh messages
                 </button>
             </p>
-            <p v-if="state.error" class="chat-error" role="alert">{{ state.error }}</p>
-            <form v-if="!state.conversation" class="chat-start" @submit.prevent="chat.start()">
+            <p v-if="!assistantMode && state.error" class="chat-error" role="alert">
+                {{ state.error }}
+            </p>
+            <form
+                v-if="!assistantMode && !state.conversation"
+                class="chat-start"
+                @submit.prevent="chat.start()"
+            >
                 <span class="chat-welcome-mark" aria-hidden="true">serein.</span>
                 <h3>A little help with your stay?</h3>
                 <p>Ask about rooms, your arrival or a special request. Our team can reply here.</p>
@@ -272,7 +305,7 @@ onScopeDispose(() => {
                     page loses private access.
                 </p>
             </form>
-            <template v-else>
+            <template v-else-if="!assistantMode && state.conversation">
                 <div
                     ref="history"
                     class="chat-history guest-chat-history"

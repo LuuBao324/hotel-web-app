@@ -23,7 +23,8 @@ export interface BookingEvent {
         | 'CHECKED_IN'
         | 'CHECKED_OUT'
         | 'NO_SHOW'
-        | 'STAY_CHANGED';
+        | 'STAY_CHANGED'
+        | 'OWNER_LINKED';
     previousStatus: BookingStatus | null;
     newStatus: BookingStatus;
     reason: string | null;
@@ -183,6 +184,7 @@ function detail(value: unknown): value is StaffBookingDetail {
                     'CHECKED_OUT',
                     'NO_SHOW',
                     'STAY_CHANGED',
+                    'OWNER_LINKED',
                 ].some((type) => type === event.eventType) &&
                 (event.previousStatus === null || status(event.previousStatus)) &&
                 status(event.newStatus) &&

@@ -12,7 +12,13 @@ import { bookingPolicy } from './modules/bookings/booking-policy.js';
 import { createBookingService } from './modules/bookings/bookings.service.js';
 import { createBookingController } from './modules/bookings/bookings.controller.js';
 import { createBookingRoute } from './modules/bookings/booking.routes.js';
-import { env } from './config/env.js';
+import { env, hotelAssistantConfig } from './config/env.js';
+import { requireWebOrigin } from './modules/identity/identity.middleware.js';
+import { createPostgresRateLimiter } from './shared/postgres-rate-limit.js';
+import { createAssistantController } from './modules/assistant/hotel-assistant.controller.js';
+import { createHotelAssistant } from './modules/assistant/hotel-assistant.service.js';
+import { searchAvailability } from './modules/availability/availability.service.js';
+import { availabilityCache } from './modules/availability/availability.controller.js';
 import { createIdentityService } from './modules/identity/identity.service.js';
 import { createIdentityRouter } from './modules/identity/identity.routes.js';
 import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
@@ -27,9 +33,18 @@ import {
     createStaffConversationsRouter,
 } from './modules/conversations/conversations.routes.js';
 
+import { createGuestAccountRouter } from './modules/guest-accounts/guest-account.routes.js';
+
+import { createBookingEmailRouter } from './modules/bookings/booking-email.routes.js';
+
 export const app = express();
 
-const bookingService = createBookingService(prisma, bookingPolicy, env.NOTIFICATION_CHANNEL);
+const bookingService = createBookingService(
+    prisma,
+    bookingPolicy,
+    env.NOTIFICATION_CHANNEL,
+    env.GUEST_VERIFICATION_SECRET ?? env.STAFF_JWT_SECRET,
+);
 const bookingController = createBookingController(bookingService);
 const bookingRouter = createBookingRoute(
     bookingController,
@@ -51,8 +66,25 @@ app.use('/api/v1/room-types', roomTypesRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.get('/api/v1/conversations/status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ data: { enabled: env.CHAT_ENABLED, assistantEnabled: false } });
+    res.json({
+        data: { enabled: env.CHAT_ENABLED, assistantEnabled: Boolean(hotelAssistantConfig) },
+    });
 });
+if (hotelAssistantConfig) {
+    const answer = createHotelAssistant(hotelAssistantConfig, (query) =>
+        availabilityCache.search(query, searchAvailability),
+    );
+    const limitAssistant = createPostgresRateLimiter(
+        prisma,
+        env.STAFF_JWT_SECRET,
+        'hotel-assistant',
+    );
+    app.post(
+        '/api/v1/assistant/questions',
+        requireWebOrigin(env.WEB_ORIGIN),
+        createAssistantController(answer, limitAssistant),
+    );
+}
 if (env.CHAT_ENABLED) {
     app.use(
         '/api/v1/conversations',
@@ -63,6 +95,8 @@ if (env.CHAT_ENABLED) {
         createStaffConversationsRouter(prisma, identityService, env.WEB_ORIGIN),
     );
 }
+app.use('/api/v1/booking-email', createBookingEmailRouter());
+app.use('/api/v1/guest', createGuestAccountRouter());
 app.use('/api/v1/bookings', bookingRouter);
 app.use('/api/v1/payments', createPaymentsRouter(prisma, vnpayConfig, env.WEB_ORIGIN));
 app.use(
@@ -83,17 +117,18 @@ if (env.GUEST_VERIFICATION_ENABLED && env.GUEST_VERIFICATION_SECRET) {
             env.GUEST_VERIFICATION_CHANNEL,
         ),
     );
-    app.use(
-        '/api/v1/bookings',
-        createGuestBookingsRouter(
-            prisma,
-            env.GUEST_VERIFICATION_SECRET,
-            env.WEB_ORIGIN,
-            env.NOTIFICATION_CHANNEL,
-            vnpayConfig,
-        ),
-    );
 }
+app.use(
+    '/api/v1/bookings',
+    createGuestBookingsRouter(
+        prisma,
+        env.GUEST_VERIFICATION_SECRET ?? env.STAFF_JWT_SECRET,
+        env.WEB_ORIGIN,
+        env.NOTIFICATION_CHANNEL,
+        vnpayConfig,
+        env.GUEST_VERIFICATION_ENABLED,
+    ),
+);
 app.use(
     '/api/v1/staff/bookings',
     createStaffBookingsRouter(

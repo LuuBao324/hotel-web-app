@@ -491,3 +491,7 @@ provider transaction IDs are unique. Callback processing locks the booking and
 retains late/mismatched-state successes with a review flag. Sandbox results remain
 separate from actual funds; no payment state is inferred from stay status. See
 [payments](payments.md) for bounds, configuration and verification limits.
+
+GuestAccount has a unique Google subject and owns many GuestSession and Booking rows. Booking.ownerId is nullable for historical stays. Account-issued BookingAccessGrant rows reference their issuing GuestSession with cascading deletion on logout. Payment choice records intent at booking creation. PaymentAttempt and BookingPayment retain their existing settlement semantics.
+
+BookingViewLink stores a unique hash per new booking. BookingEmailChallenge stores a keyed hash of the one-time code and the hash/expiry of scoped recovery access. BookingAccessGrant links account and email recovery capabilities to their respective source rows. Google linking updates only ownerless bookings and appends OWNER_LINKED in the same transaction.

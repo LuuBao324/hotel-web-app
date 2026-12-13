@@ -31,7 +31,8 @@ export function createBookingVerificationService(
             await limit('request-pair', `${reference}:${email}`, 3);
             await database.$transaction(async (tx) => {
                 const matches = await tx.$queryRaw<{ id: string }[]>`
-                    SELECT id FROM bookings WHERE reference = ${reference} AND guest_email = ${email} FOR UPDATE`;
+                    SELECT id FROM bookings WHERE reference = ${reference} AND lower(guest_email) = ${email}
+                        AND NOT EXISTS (SELECT 1 FROM booking_view_links WHERE booking_id = bookings.id) FOR UPDATE`;
                 if (!matches[0]) return;
                 const id = randomUUID();
                 await issueVerificationGrant(tx, matches[0].id, {

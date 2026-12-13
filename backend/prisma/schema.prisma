@@ -86,11 +86,57 @@ enum BookingEventType {
   CHECKED_OUT
   NO_SHOW
   STAY_CHANGED
+  OWNER_LINKED
 
   @@map("booking_event_type")
 }
 
+model GuestAccount {
+  id String @id @default(uuid()) @db.Uuid
+  googleSubject String @unique @map("google_subject") @db.VarChar(255)
+  email String @db.VarChar(254)
+  name String @db.VarChar(120)
+  phone String @default("") @db.VarChar(32)
+  sessions GuestSession[]
+  bookings Booking[]
+  @@map("guest_accounts")
+}
+
+model GuestSession {
+  grants BookingAccessGrant[]
+  tokenHash String @id @map("token_hash") @db.Char(64)
+  guestId String @map("guest_id") @db.Uuid
+  guest GuestAccount @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  @@index([expiresAt])
+  @@map("guest_sessions")
+}
+
+model BookingViewLink {
+  bookingId String @id @map("booking_id") @db.Uuid
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tokenHash String @unique @map("token_hash") @db.Char(64)
+  @@map("booking_view_links")
+}
+
+model BookingEmailChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  email String @db.VarChar(254)
+  codeHash String @map("code_hash") @db.Char(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  accessHash String? @unique @map("access_hash") @db.Char(64)
+  accessExpiresAt DateTime? @map("access_expires_at") @db.Timestamptz(3)
+  grants BookingAccessGrant[]
+  @@index([expiresAt])
+  @@map("booking_email_challenges")
+}
+
 model Booking {
+  viewLink BookingViewLink?
+  ownerId String? @map("owner_id") @db.Uuid
+  owner GuestAccount? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  paymentChoice String @default("HOTEL") @map("payment_choice") @db.VarChar(16)
+  @@index([ownerId, createdAt])
   id                     String              @id @default(uuid()) @db.Uuid
   reference              String              @unique @db.VarChar(32)
   roomTypeId             Int                 @map("room_type_id")
@@ -143,6 +189,12 @@ enum BookingAccessKind {
 }
 
 model BookingAccessGrant {
+  emailChallengeId String? @map("email_challenge_id") @db.Uuid
+  emailChallenge BookingEmailChallenge? @relation(fields: [emailChallengeId], references: [id], onDelete: Cascade)
+  @@index([emailChallengeId])
+  guestSessionHash String? @map("guest_session_hash") @db.Char(64)
+  guestSession GuestSession? @relation(fields: [guestSessionHash], references: [tokenHash], onDelete: Cascade)
+  @@index([guestSessionHash])
   id         String            @id @default(uuid()) @db.Uuid
   bookingId  String            @map("booking_id") @db.Uuid
   tokenHash  String            @unique @map("token_hash") @db.VarChar(64)

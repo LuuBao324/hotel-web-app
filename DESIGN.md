@@ -33,7 +33,7 @@ polish increment. Review guidance: [baseline-ui](https://github.com/ibelick/ui-s
 
 ## Acceptance boundary
 
-Review all eleven routed screens and the cross-page chat widget at desktop and
+Review all fourteen routed screens and the cross-page chat widget at desktop and
 mobile widths. Source review, type checks, client tests and builds establish
 different evidence from browser visual acceptance. Record each separately in
 `docs/ui-ux-review.md` and `docs/roadmap.md`; never infer visual success from a build.

@@ -72,7 +72,7 @@ function submit(): void {
                     required
             /></label>
             <label class="stay-field stay-guests"
-                ><span class="field-label">YOUR COMPANY</span
+                ><span class="field-label">GUESTS</span
                 ><select v-model="form.guests" aria-label="Number of guests">
                     <option v-for="count in 20" :key="count" :value="count">
                         {{ count }} {{ count === 1 ? 'guest' : 'guests' }}

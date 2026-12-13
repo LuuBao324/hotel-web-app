@@ -16,7 +16,15 @@ void useRouter()
 <template>
     <template v-if="route.name || ready">
         <SiteHeader v-if="!route.meta.staffArea" />
-        <RouterView />
+        <RouterView
+            :key="
+                route.name === 'my-reservations' ||
+                route.name === 'owned-reservation' ||
+                route.name === 'booking'
+                    ? route.path
+                    : undefined
+            "
+        />
         <SiteFooter v-if="!route.meta.staffArea" />
         <GuestChat v-if="!route.meta.staffArea" />
     </template>

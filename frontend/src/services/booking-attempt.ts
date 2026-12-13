@@ -83,8 +83,8 @@ function isAttempt(value: unknown): value is BookingAttempt {
     );
 }
 
-export function readSavedBooking(): SavedBooking | null {
-    const raw = sessionStorage.getItem(storageKey);
+export function readSavedBooking(ownerId?: string): SavedBooking | null {
+    const raw = sessionStorage.getItem(ownerId ? storageKey + '.' + ownerId : storageKey);
     if (!raw) return null;
     const value: unknown = JSON.parse(raw);
     if (isRecord(value) && value.status === 'pending' && isAttempt(value.attempt)) {
@@ -102,10 +102,13 @@ export function readSavedBooking(): SavedBooking | null {
     throw new Error('The saved request could not be read safely.');
 }
 
-export function saveBooking(value: SavedBooking): void {
-    sessionStorage.setItem(storageKey, JSON.stringify(value));
+export function saveBooking(value: SavedBooking, ownerId?: string): void {
+    sessionStorage.setItem(
+        ownerId ? storageKey + '.' + ownerId : storageKey,
+        JSON.stringify(value),
+    );
 }
 
-export function clearSavedBooking(): void {
-    sessionStorage.removeItem(storageKey);
+export function clearSavedBooking(ownerId?: string): void {
+    sessionStorage.removeItem(ownerId ? storageKey + '.' + ownerId : storageKey);
 }

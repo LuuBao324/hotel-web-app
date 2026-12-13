@@ -38,7 +38,7 @@ flowchart LR
     Hosting -->|Runs the application| Hotel
 ```
 
-VNPAY Sandbox is an opt-in external test collaborator. Guest accounts, real online payment providers, external PMS/channel managers and AI providers are not current collaborators. AI/RAG is deferred by the user.
+VNPAY Sandbox is an opt-in external test collaborator. Guest accounts, real online payment providers, external PMS/channel managers are outside the current system. The opt-in assistant uses OpenAI or Gemini for question classification. RAG and conversational booking are future work.
 
 ## 3 Container diagram: applications and datastores
 
@@ -221,7 +221,7 @@ Explain advisory search versus atomic allocation; immutable agreements versus cu
 
 Human guest/staff messaging is implemented behind `CHAT_ENABLED`. Guest/staff chat now receives authenticated Socket.IO change hints and reconciles via protected HTTP reads. Visible tabs use eight-second fallback reads when disconnected and a roughly 60-second safety read when connected. The process-local bus does not yet propagate hints across replicas. See [realtime chat](chat-realtime.md). Transcripts are private, sequenced and bounded. The floating guest UI retains loaded messages on send/minimize/closure and shows unread replies. See [guest chat](guest-chat.md). PostgreSQL locks serialize append/closure; exact message retries keep the same UUID/content. Staff inbox pagination and transcript pagination have separate cursors. Chat identity does not prove booking ownership.
 
-RAG/AI is deferred. A future knowledge module may retrieve approved published hotel facts. Live price, availability and booking state must come from narrowly authorized API tools. Booking creation still needs a reviewed agreement, explicit guest confirmation and the existing atomic/idempotent service. No AI provider, vector store, model calls or conversational booking endpoint currently exists.
+RAG remains planned. A future knowledge module may retrieve approved published hotel facts. Live price, availability and booking state must come from narrowly authorized API tools. Booking creation still needs a reviewed agreement, explicit guest confirmation and the existing atomic/idempotent service. The current assistant classifies questions and uses approved answers or public search. Vector retrieval and conversational booking remain planned.
 
 ## Payment module
 
@@ -238,3 +238,23 @@ Booking confirmation passes its reference through navigation state and keeps the
 still requires a one-time verification exchange scoped to that booking.
 The guest page refreshes pending sandbox status when the original tab regains
 focus. The return screen requests status over a same-origin BroadcastChannel scoped to the attempt; the original authorized tab reads PostgreSQL-backed status through the existing API. The channel carries only the status and review flag.
+
+## Guest AI assistant
+
+The Vue chat widget sends the latest question to Express. Express validates
+the text and applies a six-request IP limit plus a 40-request global limit per
+15-minute window. The selected provider returns a structured intent from a fixed list. Express
+selects the policy response or calls the existing public availability service after
+validating the dates and guest count. The model receives the question only. It has no
+booking, staff, payment or database tools and cannot choose the contents of the result.
+
+Assistant exchanges are temporary client state. The reception conversation uses its
+own channel and access token. The assistant requests `store: false` when using OpenAI.
+Provider processing follows the configured account's data controls.
+
+The guest widget starts with AI when enabled. An unsupported intent or AI
+provider failure hands the latest question to staff when human chat is enabled.
+The guest widget uses the existing private conversation and realtime APIs for
+the handoff and subsequent staff replies.
+
+Guest identity uses Google OIDC code exchange and a hashed opaque first-party session. Each new booking links to its guest in the inventory transaction. The nullable owner preserves legacy bookings. See [identity, payment and recovery flows](guest-booking-flow.md).

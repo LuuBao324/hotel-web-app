@@ -3,6 +3,7 @@ import { stayDatesSchema } from '../../shared/schemas/stay.js';
 
 export const bookingInputSchema = stayDatesSchema
     .safeExtend({
+        paymentChoice: z.enum(['HOTEL', 'ONLINE_SANDBOX']).optional(),
         guests: z.number().int().min(1).max(20),
         roomTypeId: z.number().int().positive().max(2147483647),
         guest: z

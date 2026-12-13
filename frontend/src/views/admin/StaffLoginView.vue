@@ -49,7 +49,6 @@ async function signIn(): Promise<void> {
                 <div>
                     <p class="eyebrow">THE PEOPLE BEHIND THE STAY</p>
                     <h1 id="staff-story-title">A thoughtful stay<br />starts <em>with you.</em></h1>
-                    <p>A little care. In every detail.</p>
                 </div>
             </section>
             <section class="staff-login-form" aria-labelledby="staff-login-title">

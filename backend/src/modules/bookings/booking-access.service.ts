@@ -93,6 +93,39 @@ export async function lockAndAuthorizeBookingManagement(
     return authorizeBookingManagement(tx, parsed.data, id.data);
 }
 
+export async function issueAuthenticatedBookingManagement(
+    database: PrismaClient,
+    bookingId: string,
+    sessionExpiry: Date,
+    source: { guestSessionHash: string } | { emailChallengeId: string },
+) {
+    return database.$transaction(async (tx) => {
+        await lockBooking(tx, bookingId);
+        const now = await clock(tx);
+        if (sessionExpiry <= now) denied();
+        await tx.$executeRaw`
+            UPDATE booking_access_grants
+            SET revoked_at = GREATEST(created_at, clock_timestamp())
+            WHERE booking_id = ${bookingId}::uuid AND kind = 'MANAGEMENT'
+                AND revoked_at IS NULL AND consumed_at IS NULL`;
+        const accessToken = 'bm1_' + randomBytes(32).toString('base64url');
+        const expiresAt = new Date(
+            Math.min(sessionExpiry.getTime(), now.getTime() + managementLifetimeMs),
+        );
+        await tx.bookingAccessGrant.create({
+            data: {
+                bookingId,
+                kind: 'MANAGEMENT',
+                tokenHash: digest(accessToken),
+                createdAt: now,
+                expiresAt,
+                ...source,
+            },
+        });
+        return { bookingId, accessToken, expiresAt };
+    });
+}
+
 export function createBookingAccessService(database: PrismaClient) {
     return {
         // Internal delivery boundary only: never return this token from a public lookup request.
