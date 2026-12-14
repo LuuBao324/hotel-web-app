@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePicker from '../../components/ui/DatePicker.vue';
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
@@ -142,12 +143,15 @@ void load();
                 <form class="calendar-range" @submit.prevent="load">
                     <fieldset :disabled="busy">
                         <div class="guest-fields">
-                            <label
-                                >First night<input v-model="range.start" type="date" required
-                            /></label>
-                            <label
-                                >End date (excluded)<input v-model="range.end" type="date" required
-                            /></label>
+                            <DatePicker
+                                class="staff-date-range"
+                                v-model:start="range.start"
+                                v-model:end="range.end"
+                                label="Rates calendar"
+                                start-label="First night"
+                                end-label="End date (excluded)"
+                                :max-days="31"
+                            />
                         </div>
                         <button class="button button-dark" type="submit">
                             {{ busy ? 'Working…' : 'Load calendar' }}

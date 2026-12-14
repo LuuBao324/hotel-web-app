@@ -10,7 +10,10 @@ export async function searchAvailability(query: AvailabilityQuery) {
     const rooms = await prisma.$transaction(
         (transaction) =>
             transaction.roomType.findMany({
-                where: { isPublished: true, maxGuests: { gte: query.guests } },
+                where: {
+                    isPublished: true,
+                    ...(query.rooms && query.rooms > 1 ? {} : { maxGuests: { gte: query.guests } }),
+                },
                 select: {
                     id: true,
                     name: true,
@@ -75,8 +78,19 @@ export async function searchAvailability(query: AvailabilityQuery) {
             left.roomSubtotal - right.roomSubtotal || left.roomType.id - right.roomType.id,
     );
 
+    const roomCount = query.rooms ?? 1;
+    const largestAvailableRooms = data
+        .flatMap((room) =>
+            Array<number>(Math.min(room.availableRooms, roomCount)).fill(room.roomType.maxGuests),
+        )
+        .sort((left, right) => right - left)
+        .slice(0, roomCount);
+    const hasEnoughCapacity =
+        largestAvailableRooms.length === roomCount &&
+        largestAvailableRooms.reduce((capacity, guests) => capacity + guests, 0) >= query.guests;
+
     return {
-        data,
+        data: hasEnoughCapacity ? data : [],
         stay: { ...query, nights: nights.length, currency: 'VND' },
     };
 }

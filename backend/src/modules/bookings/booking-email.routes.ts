@@ -33,10 +33,21 @@ const stayFields = {
     status: true,
     roomNameSnapshot: true,
     totalVnd: true,
+    _count: { select: { rooms: true } },
 } as const;
-function staySummary(stay: { checkIn: Date; checkOut: Date; totalVnd: bigint }) {
+function staySummary({
+    _count,
+    ...stay
+}: {
+    _count: { rooms: number };
+    roomNameSnapshot: string;
+    checkIn: Date;
+    checkOut: Date;
+    totalVnd: bigint;
+}) {
     return {
         ...stay,
+        roomNameSnapshot: _count.rooms > 1 ? `${_count.rooms} rooms` : stay.roomNameSnapshot,
         checkIn: stay.checkIn.toISOString().slice(0, 10),
         checkOut: stay.checkOut.toISOString().slice(0, 10),
         totalVnd: String(stay.totalVnd),

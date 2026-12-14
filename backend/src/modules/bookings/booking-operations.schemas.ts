@@ -5,6 +5,7 @@ export const bookingOperationSchema = z
         operationId: z.uuid(),
         expectedVersion: z.int().positive().max(2147483646),
         action: z.enum(['ASSIGN_ROOM', 'UNASSIGN_ROOM', 'CHECK_IN', 'CHECK_OUT', 'NO_SHOW']),
+        roomPosition: z.int().min(1).max(4).optional(),
         physicalRoomId: z.int().positive().max(2147483647).optional(),
         reason: z
             .string()
@@ -23,6 +24,11 @@ export const bookingOperationSchema = z
     );
 export const roomOptionsQuery = z
     .object({
+        roomPosition: z
+            .string()
+            .regex(/^[1-4]$/)
+            .transform(Number)
+            .optional(),
         cursor: z
             .string()
             .regex(/^[1-9]\d*$/)
@@ -38,5 +44,6 @@ export const operationReceiptSchema = z.object({
     status: z.enum(['CONFIRMED', 'CANCELLED', 'CHECKED_IN', 'CHECKED_OUT', 'NO_SHOW']),
     version: z.int().positive(),
     assignedRoomId: z.int().positive().nullable(),
+    roomPosition: z.int().min(1).max(4).optional(),
 });
 export type BookingOperation = z.infer<typeof bookingOperationSchema>;

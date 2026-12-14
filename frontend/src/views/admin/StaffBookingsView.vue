@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePicker from '../../components/ui/DatePicker.vue';
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
@@ -68,6 +69,7 @@ function eventTitle(type: BookingEvent['eventType']): string {
         NO_SHOW: 'Guest marked as no-show',
         STAY_CHANGED: 'Stay dates changed',
         OWNER_LINKED: 'Guest account linked',
+        BOOKING_ROOM_UPDATED: 'Room operation',
     };
     return labels[type];
 }
@@ -291,15 +293,15 @@ void load();
                 <form class="calendar-range" @submit.prevent="load(false)">
                     <fieldset :disabled="busy || cancelling">
                         <div class="guest-fields">
-                            <label
-                                >Arrival from<input v-model="form.arrivalFrom" type="date" required
-                            /></label>
-                            <label
-                                >Arrival before (excluded)<input
-                                    v-model="form.arrivalTo"
-                                    type="date"
-                                    required
-                            /></label>
+                            <DatePicker
+                                class="staff-date-range"
+                                v-model:start="form.arrivalFrom"
+                                v-model:end="form.arrivalTo"
+                                label="Arrivals"
+                                start-label="Arrival from"
+                                end-label="Before (excluded)"
+                                :max-days="93"
+                            />
                             <label
                                 >Status<select v-model="form.status">
                                     <option value="">All statuses</option>
@@ -463,7 +465,17 @@ void load();
                                     <dt>Phone number</dt>
                                     <dd>{{ selected.guestPhone }}</dd>
                                 </div>
-                                <div>
+                                <div v-if="selected.rooms">
+                                    <dt>Physical rooms</dt>
+                                    <dd>
+                                        {{
+                                            selected.rooms.filter((room) => room.assignedRoom)
+                                                .length
+                                        }}
+                                        of {{ selected.rooms.length }} assigned
+                                    </dd>
+                                </div>
+                                <div v-else>
                                     <dt>Physical room</dt>
                                     <dd>
                                         {{
@@ -519,7 +531,21 @@ void load();
                             </button>
                         </div>
                         <div v-show="detailTab === 'operations'" class="booking-detail-panel">
+                            <template v-if="selected.rooms">
+                                <StaffBookingOperations
+                                    v-for="unit in selected.rooms"
+                                    :key="`${selected.id}-${selected.version}-${unit.position}`"
+                                    :booking="{ ...selected, ...unit }"
+                                    :room-position="unit.position"
+                                    :guest-count="unit.guestCount"
+                                    :disabled="cancelling || busy"
+                                    @busy="cancelling = $event"
+                                    @reload="open(selected.id)"
+                                    @completed="afterOperation"
+                                />
+                            </template>
                             <StaffBookingOperations
+                                v-else
                                 :key="`${selected.id}-${selected.version}`"
                                 :booking="selected"
                                 :disabled="cancelling || busy"
@@ -528,7 +554,7 @@ void load();
                                 @completed="afterOperation"
                             />
                             <details
-                                v-if="selected.status === 'CONFIRMED'"
+                                v-if="selected.status === 'CONFIRMED' && !selected.rooms"
                                 class="booking-secondary-action"
                             >
                                 <summary>

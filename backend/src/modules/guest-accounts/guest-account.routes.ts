@@ -188,11 +188,13 @@ export function createGuestAccountRouter() {
                 checkOut: true,
                 totalVnd: true,
                 paymentChoice: true,
+                _count: { select: { rooms: true } },
             },
         });
         res.json({
-            data: rows.map((row) => ({
+            data: rows.map(({ _count, ...row }) => ({
                 ...row,
+                roomNameSnapshot: _count.rooms > 1 ? `${_count.rooms} rooms` : row.roomNameSnapshot,
                 totalVnd: String(row.totalVnd),
                 checkIn: row.checkIn.toISOString().slice(0, 10),
                 checkOut: row.checkOut.toISOString().slice(0, 10),

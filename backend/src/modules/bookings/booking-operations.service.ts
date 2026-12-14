@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
+import {
+    Prisma,
+    type PrismaClient,
+    type Booking,
+    type BookingRoom,
+} from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
@@ -21,10 +26,19 @@ function remainingDates(checkIn: Date, checkOut: Date, today: string) {
     const from = start > today ? start : today;
     return from < end ? getStayDates(from, end) : [];
 }
-async function assertUnoccupied(tx: Prisma.TransactionClient, roomId: number, bookingId: string) {
+async function assertUnoccupied(
+    tx: Prisma.TransactionClient,
+    roomId: number,
+    bookingId: string,
+    position = 1,
+) {
     if (
-        await tx.booking.findFirst({
-            where: { assignedRoomId: roomId, status: 'CHECKED_IN', id: { not: bookingId } },
+        await tx.bookingRoom.findFirst({
+            where: {
+                assignedRoomId: roomId,
+                status: 'CHECKED_IN',
+                OR: [{ bookingId: { not: bookingId } }, { position: { not: position } }],
+            },
             select: { id: true },
         })
     ) {
@@ -35,33 +49,212 @@ async function assertUnoccupied(tx: Prisma.TransactionClient, roomId: number, bo
     }
 }
 
+async function applyRoomOperation(
+    tx: Prisma.TransactionClient,
+    booking: Booking,
+    unit: BookingRoom,
+    input: BookingOperation,
+    staffId: string,
+    digest: string,
+) {
+    const { id, checkIn, checkOut } = booking;
+    const { position } = unit;
+    const action = input.action;
+    if (!['CONFIRMED', 'CHECKED_IN'].includes(unit.status) || action === 'NO_SHOW')
+        conflict('INVALID_BOOKING_STATE', 'This action is unavailable for the selected room.');
+    const physicalIds = [
+        ...new Set(
+            [unit.assignedRoomId, input.physicalRoomId].filter(
+                (value): value is number => value !== null && value !== undefined,
+            ),
+        ),
+    ].sort((a, b) => a - b);
+    for (const roomId of physicalIds)
+        await tx.$queryRaw`SELECT id FROM physical_rooms WHERE id = ${roomId} FOR UPDATE`;
+    const time = await clock(tx);
+    const dates = remainingDates(checkIn, checkOut, time.today);
+    const now = new Date(
+        Math.max(time.now.getTime(), booking.createdAt.getTime(), unit.checkedInAt?.getTime() ?? 0),
+    );
+    let status = unit.status;
+    let assignedRoomId = unit.assignedRoomId;
+    const changes: Prisma.BookingRoomUncheckedUpdateInput = {};
+    const allocation = { bookingId: id, roomPosition: position, releasedAt: null };
+    if (action === 'ASSIGN_ROOM' || action === 'CHECK_IN') {
+        if (!dates.length) conflict('STAY_DATE_INVALID', 'There are no remaining nights.');
+        if (
+            (await tx.bookingNight.count({
+                where: { ...allocation, stayDate: { gte: toCalendarDate(dates[0]), lt: checkOut } },
+            })) !== dates.length
+        )
+            conflict('BOOKING_ALLOCATION_CONFLICT', 'Room capacity is incomplete.');
+        const roomId = action === 'ASSIGN_ROOM' ? input.physicalRoomId : assignedRoomId;
+        if (!roomId) conflict('ROOM_REQUIRED', 'Assign a physical room before check-in.');
+        const room = await tx.physicalRoom.findUnique({ where: { id: roomId } });
+        if (!room?.isActive || room.roomTypeId !== unit.roomTypeId)
+            conflict('ROOM_NOT_ELIGIBLE', 'Choose an active physical room of the booked type.');
+        if (
+            action === 'CHECK_IN' ||
+            unit.status === 'CHECKED_IN' ||
+            checkIn <= toCalendarDate(time.today)
+        )
+            await assertUnoccupied(tx, roomId, id, position);
+        if (action === 'ASSIGN_ROOM') {
+            const occupied = await tx.bookingRoomNight.findFirst({
+                where: {
+                    physicalRoomId: roomId,
+                    releasedAt: null,
+                    stayDate: { gte: toCalendarDate(dates[0]), lt: checkOut },
+                    OR: [{ bookingId: { not: id } }, { roomPosition: { not: position } }],
+                },
+                select: { id: true },
+            });
+            if (occupied)
+                conflict(
+                    'ROOM_ASSIGNMENT_CONFLICT',
+                    'This room is already allocated for the stay.',
+                );
+            await tx.bookingRoomNight.updateMany({
+                where: { ...allocation, stayDate: { gte: toCalendarDate(dates[0]) } },
+                data: { releasedAt: time.now },
+            });
+            await tx.bookingRoomNight.createMany({
+                data: dates.map((date) => ({
+                    bookingId: id,
+                    roomPosition: position,
+                    stayDate: toCalendarDate(date),
+                    physicalRoomId: roomId,
+                    createdAt: time.now,
+                })),
+            });
+            assignedRoomId = roomId;
+        } else {
+            if (status !== 'CONFIRMED')
+                conflict('INVALID_BOOKING_STATE', 'This room has already checked in.');
+            if (toCalendarDate(time.today) < checkIn)
+                conflict('STAY_DATE_INVALID', 'Check-in opens on arrival day.');
+            if (
+                (await tx.bookingRoomNight.count({
+                    where: {
+                        ...allocation,
+                        physicalRoomId: roomId,
+                        stayDate: { gte: toCalendarDate(dates[0]), lt: checkOut },
+                    },
+                })) !== dates.length
+            )
+                conflict('ROOM_ASSIGNMENT_CONFLICT', 'Reassign the room before check-in.');
+            status = 'CHECKED_IN';
+            changes.checkedInAt = now;
+        }
+    } else if (action === 'UNASSIGN_ROOM') {
+        if (status !== 'CONFIRMED')
+            conflict('INVALID_BOOKING_STATE', 'An occupied room must be moved or checked out.');
+        await tx.bookingRoomNight.updateMany({ where: allocation, data: { releasedAt: time.now } });
+        assignedRoomId = null;
+    } else {
+        if (status !== 'CHECKED_IN')
+            conflict('INVALID_BOOKING_STATE', 'Only an occupied room can check out.');
+        await tx.$queryRaw`SELECT stay_date FROM room_inventory_days
+            WHERE room_type_id = ${unit.roomTypeId} AND stay_date >= ${checkIn}::date AND stay_date < ${checkOut}::date
+            ORDER BY room_type_id, stay_date FOR UPDATE`;
+        const departure = await clock(tx);
+        await tx.bookingNight.updateMany({
+            where: { ...allocation, stayDate: { gte: toCalendarDate(departure.today) } },
+            data: { releasedAt: departure.now },
+        });
+        await tx.bookingRoomNight.updateMany({
+            where: allocation,
+            data: { releasedAt: departure.now },
+        });
+        status = 'CHECKED_OUT';
+        changes.checkedOutAt = new Date(Math.max(now.getTime(), departure.now.getTime()));
+    }
+    await tx.bookingRoom.update({
+        where: { id: unit.id },
+        data: { status, assignedRoomId, ...changes },
+    });
+    const orderChanges: Prisma.BookingUncheckedUpdateInput = { version: { increment: 1 } };
+    if (action === 'CHECK_IN' && booking.status === 'CONFIRMED') {
+        orderChanges.status = 'CHECKED_IN';
+        orderChanges.checkedInAt = now;
+        orderChanges.assignedRoomId = assignedRoomId;
+    } else if (
+        action === 'CHECK_OUT' &&
+        !(await tx.bookingRoom.count({ where: { bookingId: id, status: { not: 'CHECKED_OUT' } } }))
+    ) {
+        orderChanges.status = 'CHECKED_OUT';
+        orderChanges.checkedOutAt = changes.checkedOutAt;
+    }
+    const saved = await tx.booking.update({ where: { id }, data: orderChanges });
+    const receipt = {
+        bookingId: id,
+        operationId: input.operationId,
+        action,
+        status,
+        version: saved.version,
+        roomPosition: position,
+        assignedRoomId,
+    };
+    const activity = {
+        ASSIGN_ROOM: 'assigned',
+        UNASSIGN_ROOM: 'unassigned',
+        CHECK_IN: 'checked in',
+        CHECK_OUT: 'checked out',
+        NO_SHOW: 'no-show',
+    };
+    await tx.bookingEvent.create({
+        data: {
+            bookingId: id,
+            staffUserId: staffId,
+            eventType: 'BOOKING_ROOM_UPDATED',
+            previousStatus: booking.status,
+            newStatus: saved.status,
+            reason: `Room ${position} ${activity[action]}. ${input.reason}`,
+            operationId: input.operationId,
+            requestDigest: digest,
+            result: receipt,
+            createdAt: now,
+        },
+    });
+    return receipt;
+}
+
 export function createBookingOperationsService(database: PrismaClient) {
     return {
-        async roomOptions(id: string, cursor?: number) {
+        async roomOptions(id: string, cursor?: number, position?: number) {
             return database.$transaction(
                 async (tx) => {
-                    const booking = await tx.booking.findUnique({ where: { id } });
+                    const booking = await tx.booking.findUnique({
+                        where: { id },
+                        include: { rooms: true },
+                    });
                     if (!booking)
                         throw new HttpError(
                             404,
                             'BOOKING_NOT_FOUND',
                             'The booking does not exist.',
                         );
+                    const unit = booking.rooms.find((room) => room.position === (position ?? 1));
+                    if (!unit || (booking.rooms.length > 1 && position === undefined))
+                        return { data: [], nextCursor: null };
                     const { today } = await clock(tx);
                     const dates = remainingDates(booking.checkIn, booking.checkOut, today);
-                    if (!['CONFIRMED', 'CHECKED_IN'].includes(booking.status) || dates.length === 0)
+                    if (!['CONFIRMED', 'CHECKED_IN'].includes(unit.status) || dates.length === 0)
                         return { data: [], nextCursor: null };
                     const currentStay =
                         booking.status === 'CHECKED_IN' || booking.checkIn <= toCalendarDate(today);
                     const rows = await tx.physicalRoom.findMany({
                         where: {
                             isActive: true,
-                            roomTypeId: booking.roomTypeId,
+                            roomTypeId: unit.roomTypeId,
                             ...(cursor ? { id: { gt: cursor } } : {}),
                             roomNights: {
                                 none: {
                                     releasedAt: null,
-                                    bookingId: { not: id },
+                                    OR: [
+                                        { bookingId: { not: id } },
+                                        { roomPosition: { not: unit.position } },
+                                    ],
                                     stayDate: {
                                         gte: toCalendarDate(dates[0]),
                                         lt: booking.checkOut,
@@ -70,8 +263,14 @@ export function createBookingOperationsService(database: PrismaClient) {
                             },
                             ...(currentStay
                                 ? {
-                                      assignedBookings: {
-                                          none: { status: 'CHECKED_IN', id: { not: id } },
+                                      assignedBookingRooms: {
+                                          none: {
+                                              status: 'CHECKED_IN',
+                                              OR: [
+                                                  { bookingId: { not: id } },
+                                                  { position: { not: unit.position } },
+                                              ],
+                                          },
                                       },
                                   }
                                 : {}),
@@ -96,6 +295,7 @@ export function createBookingOperationsService(database: PrismaClient) {
                         input.expectedVersion,
                         input.physicalRoomId ?? null,
                         input.reason,
+                        ...(input.roomPosition !== undefined ? [input.roomPosition] : []),
                     ]),
                 )
                 .digest('hex');
@@ -112,7 +312,7 @@ export function createBookingOperationsService(database: PrismaClient) {
                         assertStaffPermissions(staff, ['ADMIN', 'RECEPTIONIST']);
                         const locator = await tx.booking.findUnique({
                             where: { id },
-                            select: { roomTypeId: true },
+                            select: { rooms: { select: { roomTypeId: true } } },
                         });
                         if (!locator)
                             throw new HttpError(
@@ -121,7 +321,13 @@ export function createBookingOperationsService(database: PrismaClient) {
                                 'The booking does not exist.',
                             );
                         // Shared with creation/cancellation: parent type, booking, physical rooms in ID order, inventory by night.
-                        await tx.$queryRaw`SELECT id FROM room_types WHERE id = ${locator.roomTypeId} FOR SHARE`;
+                        const typeIds = [...new Set(locator.rooms.map((room) => room.roomTypeId))];
+                        if (!typeIds.length)
+                            conflict(
+                                'BOOKING_ALLOCATION_CONFLICT',
+                                'This booking has no room units.',
+                            );
+                        await tx.$queryRaw`SELECT id FROM room_types WHERE id IN (${Prisma.join(typeIds)}) ORDER BY id FOR SHARE`;
                         await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
                         const replay = await tx.bookingEvent.findUnique({
                             where: { operationId: input.operationId },
@@ -138,7 +344,10 @@ export function createBookingOperationsService(database: PrismaClient) {
                                 );
                             return operationReceiptSchema.parse(replay.result);
                         }
-                        const booking = await tx.booking.findUniqueOrThrow({ where: { id } });
+                        const booking = await tx.booking.findUniqueOrThrow({
+                            where: { id },
+                            include: { rooms: true },
+                        });
                         if (booking.version !== input.expectedVersion)
                             conflict(
                                 'BOOKING_CHANGED',
@@ -149,6 +358,16 @@ export function createBookingOperationsService(database: PrismaClient) {
                                 'INVALID_BOOKING_STATE',
                                 'This action is not allowed for the current booking state.',
                             );
+                        if (booking.rooms.length > 1) {
+                            const unit = booking.rooms.find(
+                                (room) => room.position === input.roomPosition,
+                            );
+                            if (!unit)
+                                conflict('ROOM_REQUIRED', 'Choose a room within this reservation.');
+                            return applyRoomOperation(tx, booking, unit, input, staffId, digest);
+                        }
+                        if (input.roomPosition !== undefined && input.roomPosition !== 1)
+                            conflict('ROOM_REQUIRED', 'Choose a room within this reservation.');
                         const roomIds = [
                             ...new Set(
                                 [booking.assignedRoomId, input.physicalRoomId].filter(
@@ -411,6 +630,7 @@ export function createBookingOperationsService(database: PrismaClient) {
                             status: saved.status,
                             version: saved.version,
                             assignedRoomId: saved.assignedRoomId,
+                            ...(input.roomPosition === 1 ? { roomPosition: 1 } : {}),
                         };
                         const eventType =
                             action === 'ASSIGN_ROOM'

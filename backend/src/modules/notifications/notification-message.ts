@@ -104,7 +104,9 @@ export async function loadNotificationMessage(
         confirmed
             ? `Your booking ${booking.reference} was confirmed.`
             : `Your booking ${booking.reference} was cancelled.`,
-        `Room: ${booking.roomNameSnapshot}`,
+        ...(accepted?.rooms
+            ? accepted.rooms.map((room) => `Room ${room.position}: ${room.roomName}`)
+            : [`Room: ${booking.roomNameSnapshot}`]),
         `Stay: ${date(booking.checkIn)} to ${date(booking.checkOut)} (departure excluded)`,
         ...booking.nights.map(
             (night) => `${date(night.stayDate)}: ${night.priceVnd} ${booking.currency}`,

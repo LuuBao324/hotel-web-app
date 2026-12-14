@@ -1,0 +1,1 @@
+ALTER TYPE booking_event_type ADD VALUE 'BOOKING_ROOM_UPDATED';

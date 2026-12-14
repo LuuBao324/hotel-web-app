@@ -49,10 +49,11 @@ export function createBookingCancellationService(
                             checkIn: true,
                             checkOut: true,
                             cancellationDeadlineAt: true,
+                            rooms: { select: { position: true }, orderBy: { position: 'asc' } },
                             nights: {
                                 where: { releasedAt: null },
-                                select: { stayDate: true },
-                                orderBy: { stayDate: 'asc' },
+                                select: { stayDate: true, roomPosition: true },
+                                orderBy: [{ roomPosition: 'asc' }, { stayDate: 'asc' }],
                             },
                         },
                     });
@@ -71,10 +72,13 @@ export function createBookingCancellationService(
                     );
                     if (
                         decision.canCancel &&
-                        (booking.nights.length !== dates.length ||
+                        (booking.nights.length !== dates.length * booking.rooms.length ||
                             booking.nights.some(
                                 (night, index) =>
-                                    night.stayDate.toISOString().slice(0, 10) !== dates[index],
+                                    night.roomPosition !==
+                                        booking.rooms[Math.floor(index / dates.length)]?.position ||
+                                    night.stayDate.toISOString().slice(0, 10) !==
+                                        dates[index % dates.length],
                             ))
                     )
                         allocationConflict();
@@ -110,12 +114,17 @@ export function createBookingCancellationService(
                         // Only immutable routing data is read before locks. Re-read the booking after locking.
                         const locator = await tx.booking.findUnique({
                             where: { id },
-                            select: { roomTypeId: true },
+                            select: { rooms: { select: { roomTypeId: true } } },
                         });
                         if (!locator) missing();
-                        await tx.$queryRaw`SELECT id FROM room_types WHERE id = ${locator.roomTypeId} FOR SHARE`;
+                        const typeIds = [...new Set(locator.rooms.map((room) => room.roomTypeId))];
+                        if (!typeIds.length) allocationConflict();
+                        await tx.$queryRaw`SELECT id FROM room_types WHERE id IN (${Prisma.join(typeIds)}) ORDER BY id FOR SHARE`;
                         await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
-                        const booking = await tx.booking.findUnique({ where: { id } });
+                        const booking = await tx.booking.findUnique({
+                            where: { id },
+                            include: { rooms: { orderBy: { position: 'asc' } } },
+                        });
                         if (!booking) missing();
                         if (booking.status === 'CANCELLED') {
                             if (actor.kind === 'GUEST')
@@ -135,26 +144,29 @@ export function createBookingCancellationService(
                             );
                         const inventory = await tx.$queryRaw<{ stay_date: Date }[]>`
                         SELECT stay_date FROM room_inventory_days
-                        WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date
+                        WHERE room_type_id IN (${Prisma.join(typeIds)}) AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date
                         ORDER BY room_type_id, stay_date FOR UPDATE`;
                         const nights = await tx.bookingNight.findMany({
                             where: {
                                 bookingId: id,
                                 stayDate: { gte: booking.checkIn, lt: booking.checkOut },
                             },
-                            orderBy: { stayDate: 'asc' },
+                            orderBy: [{ roomPosition: 'asc' }, { stayDate: 'asc' }],
                         });
                         const dates = getStayDates(
                             booking.checkIn.toISOString().slice(0, 10),
                             booking.checkOut.toISOString().slice(0, 10),
                         );
                         if (
-                            inventory.length !== dates.length ||
-                            nights.length !== dates.length ||
+                            inventory.length !== dates.length * typeIds.length ||
+                            nights.length !== dates.length * booking.rooms.length ||
                             nights.some(
                                 (night, index) =>
                                     night.releasedAt !== null ||
-                                    night.stayDate.toISOString().slice(0, 10) !== dates[index],
+                                    night.roomPosition !==
+                                        booking.rooms[Math.floor(index / dates.length)]?.position ||
+                                    night.stayDate.toISOString().slice(0, 10) !==
+                                        dates[index % dates.length],
                             )
                         )
                             allocationConflict();
@@ -186,7 +198,7 @@ export function createBookingCancellationService(
                             where: { bookingId: id, releasedAt: null },
                             data: { releasedAt: recordedAt },
                         });
-                        if (released.count !== dates.length) allocationConflict();
+                        if (released.count !== nights.length) allocationConflict();
                         const cancelled = await tx.booking.update({
                             where: { id },
                             data: {
@@ -196,6 +208,11 @@ export function createBookingCancellationService(
                             },
                             select: receiptFields,
                         });
+                        if (booking.rooms.length > 1)
+                            await tx.bookingRoom.updateMany({
+                                where: { bookingId: id },
+                                data: { status: 'CANCELLED' },
+                            });
                         await tx.bookingRoomNight.updateMany({
                             where: { bookingId: id, releasedAt: null },
                             data: { releasedAt: recordedAt },

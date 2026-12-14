@@ -31,7 +31,7 @@ Vue builds on the maintainer's existing knowledge. Components own rendering, API
 
 Express exposes routing, middleware, validation and services clearly for learning and interviews. TypeScript catches development errors; Zod validates untrusted runtime values. Services own business rules and transactions. Prisma handles routine typed access; explicit parameterized SQL makes row locks, leases and constraints visible. Generated Prisma files are outputs, not files to edit by hand.
 
-PostgreSQL provides relational integrity, ordered row locks and atomic multi-night changes. Accepted amounts use whole VND and BigInt/exact sums. JavaScript numbers are used for bounded per-night database integers; persisted totals and agreement money cross JSON boundaries as decimal strings. Client totals are reviewed inputs, never trusted prices.
+PostgreSQL provides relational integrity, ordered row locks and atomic multi-night changes. Multi-room orders keep one booking row with a version for staff writes. Each booked room has its own assignment and stay state, and each physical room-night can have only one active allocation. Accepted amounts use whole VND and BigInt/exact sums. JavaScript numbers are used for bounded per-night database integers; persisted totals and agreement money cross JSON boundaries as decimal strings. Client totals are reviewed inputs, never trusted prices.
 
 No React, Next.js, NestJS, Nuxt, alternate database, external identity provider or new package manager is installed for these documents. This application uses one modular backend rather than microservices.
 

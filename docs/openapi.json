@@ -338,7 +338,7 @@
                 "operationId": "searchAvailability",
                 "tags": ["Public booking"],
                 "summary": "Search all-night room-type availability",
-                "description": "Advisory search without a hold. Every night must have a rate and remaining inventory. Departure is excluded. Results may be cached for up to 10 seconds. Booking checks live inventory.",
+                "description": "Advisory search without a hold. Every night must have a rate and remaining inventory. Departure is excluded. Results may be cached for up to 10 seconds. Booking checks live inventory. With rooms greater than one, returns candidate room types with stock for every night when the requested room count can collectively fit the party. Rates and subtotals are per room.",
                 "security": [],
                 "responses": {
                     "200": {
@@ -404,6 +404,16 @@
                             "minimum": 1,
                             "maximum": 20,
                             "default": 1
+                        }
+                    },
+                    {
+                        "name": "rooms",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4
                         }
                     }
                 ],
@@ -479,7 +489,7 @@
                 "operationId": "createBooking",
                 "tags": ["Public booking"],
                 "summary": "Confirm a pay-at-hotel booking",
-                "description": "Confirm one room anonymously or as a signed-in guest. When signed in, the contact email must match the account. The existing VNPAY sandbox choice requires a signed-in guest.",
+                "description": "Confirm one order of up to four rooms with shared dates and sufficient combined capacity. Provide roomTypeId for one room or rooms for a selection. Allocation and the accepted total are atomic. A Google session is optional. Existing VNPAY sandbox checkout requires sign-in.",
                 "security": [
                     {},
                     {
@@ -2288,6 +2298,17 @@
                             "minimum": 1,
                             "maximum": 2147483647
                         }
+                    },
+                    {
+                        "name": "roomPosition",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4
+                        },
+                        "description": "Required for multi-room orders. Defaults to the only room for single-room bookings."
                     }
                 ],
                 "x-ui-features": ["staff-bookings:rooms"]
@@ -2298,7 +2319,7 @@
                 "operationId": "applyStayOperation",
                 "tags": ["Staff stay actions"],
                 "summary": "Assign/move/remove a room or perform a stay transition",
-                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires a room and valid hotel day. CHECK_OUT also releases unused nights on early departure while preserving the charge. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced.",
+                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires a room and valid hotel day. CHECK_OUT also releases unused nights on early departure while preserving the charge. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -6035,6 +6056,11 @@
                             "currency": {
                                 "type": "string",
                                 "enum": ["VND"]
+                            },
+                            "rooms": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 4
                             }
                         },
                         "required": ["checkIn", "checkOut", "guests", "nights", "currency"],
@@ -6105,10 +6131,38 @@
                         "type": "string",
                         "enum": ["HOTEL", "ONLINE_SANDBOX"],
                         "default": "HOTEL"
+                    },
+                    "rooms": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "description": "Room types and quantities. The combined quantity must be between one and four. For an occupied cart, send room lines in cart order with quantity 1 and guests on every line. Guest counts must sum to the order party size and fit each room.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["roomTypeId", "quantity"],
+                            "properties": {
+                                "roomTypeId": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 2147483647
+                                },
+                                "quantity": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                },
+                                "guests": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20,
+                                    "description": "Guests assigned to this room. Omit on quantity-based legacy requests."
+                                }
+                            }
+                        }
                     }
                 },
                 "required": [
-                    "roomTypeId",
                     "checkIn",
                     "checkOut",
                     "guests",
@@ -6117,7 +6171,15 @@
                     "reviewedPolicyVersion"
                 ],
                 "additionalProperties": false,
-                "description": "Arrival inclusive/departure exclusive, 1–30 nights, arrival not before the hotel day. The server recomputes price/policy and allocates all nights atomically."
+                "description": "Arrival inclusive/departure exclusive, 1–30 nights, arrival not before the hotel day. The server recomputes price/policy and allocates all nights atomically.",
+                "oneOf": [
+                    {
+                        "required": ["roomTypeId"]
+                    },
+                    {
+                        "required": ["rooms"]
+                    }
+                ]
             },
             "BookingReceipt": {
                 "type": "object",
@@ -7161,6 +7223,55 @@
                     "cancellationDeadlineAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "rooms": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 4,
+                        "description": "Per-room accepted rates for mixed or multi-unit orders. Top-level rates are totals for each hotel night.",
+                        "items": {
+                            "type": "object",
+                            "required": ["position", "roomTypeId", "roomName", "nightlyRates"],
+                            "properties": {
+                                "position": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                },
+                                "roomTypeId": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                "roomName": {
+                                    "type": "string"
+                                },
+                                "nightlyRates": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "date": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "priceVnd": {
+                                                "type": "string",
+                                                "pattern": "^(0|[1-9][0-9]{0,13})$",
+                                                "description": "Exact whole VND decimal string."
+                                            }
+                                        },
+                                        "required": ["date", "priceVnd"],
+                                        "additionalProperties": false
+                                    },
+                                    "maxItems": 30
+                                },
+                                "guests": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20
+                                }
+                            }
+                        }
                     }
                 },
                 "required": [
@@ -7222,7 +7333,8 @@
                             "CHECKED_OUT",
                             "NO_SHOW",
                             "STAY_CHANGED",
-                            "OWNER_LINKED"
+                            "OWNER_LINKED",
+                            "BOOKING_ROOM_UPDATED"
                         ]
                     },
                     "previousStatus": {
@@ -7444,6 +7556,101 @@
                     },
                     "hasMoreAgreements": {
                         "type": "boolean"
+                    },
+                    "rooms": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "position": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                },
+                                "roomNameSnapshot": {
+                                    "type": "string"
+                                },
+                                "guestCount": {
+                                    "anyOf": [
+                                        {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 20
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "CONFIRMED",
+                                        "CANCELLED",
+                                        "CHECKED_IN",
+                                        "CHECKED_OUT",
+                                        "NO_SHOW"
+                                    ]
+                                },
+                                "assignedRoom": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/RoomOption"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "checkedInAt": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "checkedOutAt": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "noShowAt": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "position",
+                                "roomNameSnapshot",
+                                "guestCount",
+                                "status",
+                                "assignedRoom",
+                                "checkedInAt",
+                                "checkedOutAt",
+                                "noShowAt"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "description": "Individual booked units in position order. Present for multi-room reservations."
                     }
                 },
                 "required": [
@@ -7565,6 +7772,11 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 2147483647
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": [
@@ -7598,6 +7810,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["UNASSIGN_ROOM"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -7625,6 +7842,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["CHECK_IN"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -7652,6 +7874,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["CHECK_OUT"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -7679,6 +7906,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["NO_SHOW"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -7723,7 +7955,8 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"]
+                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"],
+                        "description": "Status of the selected room on a multi-room order; reservation status on a single-room booking."
                     },
                     "version": {
                         "type": "integer",
@@ -7741,6 +7974,11 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": [

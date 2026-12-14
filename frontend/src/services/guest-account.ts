@@ -76,7 +76,8 @@ export async function googleSignIn(returnPath: string) {
 export function takeReturnPath() {
     const path = sessionStorage.getItem('serein.guest.return');
     sessionStorage.removeItem('serein.guest.return');
-    return path && /^\/(?:reserve\/\d+|my-reservations(?:\/[\da-f-]+)?)(?:[?#]|$)/.test(path)
+    return path &&
+        /^\/(?:reserve\/(?:\d+|group)|my-reservations(?:\/[\da-f-]+)?)(?:[?#]|$)/.test(path)
         ? path
         : '/my-reservations';
 }

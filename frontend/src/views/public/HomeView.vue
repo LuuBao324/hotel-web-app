@@ -6,7 +6,7 @@ import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
 import { useRoomTypes } from '../../composables/useRoomTypes';
 import { useAvailability } from '../../composables/useAvailability';
 import type { StayQuery } from '../../types/availability';
-import { defaultStay, formatDate, stayFromQuery } from '../../utils/stay';
+import { defaultStay, formatDate, roomCountFromQuery, stayFromQuery } from '../../utils/stay';
 import { courtyardImage } from '../../content/hotel';
 
 const route = useRoute();
@@ -26,16 +26,16 @@ const visibleRooms = computed(() => {
     }));
 });
 
-async function searchStay(query: StayQuery): Promise<void> {
-    const current = stayFromQuery(route.query);
-    if (current && JSON.stringify(current) === JSON.stringify(query)) {
-        await search(query);
-        return;
-    }
-    await router.replace({
-        name: 'home',
-        hash: '#rooms',
-        query: { checkIn: query.checkIn, checkOut: query.checkOut, guests: String(query.guests) },
+async function searchStay(query: StayQuery, roomCount: number): Promise<void> {
+    await router.push({
+        name: 'booking',
+        params: { id: 'group' },
+        query: {
+            checkIn: query.checkIn,
+            checkOut: query.checkOut,
+            guests: String(query.guests),
+            rooms: String(roomCount),
+        },
     });
 }
 
@@ -87,7 +87,11 @@ watch(
         </section>
 
         <section id="plan-stay" class="booking-strip page-width" aria-label="Find your stay">
-            <StaySearchForm :initial="initialStay" :loading="isSearching" @search="searchStay" />
+            <StaySearchForm
+                :initial="initialStay"
+                :initial-room-count="roomCountFromQuery(route.query.rooms, 1)"
+                @search="searchStay"
+            />
             <div class="booking-notes">
                 <span>Book directly · Pay at the hotel</span>
             </div>

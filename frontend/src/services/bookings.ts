@@ -6,13 +6,18 @@ export interface BookingPolicy {
     cancellationDeadlineAt: string;
 }
 
-export interface BookingInput extends StayQuery {
+export interface BookingDetails extends StayQuery {
     paymentChoice?: 'HOTEL' | 'ONLINE_SANDBOX';
-    roomTypeId: number;
     guest: { name: string; email: string; phone: string };
     reviewedTotalVnd: string;
     reviewedPolicyVersion: string;
 }
+
+export type BookingInput = BookingDetails &
+    (
+        | { roomTypeId: number; rooms?: never }
+        | { rooms: { roomTypeId: number; quantity: number; guests?: number }[]; roomTypeId?: never }
+    );
 
 export interface BookingReceipt {
     bookingId: string;

@@ -469,7 +469,8 @@ export async function runStaffCancellationChecks(
                 });
                 await database.bookingNight.update({
                     where: {
-                        bookingId_stayDate: {
+                        bookingId_stayDate_roomPosition: {
+                            roomPosition: 1,
                             bookingId: night.bookingId,
                             stayDate: night.stayDate,
                         },

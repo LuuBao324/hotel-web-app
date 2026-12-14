@@ -16,8 +16,22 @@ import {
     type BookingAttempt,
     type BookingSummary,
 } from '../../services/booking-attempt';
-import type { AvailableRoom } from '../../types/availability';
-import { formatDate, formatVnd, stayFromQuery } from '../../utils/stay';
+import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
+import {
+    eligibleRoomOptions,
+    readRoomCart,
+    saveRoomCart,
+    type ChosenRoom,
+} from '../../utils/room-selection';
+import type { AvailableRoom, StayQuery } from '../../types/availability';
+import {
+    defaultStay,
+    formatDate,
+    formatVnd,
+    roomCountFromQuery,
+    roomTypeIdFromQuery,
+    stayFromQuery,
+} from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
 import type { GuestProfile } from '../../services/guest-account';
 const props = defineProps<{ profile: GuestProfile | null; onlineEnabled: boolean }>();
@@ -37,23 +51,149 @@ const error = ref('');
 const loadError = ref('');
 const storageError = ref(false);
 const room = ref<AvailableRoom | null>(null);
+const group = computed(() => route.params.id === 'group');
+const roomCount = computed(() => roomCountFromQuery(route.query.rooms, 2));
+const preferredRoomId = computed(() => roomTypeIdFromQuery(route.query.preferredRoom));
+const groupOptions = ref<AvailableRoom[]>([]);
+const chosen = ref<ChosenRoom[]>([]);
+const editingSlot = computed(() => {
+    const match = typeof route.query.view === 'string' && /^room-([1-4])$/.exec(route.query.view);
+    const index = match ? Number(match[1]) - 1 : -1;
+    return index < roomCount.value && index <= chosen.value.length ? index : -1;
+});
+const checkout = computed(() => route.query.view === 'checkout' && groupReady.value);
+const roomGuestCount = ref(1);
+const selectedRooms = computed(() =>
+    chosen.value.flatMap((selection) => {
+        const entry = groupOptions.value.find(
+            (option) => option.roomType.id === selection.roomTypeId,
+        );
+        return entry ? [{ entry, guests: selection.guests }] : [];
+    }),
+);
+const selectedCount = computed(() => selectedRooms.value.length);
+const groupReady = computed(
+    () =>
+        selectedCount.value === roomCount.value &&
+        chosen.value.reduce((sum, selection) => sum + selection.guests, 0) === stay.value?.guests,
+);
+const groupName = computed(() =>
+    selectedRooms.value
+        .map(
+            ({ entry, guests }) =>
+                `${entry.roomType.name} (${guests} ${guests === 1 ? 'guest' : 'guests'})`,
+        )
+        .join(', '),
+);
+const groupTotal = computed(() =>
+    selectedRooms.value.reduce((sum, { entry }) => sum + BigInt(entry.roomSubtotal), 0n),
+);
+const slotOptions = computed(() =>
+    editingSlot.value < 0
+        ? []
+        : optionsForSlot(chosen.value.slice(0, editingSlot.value), roomGuestCount.value),
+);
+
+function guestCountForSlot(previous: ChosenRoom[]): number {
+    const remaining =
+        (stay.value?.guests ?? 1) - previous.reduce((sum, room) => sum + room.guests, 0);
+    return Math.max(1, Math.ceil(remaining / (roomCount.value - previous.length)));
+}
+function optionsForSlot(previous: ChosenRoom[], guests: number): AvailableRoom[] {
+    return eligibleRoomOptions(
+        groupOptions.value,
+        previous.map((room) => room.roomTypeId),
+        roomCount.value,
+        stay.value?.guests ?? 1,
+        {
+            selectedGuests: previous.reduce((sum, room) => sum + room.guests, 0),
+            currentGuests: guests,
+        },
+    );
+}
+
+function validSelection(proposed: ChosenRoom[]): ChosenRoom[] {
+    const valid: ChosenRoom[] = [];
+    for (const room of proposed) {
+        if (
+            !optionsForSlot(valid, room.guests).some(
+                (option) => option.roomType.id === room.roomTypeId,
+            )
+        )
+            break;
+        valid.push(room);
+    }
+    return valid;
+}
+function setView(view?: string) {
+    const { view: _previous, ...query } = route.query;
+    return router.push({
+        name: 'booking',
+        params: { id: 'group' },
+        query: { ...query, ...(view ? { view } : {}) },
+    });
+}
+watch(editingSlot, (index) => {
+    if (index >= 0)
+        roomGuestCount.value =
+            chosen.value[index]?.guests ?? guestCountForSlot(chosen.value.slice(0, index));
+});
+async function chooseRoom(id: number): Promise<void> {
+    if (!slotOptions.value.some((entry) => entry.roomType.id === id)) return;
+    const index = editingSlot.value;
+    const selection = { roomTypeId: id, guests: roomGuestCount.value };
+    chosen.value = validSelection([
+        ...chosen.value.slice(0, index),
+        selection,
+        ...chosen.value.slice(index + 1),
+    ]);
+    saveRoomCart(cartKey.value, chosen.value);
+    accepted.value = false;
+    await setView();
+}
+async function updateStay(query: StayQuery, count: number): Promise<void> {
+    const current = stay.value;
+    if (
+        current?.checkIn === query.checkIn &&
+        current.checkOut === query.checkOut &&
+        current.guests === query.guests &&
+        roomCount.value === count
+    ) {
+        await loadReview();
+        return;
+    }
+    await router.replace({
+        name: 'booking',
+        params: { id: 'group' },
+        query: {
+            checkIn: query.checkIn,
+            checkOut: query.checkOut,
+            guests: String(query.guests),
+            rooms: String(count),
+        },
+    });
+}
 const policy = ref<BookingPolicy | null>(null);
 const pending = ref<BookingAttempt | null>(null);
 const receipt = ref<BookingReceipt | null>(null);
 const confirmedStay = ref<BookingSummary | null>(null);
 const stay = computed(() => stayFromQuery(route.query));
-const roomId = computed(() => {
-    const raw = route.params.id;
-    if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return null;
-    const id = Number(raw);
-    return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
-});
+const cartKey = computed(() =>
+    JSON.stringify([stay.value, roomCount.value, preferredRoomId.value]),
+);
+const roomId = computed(() => roomTypeIdFromQuery(route.params.id));
 const summaryStay = computed(() => pending.value?.input ?? stay.value);
 const summaryName = computed(
-    () => pending.value?.roomName ?? room.value?.roomType.name ?? 'Your room',
+    () =>
+        pending.value?.roomName ??
+        (group.value
+            ? groupName.value || 'Your rooms'
+            : (room.value?.roomType.name ?? 'Your room')),
 );
 const summaryTotal = computed(
-    () => pending.value?.input.reviewedTotalVnd ?? String(room.value?.roomSubtotal ?? 0),
+    () =>
+        pending.value?.input.reviewedTotalVnd ??
+        String(group.value ? groupTotal.value : (room.value?.roomSubtotal ?? 0)),
 );
 const summaryPolicy = computed(() => pending.value?.policy ?? policy.value);
 const detailLink = computed(() => ({
@@ -74,6 +214,8 @@ function restoreSavedBooking(): void {
         if (
             saved?.status === 'confirmed' &&
             saved.summary.roomTypeId === roomId.value &&
+            (saved.summary.roomCount === undefined ||
+                saved.summary.roomCount === (group.value ? roomCount.value : 1)) &&
             saved.summary.checkIn === route.query.checkIn &&
             saved.summary.checkOut === route.query.checkOut &&
             String(saved.summary.guests) === route.query.guests
@@ -103,6 +245,8 @@ async function loadReview(): Promise<void> {
     restoreSavedBooking();
     loading.value = false;
     room.value = null;
+    const previousSelection = chosen.value.length ? chosen.value : readRoomCart(cartKey.value);
+    groupOptions.value = [];
     policy.value = null;
     accepted.value = false;
     loadError.value = '';
@@ -111,33 +255,66 @@ async function loadReview(): Promise<void> {
     if (pending.value) {
         const original = pending.value.input;
         if (
-            id !== original.roomTypeId ||
+            route.params.id !== (original.rooms ? 'group' : String(original.roomTypeId)) ||
             route.query.checkIn !== original.checkIn ||
             route.query.checkOut !== original.checkOut ||
-            route.query.guests !== String(original.guests)
+            route.query.guests !== String(original.guests) ||
+            (original.rooms &&
+                roomCount.value !== original.rooms.reduce((sum, room) => sum + room.quantity, 0))
         ) {
             await router.replace({
                 name: 'booking',
-                params: { id: original.roomTypeId },
+                params: { id: original.rooms ? 'group' : original.roomTypeId },
                 query: {
                     checkIn: original.checkIn,
                     checkOut: original.checkOut,
                     guests: String(original.guests),
+                    ...(original.rooms
+                        ? {
+                              rooms: String(
+                                  original.rooms.reduce((sum, room) => sum + room.quantity, 0),
+                              ),
+                          }
+                        : {}),
                 },
             });
         }
         return;
     }
-    if (!query || id === null || pending.value || receipt.value || storageError.value) return;
+    if (
+        !query ||
+        (!group.value && id === null) ||
+        pending.value ||
+        receipt.value ||
+        storageError.value
+    )
+        return;
     const controller = new AbortController();
     active = controller;
     loading.value = true;
     try {
         const [availability, terms] = await Promise.all([
-            fetchAvailability(query, controller.signal),
+            fetchAvailability(query, controller.signal, group.value ? roomCount.value : undefined),
             fetchBookingPolicy(query.checkIn, controller.signal),
         ]);
         if (controller.signal.aborted) return;
+        if (group.value) {
+            groupOptions.value = availability.data;
+            const preferred = availability.data.find(
+                ({ roomType }) => roomType.id === preferredRoomId.value,
+            );
+            let proposed = previousSelection;
+            if (!proposed.length && preferred) {
+                proposed = [];
+                for (let position = 0; position < roomCount.value; position++)
+                    proposed.push({
+                        roomTypeId: preferred.roomType.id,
+                        guests: guestCountForSlot(proposed),
+                    });
+            }
+            chosen.value = validSelection(proposed);
+            saveRoomCart(cartKey.value, chosen.value);
+        }
         room.value = availability.data.find((entry) => entry.roomType.id === id) ?? null;
         policy.value = terms;
     } catch {
@@ -149,7 +326,14 @@ async function loadReview(): Promise<void> {
 }
 
 watch(
-    () => [route.params.id, route.query.checkIn, route.query.checkOut, route.query.guests],
+    () => [
+        route.params.id,
+        route.query.checkIn,
+        route.query.checkOut,
+        route.query.guests,
+        preferredRoomId.value,
+        roomCount.value,
+    ],
     () => void loadReview(),
     { immediate: true },
 );
@@ -159,26 +343,43 @@ async function confirmBooking(): Promise<void> {
     if (submitting.value || receipt.value || storageError.value) return;
     error.value = '';
     if (!pending.value) {
-        if (!accepted.value || !room.value || !policy.value || !stay.value || roomId.value === null)
+        if (
+            !accepted.value ||
+            !policy.value ||
+            !stay.value ||
+            (group.value ? !checkout.value : !room.value || roomId.value === null)
+        )
             return;
         if (!guest.name.trim() || !guest.email.trim() || !guest.phone.trim()) {
             error.value = 'Please complete your contact details.';
             return;
         }
+        const selection = group.value
+            ? {
+                  rooms: chosen.value.map(({ roomTypeId, guests }) => ({
+                      roomTypeId,
+                      guests,
+                      quantity: 1,
+                  })),
+              }
+            : roomId.value === null
+              ? null
+              : { roomTypeId: roomId.value };
+        if (!selection) return;
         const attempt: BookingAttempt = {
             key: crypto.randomUUID(),
-            roomName: room.value.roomType.name,
+            roomName: summaryName.value,
             policy: { ...policy.value },
             input: {
                 ...stay.value,
                 paymentChoice: paymentChoice.value,
-                roomTypeId: roomId.value,
+                ...selection,
                 guest: {
                     name: guest.name.trim(),
                     email: guest.email.trim().toLowerCase(),
                     phone: guest.phone.trim(),
                 },
-                reviewedTotalVnd: String(room.value.roomSubtotal),
+                reviewedTotalVnd: summaryTotal.value,
                 reviewedPolicyVersion: policy.value.version,
             },
         };
@@ -198,7 +399,8 @@ async function confirmBooking(): Promise<void> {
         const result = await submitBooking(attempt.input, attempt.key);
         receipt.value = result;
         confirmedStay.value = {
-            roomTypeId: attempt.input.roomTypeId,
+            roomTypeId: attempt.input.roomTypeId ?? null,
+            roomCount: attempt.input.rooms?.reduce((sum, room) => sum + room.quantity, 0) ?? 1,
             roomName: attempt.roomName,
             checkIn: attempt.input.checkIn,
             checkOut: attempt.input.checkOut,
@@ -244,6 +446,11 @@ function startAnotherStay(): void {
         clearSavedBooking(props.profile?.id);
         receipt.value = null;
         confirmedStay.value = null;
+        chosen.value = [];
+        if (group.value) saveRoomCart(cartKey.value, []);
+        guest.name = props.profile?.name ?? '';
+        guest.email = props.profile?.email ?? '';
+        guest.phone = props.profile?.phone ?? '';
         void loadReview();
     } catch {
         storageError.value = true;
@@ -317,17 +524,35 @@ function startAnotherStay(): void {
                 <span aria-current="page">Review and reserve</span>
             </nav>
             <header class="checkout-heading">
-                <h1>Review your <em>stay.</em></h1>
-                <p>Review the dates, payment choice and cancellation terms.</p>
+                <h1>
+                    {{
+                        group && !pending && !checkout
+                            ? editingSlot < 0
+                                ? 'Your room cart'
+                                : 'Choose room ' + (editingSlot + 1)
+                            : 'Review your stay'
+                    }}
+                </h1>
+                <p v-if="!group || pending || checkout">
+                    Review the dates, payment choice and cancellation terms.
+                </p>
             </header>
-            <div v-if="!pending && (!stay || roomId === null)" class="empty-state">
+            <div v-if="!pending && (!stay || (!group && roomId === null))" class="empty-state">
                 <h2>Let’s choose your stay first.</h2>
                 <p>Select a room and valid dates before making a reservation.</p>
                 <RouterLink class="button button-dark" :to="{ name: 'home', hash: '#plan-stay' }"
                     >Find your stay</RouterLink
                 >
             </div>
-            <div v-else-if="loading" class="detail-loading" role="status">
+            <StaySearchForm
+                v-if="group && !pending"
+                class="checkout-stay-search"
+                :initial="stay ?? defaultStay()"
+                :initial-room-count="roomCount"
+                :loading="loading"
+                @search="updateStay"
+            />
+            <div v-if="loading" class="detail-loading" role="status">
                 <span class="loading-spinner"></span>
                 <p>Refreshing your room and booking terms…</p>
             </div>
@@ -336,10 +561,23 @@ function startAnotherStay(): void {
                 <p>{{ loadError }}</p>
                 <button class="button button-dark" @click="loadReview">Try again</button>
             </div>
-            <div v-else-if="!pending && !room" class="empty-state">
-                <h2>This corner is already taken.</h2>
+            <div
+                v-else-if="
+                    !pending &&
+                    (group ? groupOptions.length === 0 : roomId !== null && !room) &&
+                    stay
+                "
+                class="empty-state"
+            >
+                <h2>
+                    {{ group ? 'No matching room combination' : 'This corner is already taken.' }}
+                </h2>
                 <p>
-                    The room is unavailable for this stay. Choose another room or change your dates.
+                    {{
+                        group
+                            ? 'Try a different room count or choose new dates.'
+                            : 'The room is unavailable for this stay. Choose another room or change your dates.'
+                    }}
                 </p>
                 <RouterLink
                     class="button button-dark"
@@ -347,9 +585,117 @@ function startAnotherStay(): void {
                     >Explore available rooms</RouterLink
                 >
             </div>
-            <div v-else class="checkout-layout">
+            <section v-else-if="group && !pending && stay && !checkout" class="room-shopping">
+                <template v-if="editingSlot >= 0">
+                    <button type="button" class="text-link" @click="setView()">
+                        Back to your cart
+                    </button>
+                    <label class="slot-guests"
+                        >Guests in room {{ editingSlot + 1 }}
+                        <select v-model.number="roomGuestCount">
+                            <option v-for="count in stay.guests" :key="count" :value="count">
+                                {{ count }} {{ count === 1 ? 'guest' : 'guests' }}
+                            </option>
+                        </select>
+                    </label>
+                    <p v-if="!slotOptions.length" class="empty-state" role="status">
+                        No rooms fit this guest count and the rooms still to choose. Try a different
+                        number of guests in this room.
+                    </p>
+                    <ul v-else class="room-picker-options">
+                        <li
+                            v-for="entry in slotOptions"
+                            :key="entry.roomType.id"
+                            class="room-rate-card"
+                        >
+                            <img
+                                :src="roomImage(entry.roomType.name).src"
+                                alt=""
+                                loading="lazy"
+                                width="440"
+                                height="300"
+                            />
+                            <div>
+                                <h2>{{ entry.roomType.name }}</h2>
+                                <p>Up to {{ entry.roomType.maxGuests }} guests</p>
+                                <details open>
+                                    <summary>Room features and amenities</summary>
+                                    <p>{{ entry.roomType.description }}</p>
+                                </details>
+                                <details>
+                                    <summary>Price by night</summary>
+                                    <dl class="nightly-breakdown">
+                                        <div v-for="night in entry.nightlyRates" :key="night.date">
+                                            <dt>{{ formatDate(night.date) }}</dt>
+                                            <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
+                                        </div>
+                                    </dl>
+                                </details>
+                                <p class="room-card-price">
+                                    <strong>{{ formatVnd(entry.roomSubtotal) }} VND</strong> for
+                                    this room and stay
+                                </p>
+                                <button
+                                    type="button"
+                                    class="button button-dark"
+                                    @click="chooseRoom(entry.roomType.id)"
+                                >
+                                    Select {{ entry.roomType.name }}
+                                </button>
+                            </div>
+                        </li>
+                    </ul>
+                </template>
+                <template v-else>
+                    <p>{{ selectedCount }} of {{ roomCount }} rooms selected</p>
+                    <ol class="room-cart">
+                        <li v-for="position in roomCount" :key="position">
+                            <div>
+                                <h2>Room {{ position }}</h2>
+                                <p v-if="selectedRooms[position - 1]">
+                                    {{ selectedRooms[position - 1].entry.roomType.name }} ·
+                                    {{ selectedRooms[position - 1].guests }}
+                                    {{
+                                        selectedRooms[position - 1].guests === 1
+                                            ? 'guest'
+                                            : 'guests'
+                                    }}
+                                </p>
+                                <p v-if="selectedRooms[position - 1]">
+                                    {{
+                                        formatVnd(selectedRooms[position - 1].entry.roomSubtotal)
+                                    }}
+                                    VND
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                class="button button-outline"
+                                :disabled="position > selectedCount + 1"
+                                @click="setView('room-' + position)"
+                            >
+                                {{ selectedRooms[position - 1] ? 'Change room' : 'Choose room' }}
+                            </button>
+                        </li>
+                    </ol>
+                    <div class="stay-total">
+                        <span>{{ groupReady ? 'Order total' : 'Selected rooms subtotal' }}</span>
+                        <strong>{{ money(summaryTotal) }} <small>VND</small></strong>
+                    </div>
+                    <button
+                        type="button"
+                        class="button button-dark"
+                        :disabled="!groupReady"
+                        @click="setView('checkout')"
+                    >
+                        Continue to checkout
+                    </button>
+                </template>
+            </section>
+            <div v-else-if="pending || (stay && (checkout || room))" class="checkout-layout">
                 <aside v-if="summaryStay" class="checkout-summary" aria-label="Your stay summary">
                     <img
+                        v-if="!group"
                         :src="roomImage(summaryName).src"
                         :srcset="roomImage(summaryName).srcset"
                         sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 700px) calc(100vw - 64px), (max-width: 900px) calc((100vw - 99px) / 2), (max-width: 1100px) calc((100vw - 149px) * 0.425), (max-width: 1392px) calc((100vw - 197px) * 0.425), 508px"
@@ -361,7 +707,7 @@ function startAnotherStay(): void {
                     />
                     <div class="checkout-summary-content">
                         <p class="eyebrow">YOUR STAY AT SEREIN</p>
-                        <h2>{{ summaryName }}</h2>
+                        <h2>{{ group && !pending ? 'Your order' : summaryName }}</h2>
                         <dl class="room-facts">
                             <div>
                                 <dt>Arrival</dt>
@@ -373,7 +719,16 @@ function startAnotherStay(): void {
                             </div>
                             <div>
                                 <dt>Guests</dt>
-                                <dd>{{ summaryStay.guests }} · one room</dd>
+                                <dd>
+                                    {{ summaryStay.guests }} guests ·
+                                    {{
+                                        pending?.input.rooms?.reduce(
+                                            (sum, room) => sum + room.quantity,
+                                            0,
+                                        ) ?? (group ? selectedCount : 1)
+                                    }}
+                                    rooms
+                                </dd>
                             </div>
                         </dl>
                         <dl v-if="!pending && room" class="nightly-breakdown">
@@ -382,15 +737,30 @@ function startAnotherStay(): void {
                                 <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
                             </div>
                         </dl>
+                        <dl
+                            v-if="group && !pending && selectedRooms.length"
+                            class="nightly-breakdown"
+                        >
+                            <div v-for="({ entry, guests }, index) in selectedRooms" :key="index">
+                                <dt>
+                                    Room {{ index + 1 }} · {{ entry.roomType.name }} · {{ guests }}
+                                    {{ guests === 1 ? 'guest' : 'guests' }}
+                                </dt>
+                                <dd>{{ formatVnd(entry.roomSubtotal) }} VND</dd>
+                            </div>
+                        </dl>
                         <div class="stay-total">
-                            <span>Total for your stay</span
-                            ><strong>{{ money(summaryTotal) }} <small>VND</small></strong>
+                            <span>{{
+                                group && !pending && !groupReady
+                                    ? 'Selected rooms subtotal'
+                                    : 'Total for your stay'
+                            }}</span><strong>{{ money(summaryTotal) }} <small>VND</small></strong>
                         </div>
                         <p class="checkout-note">
                             Local demo: the total is the sum of nightly room rates. No additional
                             taxes, fees or extras are calculated.
                         </p>
-                        <RouterLink v-if="!pending" class="text-link" :to="detailLink"
+                        <RouterLink v-if="!pending && !group" class="text-link" :to="detailLink"
                             >Change your stay</RouterLink
                         >
                         <p v-if="pending && summaryPolicy" class="checkout-note">
@@ -425,6 +795,9 @@ function startAnotherStay(): void {
                         </button>
                     </template>
                     <form v-else @submit.prevent="confirmBooking">
+                        <button v-if="group" type="button" class="text-link" @click="setView()">
+                            Back to your cart
+                        </button>
                         <p class="eyebrow">THE PERSON WE’LL WELCOME</p>
                         <h2>Your details.</h2>
                         <p>Enter the lead guest’s contact details. All fields are required.</p>
@@ -494,7 +867,7 @@ function startAnotherStay(): void {
                         <p v-if="error" class="checkout-error" role="alert">{{ error }}</p>
                         <button
                             class="button button-dark checkout-submit"
-                            :disabled="!accepted || submitting"
+                            :disabled="!accepted || submitting || (group && !groupReady)"
                             type="submit"
                         >
                             {{
@@ -513,3 +886,69 @@ function startAnotherStay(): void {
         </template>
     </main>
 </template>
+
+<style scoped>
+.checkout-stay-search {
+    margin-bottom: 1.5rem;
+}
+.room-shopping {
+    max-width: 56rem;
+    margin-inline: auto;
+}
+.slot-guests {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block: 1rem;
+}
+.slot-guests select {
+    min-height: 44px;
+    border: 1px solid var(--line);
+    padding: 0.25rem 0.65rem;
+}
+.room-picker-options,
+.room-cart {
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 1rem;
+    margin-block: 1rem;
+}
+.room-rate-card,
+.room-cart li {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 1rem;
+}
+.room-rate-card {
+    display: grid;
+    grid-template-columns: minmax(140px, 1fr) minmax(0, 1.7fr);
+    gap: 1.25rem;
+}
+.room-rate-card img {
+    width: 100%;
+    aspect-ratio: 4/3;
+    object-fit: cover;
+    border-radius: 5px;
+}
+.room-rate-card details,
+.room-card-price {
+    margin-block: 0.75rem;
+}
+.room-rate-card summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+.room-cart li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+@media (max-width: 560px) {
+    .room-rate-card {
+        grid-template-columns: 1fr;
+    }
+}
+</style>

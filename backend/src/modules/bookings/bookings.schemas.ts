@@ -1,11 +1,26 @@
 import { z } from 'zod';
 import { stayDatesSchema } from '../../shared/schemas/stay.js';
 
+const roomTypeId = z.number().int().positive().max(2147483647);
+
 export const bookingInputSchema = stayDatesSchema
     .safeExtend({
         paymentChoice: z.enum(['HOTEL', 'ONLINE_SANDBOX']).optional(),
         guests: z.number().int().min(1).max(20),
-        roomTypeId: z.number().int().positive().max(2147483647),
+        roomTypeId: roomTypeId.optional(),
+        rooms: z
+            .array(
+                z
+                    .object({
+                        roomTypeId,
+                        quantity: z.number().int().min(1).max(4),
+                        guests: z.number().int().min(1).max(20).optional(),
+                    })
+                    .strict(),
+            )
+            .min(1)
+            .max(4)
+            .optional(),
         guest: z
             .object({
                 name: z.string().trim().min(1).max(120),
@@ -19,7 +34,28 @@ export const bookingInputSchema = stayDatesSchema
         reviewedTotalVnd: z.string().regex(/^(0|[1-9]\d{0,13})$/),
         reviewedPolicyVersion: z.string().trim().min(1).max(100),
     })
-    .strict();
+    .strict()
+    .refine(({ rooms, roomTypeId }) => (rooms === undefined) !== (roomTypeId === undefined), {
+        path: ['rooms'],
+        message: 'Select either one room type or a room list.',
+    })
+    .refine(({ rooms }) => !rooms || rooms.reduce((count, room) => count + room.quantity, 0) <= 4, {
+        path: ['rooms'],
+        message: 'Select at most four rooms.',
+    })
+    .refine(
+        ({ rooms, guests }) => {
+            if (!rooms?.some((room) => room.guests !== undefined)) return true;
+            return (
+                rooms.every((room) => room.quantity === 1 && room.guests !== undefined) &&
+                rooms.reduce((sum, room) => sum + (room.guests ?? 0), 0) === guests
+            );
+        },
+        {
+            path: ['rooms'],
+            message: 'Each room must have a guest count and the counts must match the party.',
+        },
+    );
 
 export const idempotencyKeySchema = z.uuid().transform((value) => value.toLowerCase());
 

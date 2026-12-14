@@ -23,6 +23,7 @@ const resultSchema = z.object({
         checkIn: z.string(),
         checkOut: z.string(),
         guests: z.number(),
+        rooms: z.number().int().min(1).max(4).optional(),
         nights: z.number(),
         currency: z.literal('VND'),
     }),
@@ -60,8 +61,9 @@ export function createAvailabilityCache(url?: string) {
         async search(query: AvailabilityQuery, load: typeof searchAvailability) {
             if (!client?.isReady) return load(query);
 
-            const { checkIn, checkOut, guests } = query;
-            const key = `serein:availability:v1:${checkIn}:${checkOut}:${guests}`;
+            const { checkIn, checkOut, guests, rooms } = query;
+            const roomKey = rooms === undefined ? '' : `:rooms:${rooms}`;
+            const key = `serein:availability:v1:${checkIn}:${checkOut}:${guests}${roomKey}`;
             try {
                 const cached = await client.get(key);
                 if (cached !== null) {

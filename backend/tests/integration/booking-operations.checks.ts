@@ -152,6 +152,115 @@ export async function runBookingOperationsChecks(
     }
     try {
         await context.test(
+            'staff operate each room independently and close the order after the final departure',
+            async () => {
+                const { booking, room, type, dates } = await fixture();
+                const second = await db.physicalRoom.create({
+                    data: {
+                        number: randomUUID().slice(0, 8).toUpperCase(),
+                        floor: 1,
+                        roomTypeId: type.id,
+                    },
+                });
+                await db.bookingRoom.create({
+                    data: {
+                        bookingId: booking.id,
+                        position: 2,
+                        roomTypeId: type.id,
+                        roomNameSnapshot: type.name,
+                        status: 'CONFIRMED',
+                    },
+                });
+                await db.bookingNight.createMany({
+                    data: dates.map((date) => ({
+                        bookingId: booking.id,
+                        roomPosition: 2,
+                        roomTypeId: type.id,
+                        stayDate: toCalendarDate(date),
+                        priceVnd: 1000000,
+                    })),
+                });
+                async function operate(
+                    roomPosition: number,
+                    action: BookingOperation['action'],
+                    version: number,
+                    physicalRoomId?: number,
+                ) {
+                    return request(booking.id, {
+                        ...input(action, version, physicalRoomId),
+                        roomPosition,
+                    });
+                }
+                assert.equal(
+                    (await request(booking.id, input('ASSIGN_ROOM', 1, room.id))).status,
+                    409,
+                );
+                assert.equal((await operate(1, 'ASSIGN_ROOM', 1, room.id)).status, 200);
+                const options = await request(
+                    booking.id,
+                    undefined,
+                    token,
+                    undefined,
+                    'room-options?roomPosition=2',
+                );
+                assert.equal(options.status, 200);
+                assert.deepEqual(
+                    (await options.json()).data.map((entry: { id: number }) => entry.id),
+                    [second.id],
+                );
+                assert.equal((await operate(2, 'ASSIGN_ROOM', 2, room.id)).status, 409);
+                assert.equal((await operate(2, 'ASSIGN_ROOM', 2, second.id)).status, 200);
+                const arrival = { ...input('CHECK_IN', 3), roomPosition: 2 };
+                const arrived = await request(booking.id, arrival);
+                assert.equal(arrived.status, 200);
+                const receipt = await arrived.json();
+                assert.equal(receipt.data.roomPosition, 2);
+                assert.deepEqual(await (await request(booking.id, arrival)).json(), receipt);
+                const units = () =>
+                    db.bookingRoom.findMany({
+                        where: { bookingId: booking.id },
+                        orderBy: { position: 'asc' },
+                    });
+                assert.deepEqual(
+                    (await units()).map((unit) => unit.status),
+                    ['CONFIRMED', 'CHECKED_IN'],
+                );
+                const detail = await fetch(`${baseUrl}/api/v1/staff/bookings/${booking.id}`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                assert.equal(detail.status, 200);
+                assert.deepEqual(
+                    (await detail.json()).data.rooms.map((unit: { status: string }) => unit.status),
+                    ['CONFIRMED', 'CHECKED_IN'],
+                );
+                assert.equal((await operate(2, 'CHECK_OUT', 4)).status, 200);
+                const parent = () => db.booking.findUniqueOrThrow({ where: { id: booking.id } });
+                assert.equal((await parent()).status, 'CHECKED_IN');
+                assert.equal(
+                    await db.bookingNight.count({
+                        where: { bookingId: booking.id, roomPosition: 1, releasedAt: null },
+                    }),
+                    dates.length,
+                );
+                assert.equal(
+                    await db.bookingNight.count({
+                        where: { bookingId: booking.id, roomPosition: 2, releasedAt: null },
+                    }),
+                    0,
+                );
+                assert.equal((await operate(1, 'CHECK_IN', 5)).status, 200);
+                assert.equal((await operate(1, 'CHECK_OUT', 6)).status, 200);
+                assert.equal((await parent()).status, 'CHECKED_OUT');
+                assert.equal((await parent()).totalVnd, booking.totalVnd);
+                assert.equal(
+                    await db.bookingEvent.count({
+                        where: { bookingId: booking.id, eventType: 'BOOKING_ROOM_UPDATED' },
+                    }),
+                    6,
+                );
+            },
+        );
+        await context.test(
             'staff and Origin boundaries reject forged lifecycle writes and strict inputs',
             async () => {
                 const f = await fixture();

@@ -6,7 +6,7 @@ This document describes the implemented one-hotel system and marks future option
 
 ## 1 Scope and architecture decisions
 
-Serein is a modular monolith with a Vue SPA, Express API and PostgreSQL. It sells one room per booking, by room type, with pay-at-hotel confirmation. Staff manage the physical room and stay lifecycle after confirmation. Accepted agreements, inventory, authorization records, operation receipts and durable notification intent belong in PostgreSQL.
+Serein is a modular monolith with a Vue SPA, Express API and PostgreSQL. It sells up to four rooms of one or more room types per booking, with pay-at-hotel confirmation. Staff assign numbered rooms and record arrival and departure per unit. The reservation keeps one version and one payment total. Accepted agreements, inventory, authorization records, operation receipts and durable notification intent belong in PostgreSQL.
 
 The repository is a monorepo with independent root, frontend and backend npm installations/lockfiles. It does not use npm workspaces or separate repositories per application. Frontend and API are logical application containers; currently they ship together on one Render web service. A C4 container means a running application or datastore, not necessarily a Docker container.
 

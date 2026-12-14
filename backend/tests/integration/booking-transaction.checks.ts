@@ -101,7 +101,9 @@ export async function runBookingTransactionChecks(
                     await tx.bookingEvent.deleteMany({
                         where: { booking: { roomTypeId: f.room.id } },
                     });
-                    await tx.bookingNight.deleteMany({ where: { roomTypeId: f.room.id } });
+                    await tx.bookingNight.deleteMany({
+                        where: { booking: { roomTypeId: f.room.id } },
+                    });
                     await tx.bookingAgreement.deleteMany({
                         where: { booking: { roomTypeId: f.room.id } },
                     });
@@ -119,6 +121,10 @@ export async function runBookingTransactionChecks(
 
     async function assertCounts(f: Fixture, bookings: number) {
         assert.equal(await database.booking.count({ where: { roomTypeId: f.room.id } }), bookings);
+        assert.equal(
+            await database.bookingRoom.count({ where: { roomTypeId: f.room.id, position: 1 } }),
+            bookings,
+        );
         assert.equal(
             await database.bookingNight.count({ where: { roomTypeId: f.room.id } }),
             bookings * 2,
@@ -685,6 +691,11 @@ export async function runBookingTransactionChecks(
                         },
                     );
                     assert.equal(cancellation.status, 200);
+                    const unit = await database.bookingRoom.findUniqueOrThrow({
+                        where: { bookingId_position: { bookingId, position: 1 } },
+                    });
+                    assert.equal(unit.status, 'CANCELLED');
+                    assert.equal(unit.roomNameSnapshot, f.room.name);
                     assert.equal(
                         await database.bookingNight.count({
                             where: { bookingId, releasedAt: null },
@@ -694,6 +705,118 @@ export async function runBookingTransactionChecks(
                 } finally {
                     await unlink(mailbox).catch(() => undefined);
                 }
+            },
+        );
+
+        await withFixture(
+            'a mixed order keeps prices and capacity atomic across room types',
+            async (f) => {
+                const other = await fixture();
+                const { roomTypeId: _legacyRoom, ...original } = f.input;
+                const rooms = [
+                    { roomTypeId: f.room.id, quantity: 1 },
+                    { roomTypeId: other.room.id, quantity: 1 },
+                ];
+                const input = { ...original, rooms, guests: 5, reviewedTotalVnd: '6400000' };
+                await assert.rejects(
+                    first.createBooking(
+                        { ...input, rooms: [{ roomTypeId: f.room.id, quantity: 2 }] },
+                        randomUUID(),
+                    ),
+                    errorCode('ROOM_UNAVAILABLE'),
+                );
+                await assertCounts(f, 0);
+
+                const key = randomUUID();
+                const result = await first.createBooking(input, key);
+                assert.equal(result.totalVnd, '6400000');
+                assert.deepEqual(
+                    await second.createBooking({ ...input, rooms: [...rooms].reverse() }, key),
+                    result,
+                );
+                assert.equal(
+                    await database.bookingRoom.count({ where: { bookingId: result.bookingId } }),
+                    2,
+                );
+                assert.equal(
+                    await database.bookingNight.count({
+                        where: { bookingId: result.bookingId, releasedAt: null },
+                    }),
+                    4,
+                );
+                assert.equal(
+                    await database.outboxEvent.count({ where: { bookingId: result.bookingId } }),
+                    1,
+                );
+
+                const { createBookingAccessService } =
+                    await import('../../src/modules/bookings/booking-access.service.js');
+                const { createGuestBookingsService } =
+                    await import('../../src/modules/bookings/guest-bookings.service.js');
+                const access = createBookingAccessService(database);
+                const proof = await access.issueVerification(result.bookingId);
+                const session = await access.exchangeVerification(proof.token);
+                const guest = createGuestBookingsService(database);
+                assert.equal(
+                    (await guest.cancellationPreview(result.bookingId, session.token))
+                        .nightsToRelease,
+                    4,
+                );
+                assert.equal(
+                    (await guest.cancel(result.bookingId, session.token)).status,
+                    'CANCELLED',
+                );
+                assert.equal(
+                    (await guest.cancel(result.bookingId, session.token)).status,
+                    'CANCELLED',
+                );
+                assert.equal(
+                    await database.bookingNight.count({
+                        where: { bookingId: result.bookingId, releasedAt: null },
+                    }),
+                    0,
+                );
+                assert.equal(
+                    await database.bookingRoom.count({
+                        where: { bookingId: result.bookingId, status: 'CANCELLED' },
+                    }),
+                    2,
+                );
+                await database.bookingAccessGrant.deleteMany({
+                    where: { bookingId: result.bookingId },
+                });
+                await assert.rejects(
+                    first.createBooking(
+                        {
+                            ...input,
+                            rooms: [
+                                { ...rooms[1], guests: 4 },
+                                { ...rooms[0], guests: 1 },
+                            ],
+                        },
+                        randomUUID(),
+                    ),
+                    errorCode('ROOM_UNAVAILABLE'),
+                );
+                const reviewed = await first.createBooking(
+                    {
+                        ...input,
+                        rooms: [
+                            { ...rooms[0], guests: 2 },
+                            { ...rooms[1], guests: 3 },
+                        ],
+                    },
+                    randomUUID(),
+                );
+                const savedUnits = await database.bookingRoom.findMany({
+                    where: { bookingId: reviewed.bookingId },
+                    orderBy: { position: 'asc' },
+                    select: { roomTypeId: true, guestCount: true },
+                });
+                assert.deepEqual(savedUnits, [
+                    { roomTypeId: f.room.id, guestCount: 2 },
+                    { roomTypeId: other.room.id, guestCount: 3 },
+                ]);
             },
         );
 

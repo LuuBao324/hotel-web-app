@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { toCalendarDate } from '../../shared/utils/stay-dates.js';
 import type { StaffBookingsQuery } from './staff-bookings.schemas.js';
-import { agreementSnapshotSchema } from './booking-agreements.js';
+import { agreementSnapshotSchema, orderNightlyRates } from './booking-agreements.js';
 
 const summaryFields = {
     id: true,
@@ -13,6 +13,7 @@ const summaryFields = {
     guests: true,
     guestName: true,
     roomNameSnapshot: true,
+    _count: { select: { rooms: true } },
     totalVnd: true,
     currency: true,
 } satisfies Prisma.BookingSelect;
@@ -24,7 +25,8 @@ function summary(booking: Summary) {
         status: booking.status,
         guests: booking.guests,
         guestName: booking.guestName,
-        roomNameSnapshot: booking.roomNameSnapshot,
+        roomNameSnapshot:
+            booking._count.rooms > 1 ? `${booking._count.rooms} rooms` : booking.roomNameSnapshot,
         currency: booking.currency,
         checkIn: booking.checkIn.toISOString().slice(0, 10),
         checkOut: booking.checkOut.toISOString().slice(0, 10),
@@ -139,6 +141,21 @@ export function createStaffBookingsService(database: PrismaClient) {
                             version: true,
                             roomTypeId: true,
                             assignedRoom: { select: { id: true, number: true, floor: true } },
+                            rooms: {
+                                orderBy: { position: 'asc' },
+                                select: {
+                                    position: true,
+                                    roomNameSnapshot: true,
+                                    guestCount: true,
+                                    status: true,
+                                    checkedInAt: true,
+                                    checkedOutAt: true,
+                                    noShowAt: true,
+                                    assignedRoom: {
+                                        select: { id: true, number: true, floor: true },
+                                    },
+                                },
+                            },
                             checkedInAt: true,
                             checkedOutAt: true,
                             noShowAt: true,
@@ -175,27 +192,45 @@ export function createStaffBookingsService(database: PrismaClient) {
                             'BOOKING_NOT_FOUND',
                             'The requested booking does not exist.',
                         );
-                    const { nights, events, agreements, roomSubtotalVnd, ...details } = booking;
+                    const {
+                        nights,
+                        events,
+                        agreements,
+                        roomSubtotalVnd,
+                        _count,
+                        rooms,
+                        ...details
+                    } = booking;
                     return {
                         ...details,
                         ...summary(booking),
+                        ...(rooms.length > 1 ? { rooms } : {}),
                         roomSubtotalVnd: roomSubtotalVnd.toString(),
                         agreements: agreements.slice(0, 10).map((agreement) => ({
                             ...agreement,
                             snapshot: agreementSnapshotSchema.parse(agreement.snapshot),
                         })),
                         hasMoreAgreements: agreements.length > 10,
-                        nights: nights
-                            .filter(
-                                (night) =>
-                                    night.stayDate >= booking.checkIn &&
-                                    night.stayDate < booking.checkOut,
-                            )
-                            .map((night) => ({
-                                date: night.stayDate.toISOString().slice(0, 10),
-                                priceVnd: night.priceVnd,
-                                releasedAt: night.releasedAt,
-                            })),
+                        nights:
+                            _count.rooms > 1
+                                ? orderNightlyRates(nights, booking.checkIn, booking.checkOut).map(
+                                      (night) => ({
+                                          ...night,
+                                          priceVnd: Number(night.priceVnd),
+                                          releasedAt: booking.cancelledAt,
+                                      }),
+                                  )
+                                : nights
+                                      .filter(
+                                          (night) =>
+                                              night.stayDate >= booking.checkIn &&
+                                              night.stayDate < booking.checkOut,
+                                      )
+                                      .map((night) => ({
+                                          date: night.stayDate.toISOString().slice(0, 10),
+                                          priceVnd: night.priceVnd,
+                                          releasedAt: night.releasedAt,
+                                      })),
                         events: events.slice(0, 20),
                         hasMoreEvents: events.length > 20,
                     };

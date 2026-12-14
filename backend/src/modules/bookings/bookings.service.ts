@@ -40,12 +40,27 @@ function acknowledgement(booking: BookingAcknowledgement) {
     };
 }
 
-function digest(input: BookingInput): string {
+function normalizeRooms(input: BookingInput) {
+    const counts = new Map<number, number>();
+    const requested =
+        input.rooms ?? (input.roomTypeId ? [{ roomTypeId: input.roomTypeId, quantity: 1 }] : []);
+    for (const { roomTypeId, quantity } of requested)
+        counts.set(roomTypeId, (counts.get(roomTypeId) ?? 0) + quantity);
+    return [...counts]
+        .sort(([left], [right]) => left - right)
+        .map(([roomTypeId, quantity]) => ({ roomTypeId, quantity }));
+}
+
+function digest(input: BookingInput, selection: ReturnType<typeof normalizeRooms>): string {
+    const single = selection.length === 1 && selection[0].quantity === 1;
+    const roomOccupancy = input.rooms?.some((room) => room.guests !== undefined)
+        ? input.rooms
+        : undefined;
     return createHash('sha256')
         .update(
             JSON.stringify([
-                1,
-                input.roomTypeId,
+                roomOccupancy ? 3 : single ? 1 : 2,
+                roomOccupancy ?? (single ? selection[0].roomTypeId : selection),
                 input.checkIn,
                 input.checkOut,
                 input.guests,
@@ -82,6 +97,7 @@ export function createBookingService(
         input: BookingInput,
         key: string,
         requestDigest: string,
+        selection: ReturnType<typeof normalizeRooms>,
         ownerId?: string,
     ) {
         return database.$transaction(
@@ -125,45 +141,54 @@ export function createBookingService(
                 }
                 if (claimed !== 1) throw new Error('Incomplete persisted booking request.');
 
+                const typeIds = selection.map(({ roomTypeId }) => roomTypeId);
                 await tx.$queryRaw`
-                SELECT id FROM room_types WHERE id = ${input.roomTypeId} FOR SHARE`;
-                const room = await tx.roomType.findUnique({ where: { id: input.roomTypeId } });
-                if (!room || !room.isPublished || room.maxGuests < input.guests) unavailable();
+                    SELECT id FROM room_types WHERE id IN (${Prisma.join(typeIds)})
+                    ORDER BY id FOR SHARE`;
+                const types = await tx.roomType.findMany({
+                    where: { id: { in: typeIds }, isPublished: true },
+                });
+                if (types.length !== selection.length) unavailable();
+                const typesById = new Map(types.map((type) => [type.id, type]));
+                const capacity = selection.reduce(
+                    (sum, { roomTypeId, quantity }) =>
+                        sum + (typesById.get(roomTypeId)?.maxGuests ?? 0) * quantity,
+                    0,
+                );
+                if (capacity < input.guests) unavailable();
 
                 const arrival = toCalendarDate(input.checkIn);
                 const departure = toCalendarDate(input.checkOut);
                 const dates = getStayDates(input.checkIn, input.checkOut);
-                // All future cancellation/admin writers must take these same ordered locks.
-                await tx.$queryRaw`
-                SELECT room_type_id, stay_date FROM room_inventory_days
-                WHERE room_type_id = ${room.id} AND stay_date >= ${arrival}::date
-                    AND stay_date < ${departure}::date
-                ORDER BY room_type_id, stay_date FOR UPDATE`;
-                await tx.$queryRaw`
-                SELECT room_type_id, stay_date FROM room_daily_rates
-                WHERE room_type_id = ${room.id} AND stay_date >= ${arrival}::date
-                    AND stay_date < ${departure}::date
-                ORDER BY room_type_id, stay_date FOR UPDATE`;
-
                 const range = { gte: arrival, lt: departure };
+                await tx.$queryRaw`
+                    SELECT room_type_id, stay_date FROM room_inventory_days
+                    WHERE room_type_id IN (${Prisma.join(typeIds)}) AND stay_date >= ${arrival}::date
+                        AND stay_date < ${departure}::date
+                    ORDER BY room_type_id, stay_date FOR UPDATE`;
+                await tx.$queryRaw`
+                    SELECT room_type_id, stay_date FROM room_daily_rates
+                    WHERE room_type_id IN (${Prisma.join(typeIds)}) AND stay_date >= ${arrival}::date
+                        AND stay_date < ${departure}::date
+                    ORDER BY room_type_id, stay_date FOR UPDATE`;
+
                 const inventory = await tx.roomInventoryDay.findMany({
-                    where: { roomTypeId: room.id, stayDate: range },
-                    orderBy: { stayDate: 'asc' },
+                    where: { roomTypeId: { in: typeIds }, stayDate: range },
                 });
                 const rates = await tx.roomDailyRate.findMany({
-                    where: { roomTypeId: room.id, stayDate: range },
-                    orderBy: { stayDate: 'asc' },
+                    where: { roomTypeId: { in: typeIds }, stayDate: range },
+                    orderBy: [{ roomTypeId: 'asc' }, { stayDate: 'asc' }],
                 });
-                // Count AFTER the lock statements, with a fresh READ COMMITTED snapshot.
+                // Read fresh allocations after acquiring the same nightly locks as calendar edits and cancellations.
                 const allocations = await tx.bookingNight.groupBy({
-                    by: ['stayDate'],
-                    where: { roomTypeId: room.id, stayDate: range, releasedAt: null },
+                    by: ['roomTypeId', 'stayDate'],
+                    where: { roomTypeId: { in: typeIds }, stayDate: range, releasedAt: null },
                     _count: { _all: true },
                 });
-                const currentTime = await tx.$queryRaw<
+                const [currentTime] = await tx.$queryRaw<
                     [{ now: Date }]
                 >`SELECT clock_timestamp() AS now`;
-                if (input.checkIn < getPropertyDate(currentTime[0].now)) {
+                if (input.checkIn < getPropertyDate(currentTime.now)) {
                     throw new HttpError(
                         409,
                         'STAY_EXPIRED',
@@ -171,20 +196,51 @@ export function createBookingService(
                     );
                 }
                 const allocated = new Map(
-                    allocations.map((day) => [day.stayDate.getTime(), day._count._all]),
+                    allocations.map((day) => [
+                        `${day.roomTypeId}:${day.stayDate.getTime()}`,
+                        day._count._all,
+                    ]),
                 );
-                if (inventory.length !== dates.length || rates.length !== dates.length)
-                    unavailable();
-                for (const day of inventory) {
+                const availableUnits = selection.flatMap(({ roomTypeId, quantity }) => {
+                    const type = typesById.get(roomTypeId);
+                    const stock = inventory.filter((day) => day.roomTypeId === roomTypeId);
+                    const nightlyRates = rates.filter((rate) => rate.roomTypeId === roomTypeId);
                     if (
-                        day.stopSell ||
-                        day.allotment - day.blocked - (allocated.get(day.stayDate.getTime()) ?? 0) <
-                            1
-                    ) {
+                        !type ||
+                        stock.length !== dates.length ||
+                        nightlyRates.length !== dates.length ||
+                        stock.some(
+                            (day) =>
+                                day.stopSell ||
+                                day.allotment -
+                                    day.blocked -
+                                    (allocated.get(`${roomTypeId}:${day.stayDate.getTime()}`) ??
+                                        0) <
+                                    quantity,
+                        )
+                    )
                         unavailable();
-                    }
-                }
-                const total = calculateRoomSubtotal(rates);
+                    return Array.from({ length: quantity }, () => ({ type, nightlyRates }));
+                });
+                const occupancy = input.rooms?.some((room) => room.guests !== undefined)
+                    ? input.rooms
+                    : undefined;
+                const units = occupancy
+                    ? occupancy.map(({ roomTypeId, guests }) => {
+                          const unit = availableUnits.find(({ type }) => type.id === roomTypeId);
+                          if (!unit || guests === undefined || guests > unit.type.maxGuests)
+                              unavailable();
+                          return { ...unit, guests };
+                      })
+                    : availableUnits.map((unit) => ({
+                          ...unit,
+                          guests: availableUnits.length === 1 ? input.guests : null,
+                      }));
+                const [primaryRoom] = units;
+                const total = units.reduce(
+                    (sum, unit) => sum + calculateRoomSubtotal(unit.nightlyRates),
+                    0n,
+                );
                 if (input.reviewedPolicyVersion !== policySnapshot.version) {
                     throw new HttpError(
                         409,
@@ -204,20 +260,20 @@ export function createBookingService(
                         reference: `H-${randomUUID().replaceAll('-', '').slice(0, 24).toUpperCase()}`,
                         ownerId,
                         paymentChoice: input.paymentChoice,
-                        roomTypeId: room.id,
+                        roomTypeId: primaryRoom.type.id,
                         checkIn: arrival,
                         checkOut: departure,
                         guests: input.guests,
                         guestName: input.guest.name,
                         guestEmail: input.guest.email,
                         guestPhone: input.guest.phone,
-                        roomNameSnapshot: room.name,
+                        roomNameSnapshot: primaryRoom.type.name,
                         roomSubtotalVnd: total,
                         totalVnd: total,
                         currency: 'VND',
                         policySnapshot,
                         cancellationDeadlineAt: deadline,
-                        createdAt: currentTime[0].now,
+                        createdAt: currentTime.now,
                     },
                     select: acknowledgementSelect,
                 });
@@ -226,13 +282,34 @@ export function createBookingService(
                         where: { id: ownerId },
                         data: { name: input.guest.name, phone: input.guest.phone },
                     });
+                if (primaryRoom.guests !== null) {
+                    await tx.bookingRoom.update({
+                        where: { bookingId_position: { bookingId: booking.id, position: 1 } },
+                        data: { guestCount: primaryRoom.guests },
+                    });
+                }
+                if (units.length > 1) {
+                    await tx.bookingRoom.createMany({
+                        data: units.slice(1).map((unit, index) => ({
+                            bookingId: booking.id,
+                            position: index + 2,
+                            roomTypeId: unit.type.id,
+                            roomNameSnapshot: unit.type.name,
+                            guestCount: unit.guests,
+                            status: 'CONFIRMED',
+                        })),
+                    });
+                }
                 await tx.bookingNight.createMany({
-                    data: rates.map((rate) => ({
-                        bookingId: booking.id,
-                        stayDate: rate.stayDate,
-                        roomTypeId: room.id,
-                        priceVnd: rate.pricePerNight,
-                    })),
+                    data: units.flatMap((unit, index) =>
+                        unit.nightlyRates.map((rate) => ({
+                            bookingId: booking.id,
+                            roomPosition: index + 1,
+                            stayDate: rate.stayDate,
+                            roomTypeId: unit.type.id,
+                            priceVnd: rate.pricePerNight,
+                        })),
+                    ),
                 });
                 await ensureCurrentAgreement(tx, booking.id);
                 await tx.bookingEvent.create({
@@ -240,7 +317,7 @@ export function createBookingService(
                         bookingId: booking.id,
                         eventType: 'CREATED',
                         newStatus: 'CONFIRMED',
-                        createdAt: currentTime[0].now,
+                        createdAt: currentTime.now,
                     },
                 });
                 if (viewLinkSecret)
@@ -260,7 +337,7 @@ export function createBookingService(
                 );
                 await tx.idempotencyRequest.update({
                     where: { id: request.id },
-                    data: { bookingId: booking.id, completedAt: currentTime[0].now },
+                    data: { bookingId: booking.id, completedAt: currentTime.now },
                 });
                 return acknowledgement(booking);
             },
@@ -289,7 +366,8 @@ export function createBookingService(
                     'Provide valid booking details and an idempotency key.',
                 );
             }
-            const legacyDigest = digest(parsed.data);
+            const selection = normalizeRooms(parsed.data);
+            const legacyDigest = digest(parsed.data, selection);
             const requestDigest = ownerId
                 ? createHash('sha256')
                       .update(
@@ -303,7 +381,7 @@ export function createBookingService(
                 : legacyDigest;
             for (let attempt = 0; ; attempt++) {
                 try {
-                    return await allocate(parsed.data, key.data, requestDigest, ownerId);
+                    return await allocate(parsed.data, key.data, requestDigest, selection, ownerId);
                 } catch (error) {
                     if (
                         attempt < 2 &&

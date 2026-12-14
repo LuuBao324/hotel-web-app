@@ -7,6 +7,7 @@ export interface BookingOperation {
     expectedVersion: number;
     action: BookingAction;
     physicalRoomId?: number;
+    roomPosition?: number;
     reason: string;
 }
 export interface RoomOption {
@@ -86,10 +87,13 @@ async function request(token: string, path: string, body?: BookingOperation): Pr
     return result;
 }
 export const bookingOperationsApi = {
-    async rooms(token: string, id: string, cursor?: number) {
+    async rooms(token: string, id: string, cursor?: number, roomPosition?: number) {
+        const query = new URLSearchParams();
+        if (cursor !== undefined) query.set('cursor', String(cursor));
+        if (roomPosition !== undefined) query.set('roomPosition', String(roomPosition));
         const result = await request(
             token,
-            `/${encodeURIComponent(id)}/room-options${cursor ? `?cursor=${cursor}` : ''}`,
+            `/${encodeURIComponent(id)}/room-options${query.size ? '?' + query : ''}`,
         );
         if (
             !record(result) ||
@@ -146,6 +150,7 @@ export const bookingOperationsApi = {
         if (
             receipt.bookingId !== id ||
             receipt.operationId !== operation.operationId ||
+            receipt.roomPosition !== operation.roomPosition ||
             receipt.action !== operation.action ||
             !isBookingStatus(receipt.status) ||
             receipt.version !== operation.expectedVersion + 1 ||

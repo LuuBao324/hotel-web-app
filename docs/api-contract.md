@@ -344,3 +344,13 @@ My reservations uses a one-day HttpOnly session. Checkout requires the configure
 | POST   | /booking-email/codes/exchange      | Verify the code once and issue email-scoped access.                           |
 | POST   | /booking-email/reservations        | List reservations for a verified email.                                       |
 | POST   | /booking-email/reservations/access | Exchange verified email access for an existing booking-management capability. |
+
+### Phase 2 group availability
+
+`GET /api/v1/availability` accepts an optional `rooms` query parameter from 1 to 4. With more than one room, the API checks whether the highest-capacity combination available across the entire stay can fit the party. It returns candidate room types, per-room rates and the available count for each type. A given combination still needs validation, and the search creates no allocation. Omitting the parameter preserves the original single-room response.
+
+### Phase 2 group checkout
+
+The existing booking creation endpoint accepts either a single roomTypeId or a rooms array of room type IDs and quantities. The total quantity is limited to four. All nights use the same dates. Repeat equivalent mixed selections with the same Idempotency-Key to receive the original receipt. A successful order stores per-unit prices and one confirmation intent. Group cancellation releases all nights together. For a multi-room reservation, staff detail returns an ordered rooms array. Fetch physical room options with the roomPosition query and include the same roomPosition in assignment, unassignment, check-in and checkout requests. Operation receipts report that room’s status and the new order version. Staff can reuse the operation ID with the same input to retrieve its original receipt. The first check-in starts the reservation and the last checkout closes it. Date changes and no-show actions currently apply to single-room bookings.
+
+For bookings from the room cart, each line includes one room and its guest count. When assigned occupancy is supplied, all lines require it, each count must fit its room and the counts must sum to the order guest count. Room order and guest assignments are stored with the accepted multi-room snapshot.

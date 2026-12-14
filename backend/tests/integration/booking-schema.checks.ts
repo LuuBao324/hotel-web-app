@@ -324,7 +324,7 @@ export async function runBookingSchemaChecks(context: TestContext, pool: Pool): 
             'DELETE FROM bookings WHERE id = $1',
             [f.bookingId],
             '23001',
-            'booking_nights_booking_fkey',
+            'booking_nights_order_fkey',
         );
         await expectConstraint(
             db,

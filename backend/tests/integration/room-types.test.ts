@@ -545,6 +545,26 @@ test('availability requires every night and sums dated rates without a catalogue
             stay: { checkIn, checkOut, guests: 5, nights: 3, currency: 'VND' },
         });
 
+        const groupUrl = `${baseUrl}/api/v1/availability?checkIn=${checkIn}&checkOut=${checkOut}`;
+        const group = await fetch(groupUrl + '&guests=5&rooms=2');
+        assert.equal(group.status, 200);
+        const groupResult = await group.json();
+        assert.equal(groupResult.stay.rooms, 2);
+        assert.ok(
+            groupResult.data.some(
+                (entry: { roomType: { id: number } }) => entry.roomType.id === cheaper.id,
+            ),
+        );
+        assert.ok(
+            groupResult.data.some(
+                (entry: { roomType: { maxGuests: number } }) => entry.roomType.maxGuests === 1,
+            ),
+        );
+        const insufficientCapacity = await fetch(groupUrl + '&guests=20&rooms=2');
+        assert.equal(insufficientCapacity.status, 200);
+        assert.deepEqual((await insufficientCapacity.json()).data, []);
+        assert.equal((await fetch(groupUrl + '&guests=5&rooms=5')).status, 422);
+
         const missingDay = addCalendarDays(checkOut, 100);
         const outsideHorizon = await fetch(
             `${baseUrl}/api/v1/availability?checkIn=${missingDay}&checkOut=${addCalendarDays(missingDay, 1)}`,

@@ -35,6 +35,16 @@ export function formatVnd(amount: number): string {
     return new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(amount);
 }
 
+export function roomCountFromQuery(value: unknown, fallback: number): number {
+    return typeof value === 'string' && /^[1-4]$/.test(value) ? Number(value) : fallback;
+}
+
+export function roomTypeIdFromQuery(value: unknown): number | null {
+    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
+}
+
 export function stayFromQuery(query: Record<string, unknown>): StayQuery | null {
     const { checkIn, checkOut, guests } = query;
     if (typeof checkIn !== 'string' || typeof checkOut !== 'string' || typeof guests !== 'string')

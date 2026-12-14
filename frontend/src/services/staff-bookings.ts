@@ -24,13 +24,25 @@ export interface BookingEvent {
         | 'CHECKED_OUT'
         | 'NO_SHOW'
         | 'STAY_CHANGED'
-        | 'OWNER_LINKED';
+        | 'OWNER_LINKED'
+        | 'BOOKING_ROOM_UPDATED';
     previousStatus: BookingStatus | null;
     newStatus: BookingStatus;
     reason: string | null;
     createdAt: string;
 }
+export interface StaffBookingRoom {
+    position: number;
+    roomNameSnapshot: string;
+    guestCount: number | null;
+    status: BookingStatus;
+    assignedRoom: { id: number; number: string; floor: number } | null;
+    checkedInAt: string | null;
+    checkedOutAt: string | null;
+    noShowAt: string | null;
+}
 export interface StaffBookingDetail extends StaffBooking {
+    rooms?: StaffBookingRoom[];
     version: number;
     roomTypeId: number;
     assignedRoom: { id: number; number: string; floor: number } | null;
@@ -114,10 +126,39 @@ function summary(value: unknown): value is StaffBooking {
         value.currency === 'VND'
     );
 }
+function groupRooms(value: unknown): boolean {
+    return (
+        value === undefined ||
+        (Array.isArray(value) &&
+            value.length >= 2 &&
+            value.length <= 4 &&
+            value.every(
+                (unit, index) =>
+                    record(unit) &&
+                    unit.position === index + 1 &&
+                    typeof unit.roomNameSnapshot === 'string' &&
+                    status(unit.status) &&
+                    (unit.guestCount === null ||
+                        (Number.isInteger(unit.guestCount) &&
+                            Number(unit.guestCount) >= 1 &&
+                            Number(unit.guestCount) <= 20)) &&
+                    (unit.assignedRoom === null ||
+                        (record(unit.assignedRoom) &&
+                            Number.isSafeInteger(unit.assignedRoom.id) &&
+                            Number(unit.assignedRoom.id) > 0 &&
+                            typeof unit.assignedRoom.number === 'string' &&
+                            Number.isInteger(unit.assignedRoom.floor))) &&
+                    [unit.checkedInAt, unit.checkedOutAt, unit.noShowAt].every(
+                        (value) => value === null || timestamp(value),
+                    ),
+            ))
+    );
+}
 function detail(value: unknown): value is StaffBookingDetail {
     return (
         summary(value) &&
         record(value) &&
+        groupRooms(value.rooms) &&
         typeof value.version === 'number' &&
         Number.isSafeInteger(value.version) &&
         value.version > 0 &&
@@ -185,6 +226,7 @@ function detail(value: unknown): value is StaffBookingDetail {
                     'NO_SHOW',
                     'STAY_CHANGED',
                     'OWNER_LINKED',
+                    'BOOKING_ROOM_UPDATED',
                 ].some((type) => type === event.eventType) &&
                 (event.previousStatus === null || status(event.previousStatus)) &&
                 status(event.newStatus) &&
