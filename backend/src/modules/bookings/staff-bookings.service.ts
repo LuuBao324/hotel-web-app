@@ -68,8 +68,11 @@ export function createStaffBookingsService(database: PrismaClient) {
                     JOIN room_types r ON r.id = i.room_type_id AND r.is_published = true
                     JOIN room_daily_rates rates ON rates.room_type_id = i.room_type_id AND rates.stay_date = i.stay_date
                     LEFT JOIN (
-                        SELECT room_type_id, COUNT(*)::integer AS reserved FROM booking_nights
-                        WHERE stay_date = ${day}::date AND released_at IS NULL GROUP BY room_type_id
+                        SELECT n.room_type_id, COUNT(*)::integer AS reserved FROM booking_nights n
+                        JOIN bookings b ON b.id = n.booking_id
+                        WHERE n.stay_date = ${day}::date AND n.released_at IS NULL
+                          AND (b.hold_expires_at IS NULL OR b.hold_expires_at > ${clock.instant})
+                        GROUP BY n.room_type_id
                     ) n ON n.room_type_id = i.room_type_id
                     WHERE i.stay_date = ${day}::date AND i.stop_sell = false`;
                     const rows = await tx.booking.findMany({

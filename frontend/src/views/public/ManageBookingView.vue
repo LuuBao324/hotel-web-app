@@ -308,7 +308,6 @@ async function requestLink() {
                     tabindex="-1"
                     :key="state.booking.id"
                     :read="session.paymentSummary"
-                    :start="session.startPayment"
                     :cancelled="state.booking.status === 'CANCELLED'"
                     :disabled="state.busy"
                 />

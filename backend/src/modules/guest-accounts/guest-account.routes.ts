@@ -177,7 +177,7 @@ export function createGuestAccountRouter() {
     router.get('/reservations', async (req, res) => {
         const guest = await requireGuest(req);
         const rows = await prisma.booking.findMany({
-            where: { ownerId: guest.id },
+            where: { ownerId: guest.id, status: { not: 'PENDING_PAYMENT' } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             select: {
                 id: true,

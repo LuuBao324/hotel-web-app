@@ -369,14 +369,14 @@ Daily prices can remain existing `INTEGER` amounts with explicit upper bounds. P
 
 The service validates that nightly rows cover exactly `[check_in, check_out)`, match capacity, sum to the accepted subtotal, and match the snapshotted total rules. These cross-row rules require the booking transaction; ordinary row checks cannot enforce them. PostgreSQL documents the scope of [check constraints](https://www.postgresql.org/docs/18/ddl-constraints.html).
 
-Status transitions are `CONFIRMED -> CANCELLED`. Creation commits directly as `CONFIRMED`; there is no pending hold or payment state. Staff check-in, checkout, no-show, date amendments, and partial cancellation are later increments. Neither public nor admin APIs accept arbitrary status patches.
+Pay at hotel commits as `CONFIRMED`. VNPAY checkout commits as `PENDING_PAYMENT` with `hold_expires_at` and a linked checkout attempt. An on-time verified IPN confirms the order and clears the expiry. Failed or elapsed holds remain in payment history. Staff stay actions and cancellation use explicit endpoints; partial cancellation remains outside the current scope.
 
 The first booking price contains only the sum of nightly rates, with no extra charge lines. A different current total from the guest's reviewed total returns `PRICE_CHANGED` and requires another review. The client value is a comparison input, never the amount charged. Policy snapshots include a version and readable terms. Demo policy `demo-flexible-v1` sets the free-cancellation deadline to 18:00 Asia/Ho_Chi_Minh on the day before arrival; staff and local-preview guest cancellation enforce the saved deadline through the same transaction service. Production taxes and commercial terms require a separate decision.
 
 ## 4 Inventory authority and indexes
 
 ```text
-Allocated(type, date) = count(booking_nights where released_at IS NULL)
+Allocated(type, date) = count(unreleased booking nights without a hold or with hold_expires_at > database clock)
 Available(type, date) = allotment - blocked - Allocated(type, date)
 ```
 

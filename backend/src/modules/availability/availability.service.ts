@@ -1,5 +1,6 @@
 import { prisma } from '../../config/database.js';
 import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
+import { activeBookingNights, inventoryTime } from '../bookings/booking-inventory.js';
 import type { AvailabilityQuery } from './availability.schemas.js';
 
 export async function searchAvailability(query: AvailabilityQuery) {
@@ -8,8 +9,9 @@ export async function searchAvailability(query: AvailabilityQuery) {
 
     // Nested reads use one consistent snapshot; searches do not acquire inventory holds.
     const rooms = await prisma.$transaction(
-        (transaction) =>
-            transaction.roomType.findMany({
+        async (transaction) => {
+            const active = activeBookingNights(await inventoryTime(transaction));
+            return transaction.roomType.findMany({
                 where: {
                     isPublished: true,
                     ...(query.rooms && query.rooms > 1 ? {} : { maxGuests: { gte: query.guests } }),
@@ -27,7 +29,7 @@ export async function searchAvailability(query: AvailabilityQuery) {
                             allotment: true,
                             blocked: true,
                             stopSell: true,
-                            _count: { select: { bookingNights: { where: { releasedAt: null } } } },
+                            _count: { select: { bookingNights: { where: active } } },
                         },
                     },
                     dailyRates: {
@@ -35,7 +37,8 @@ export async function searchAvailability(query: AvailabilityQuery) {
                         orderBy: { stayDate: 'asc' },
                     },
                 },
-            }),
+            });
+        },
         { isolationLevel: 'RepeatableRead' },
     );
 

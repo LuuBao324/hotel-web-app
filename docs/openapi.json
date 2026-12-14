@@ -489,7 +489,7 @@
                 "operationId": "createBooking",
                 "tags": ["Public booking"],
                 "summary": "Confirm a pay-at-hotel booking",
-                "description": "Confirm one order of up to four rooms with shared dates and sufficient combined capacity. Provide roomTypeId for one room or rooms for a selection. Allocation and the accepted total are atomic. A Google session is optional. Existing VNPAY sandbox checkout requires sign-in.",
+                "description": "Accept one to four rooms with shared dates and one order total. Pay at hotel confirms immediately. VNPAY Sandbox creates a 15-minute hold and redirect link. A Google session is optional.",
                 "security": [
                     {},
                     {
@@ -514,7 +514,14 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/components/schemas/BookingReceipt"
+                                            "oneOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/BookingReceipt"
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/CheckoutReceipt"
+                                                }
+                                            ]
                                         }
                                     },
                                     "required": ["data"],
@@ -2028,7 +2035,8 @@
                                 "CANCELLED",
                                 "CHECKED_IN",
                                 "CHECKED_OUT",
-                                "NO_SHOW"
+                                "NO_SHOW",
+                                "PENDING_PAYMENT"
                             ]
                         }
                     },
@@ -4409,7 +4417,8 @@
                         }
                     }
                 },
-                "x-ui-features": ["staff-bookings:payments"]
+                "x-ui-features": ["vnpay-ipn:legacy-attempts"],
+                "deprecated": true
             }
         },
         "/bookings/{id}/payments": {
@@ -4588,11 +4597,8 @@
                     }
                 },
                 "x-feature-gate": "GUEST_VERIFICATION_ENABLED with valid management capability; VNPAY creation also requires VNPAY_SANDBOX_ENABLED and merchant configuration.",
-                "x-ui-features": [
-                    "manage-booking:payments",
-                    "owned-stay:guest-account",
-                    "booking-email:recovery"
-                ]
+                "x-ui-features": ["vnpay-ipn:legacy-attempts"],
+                "deprecated": true
             }
         },
         "/payments/vnpay/ipn": {
@@ -4600,7 +4606,7 @@
                 "operationId": "receiveVnpaySandboxIpn",
                 "tags": ["Payments"],
                 "summary": "Verify and record sandbox provider notification",
-                "description": "Provider authentication is HMAC-SHA512 over canonical sorted decoded vnp_ parameters. Verify checksum first, merchant, attempt, multiplied amount and transaction identity. Duplicate callbacks return 02. Late or changed-booking success is preserved with review flag. No real ledger entry or inventory change occurs. Disabled sandbox returns 503; processing failures return 5xx so the provider may retry.",
+                "description": "Verify the signed VNPAY merchant, attempt, amount and transaction identity. An on-time checkout success confirms the reservation and queues its email. An expired checkout stays unconfirmed and a signed late success is retained for review. Replaying a checkout IPN returns the same acknowledgement. Legacy sandbox attempts remain supported.",
                 "security": [],
                 "responses": {
                     "200": {
@@ -4713,7 +4719,7 @@
                 "operationId": "returnVnpaySandbox",
                 "tags": ["Payments"],
                 "summary": "Redirect to an informational sandbox return screen",
-                "description": "Redirects to the fixed same-origin /payment-result. A valid signed return adds only the attempt UUID as a fragment to correlate the checkout tab with the authorized booking tab. Return never settles payment.",
+                "description": "Redirects to the fixed same-origin /payment-result. A valid signed return carries only the attempt UUID in the fragment. IPN controls settlement.",
                 "security": [],
                 "responses": {
                     "303": {
@@ -5809,6 +5815,80 @@
                 "x-user-stories": ["US-04"],
                 "x-ui-features": ["booking-email:recovery"]
             }
+        },
+        "/payments/vnpay/checkouts/{id}": {
+            "get": {
+                "operationId": "getVnpayCheckoutStatus",
+                "tags": ["Payments"],
+                "summary": "Read checkout payment status",
+                "description": "Read the outcome using the opaque checkout attempt UUID. Effective expiry uses the PostgreSQL clock.",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Checkout state only. No booking, guest or payment amount is returned.",
+                        "headers": {
+                            "X-Request-Id": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "description": "Request correlation ID."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["status", "requiresReview"],
+                                            "additionalProperties": false,
+                                            "properties": {
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "PENDING",
+                                                        "SUCCEEDED",
+                                                        "FAILED",
+                                                        "EXPIRED"
+                                                    ]
+                                                },
+                                                "requiresReview": {
+                                                    "type": "boolean"
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": ["data"],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown checkout attempt."
+                    },
+                    "422": {
+                        "description": "Invalid attempt ID."
+                    }
+                },
+                "x-user-stories": ["US-22"],
+                "x-roles": [],
+                "x-web-origin-required": false,
+                "x-ui-features": ["checkout:confirm", "payment-result:return"]
+            }
         }
     },
     "components": {
@@ -6344,7 +6424,14 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"]
+                        "enum": [
+                            "CONFIRMED",
+                            "CANCELLED",
+                            "CHECKED_IN",
+                            "CHECKED_OUT",
+                            "NO_SHOW",
+                            "PENDING_PAYMENT"
+                        ]
                     },
                     "checkIn": {
                         "type": "string",
@@ -6461,7 +6548,14 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"]
+                        "enum": [
+                            "CONFIRMED",
+                            "CANCELLED",
+                            "CHECKED_IN",
+                            "CHECKED_OUT",
+                            "NO_SHOW",
+                            "PENDING_PAYMENT"
+                        ]
                     },
                     "canCancel": {
                         "type": "boolean"
@@ -7041,7 +7135,14 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"]
+                        "enum": [
+                            "CONFIRMED",
+                            "CANCELLED",
+                            "CHECKED_IN",
+                            "CHECKED_OUT",
+                            "NO_SHOW",
+                            "PENDING_PAYMENT"
+                        ]
                     },
                     "checkIn": {
                         "type": "string",
@@ -7389,7 +7490,14 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"]
+                        "enum": [
+                            "CONFIRMED",
+                            "CANCELLED",
+                            "CHECKED_IN",
+                            "CHECKED_OUT",
+                            "NO_SHOW",
+                            "PENDING_PAYMENT"
+                        ]
                     },
                     "checkIn": {
                         "type": "string",
@@ -7591,7 +7699,8 @@
                                         "CANCELLED",
                                         "CHECKED_IN",
                                         "CHECKED_OUT",
-                                        "NO_SHOW"
+                                        "NO_SHOW",
+                                        "PENDING_PAYMENT"
                                     ]
                                 },
                                 "assignedRoom": {
@@ -8700,6 +8809,56 @@
                 },
                 "required": ["RspCode", "Message"],
                 "additionalProperties": false
+            },
+            "CheckoutReceipt": {
+                "type": "object",
+                "properties": {
+                    "bookingId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "reference": {
+                        "type": "string",
+                        "pattern": "^H-[0-9A-F]{24}$"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": ["PENDING_PAYMENT"]
+                    },
+                    "totalVnd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,13})$",
+                        "description": "Exact whole VND decimal string."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": ["VND"]
+                    },
+                    "attemptId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "paymentUrl": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "required": [
+                    "bookingId",
+                    "reference",
+                    "status",
+                    "totalVnd",
+                    "currency",
+                    "attemptId",
+                    "expiresAt",
+                    "paymentUrl"
+                ],
+                "additionalProperties": false,
+                "description": "Original checkout receipt for a 15-minute stock hold. Read checkout status before resuming the payment."
             }
         },
         "responses": {
@@ -9019,7 +9178,7 @@
                 {
                     "id": "confirm",
                     "label": "Guest fields, confirmation and unknown-result retry",
-                    "operationIds": ["createBooking"],
+                    "operationIds": ["createBooking", "getVnpayCheckoutStatus"],
                     "userStories": ["US-03"]
                 },
                 {
@@ -9076,8 +9235,8 @@
                 },
                 {
                     "id": "payments",
-                    "label": "Verified payment summary, sandbox checkout and explicit status refresh",
-                    "operationIds": ["getGuestPayments", "createGuestSandboxPayment"],
+                    "label": "Verified payment summary with status refresh",
+                    "operationIds": ["getGuestPayments"],
                     "userStories": ["US-22"]
                 }
             ]
@@ -9320,8 +9479,7 @@
                     "operationIds": [
                         "getStaffPayments",
                         "recordStaffCollection",
-                        "recordStaffRefund",
-                        "createStaffSandboxPayment"
+                        "recordStaffRefund"
                     ],
                     "userStories": ["US-21", "US-22"]
                 }
@@ -9423,8 +9581,8 @@
             "features": [
                 {
                     "id": "return",
-                    "label": "Return result from the authorized booking tab after server verification",
-                    "operationIds": ["returnVnpaySandbox"],
+                    "label": "Return from VNPAY and read the server-confirmed checkout status",
+                    "operationIds": ["returnVnpaySandbox", "getVnpayCheckoutStatus"],
                     "userStories": ["US-22"]
                 }
             ]
@@ -9438,6 +9596,12 @@
                     "id": "notification",
                     "label": "Authenticated provider-to-server sandbox notification",
                     "operationIds": ["receiveVnpaySandboxIpn"],
+                    "userStories": ["US-22"]
+                },
+                {
+                    "id": "legacy-attempts",
+                    "label": "Compatibility routes for already confirmed sandbox bookings",
+                    "operationIds": ["createGuestSandboxPayment", "createStaffSandboxPayment"],
                     "userStories": ["US-22"]
                 }
             ]
@@ -9477,8 +9641,7 @@
                         "getGuestBooking",
                         "previewGuestCancellation",
                         "cancelGuestBooking",
-                        "getGuestPayments",
-                        "createGuestSandboxPayment"
+                        "getGuestPayments"
                     ],
                     "userStories": ["US-23"]
                 }
@@ -9502,8 +9665,7 @@
                         "getGuestBooking",
                         "previewGuestCancellation",
                         "cancelGuestBooking",
-                        "getGuestPayments",
-                        "createGuestSandboxPayment"
+                        "getGuestPayments"
                     ],
                     "userStories": ["US-04"]
                 }

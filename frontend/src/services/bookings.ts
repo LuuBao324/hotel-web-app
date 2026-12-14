@@ -1,4 +1,5 @@
 import type { StayQuery } from '../types/availability';
+import { readPaymentResult, type PaymentResult } from './payment-result-channel.ts';
 
 export interface BookingPolicy {
     version: string;
@@ -25,6 +26,49 @@ export interface BookingReceipt {
     status: 'CONFIRMED';
     totalVnd: string;
     currency: 'VND';
+}
+
+export type CheckoutReceipt = Omit<BookingReceipt, 'status'> & {
+    status: 'PENDING_PAYMENT';
+    attemptId: string;
+    paymentUrl: string;
+    expiresAt: string;
+};
+
+export function isCheckoutReceipt(value: unknown): value is CheckoutReceipt {
+    if (
+        !isRecord(value) ||
+        value.status !== 'PENDING_PAYMENT' ||
+        !isReceipt({ ...value, status: 'CONFIRMED' }) ||
+        typeof value.attemptId !== 'string' ||
+        typeof value.expiresAt !== 'string' ||
+        !Number.isFinite(Date.parse(value.expiresAt)) ||
+        typeof value.paymentUrl !== 'string'
+    )
+        return false;
+    try {
+        const url = new URL(value.paymentUrl);
+        return (
+            url.origin === 'https://sandbox.vnpayment.vn' &&
+            url.pathname === '/paymentv2/vpcpay.html' &&
+            !url.username &&
+            !url.password
+        );
+    } catch {
+        return false;
+    }
+}
+
+export async function fetchCheckoutStatus(attemptId: string): Promise<PaymentResult | null> {
+    const response = await fetch(
+        `/api/v1/payments/vnpay/checkouts/${encodeURIComponent(attemptId)}`,
+        {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(8000),
+        },
+    );
+    const body: unknown = await response.json();
+    return response.ok && isRecord(body) ? readPaymentResult(body.data) : null;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -94,7 +138,10 @@ const messages: Record<string, string> = {
         'This request could not be matched safely. Please do not submit a new booking.',
 };
 
-export async function submitBooking(input: BookingInput, key: string): Promise<BookingReceipt> {
+export async function submitBooking(
+    input: BookingInput,
+    key: string,
+): Promise<BookingReceipt | CheckoutReceipt> {
     try {
         const response = await fetch('/api/v1/bookings', {
             method: 'POST',
@@ -104,7 +151,8 @@ export async function submitBooking(input: BookingInput, key: string): Promise<B
             cache: 'no-store',
         });
         const body: unknown = await response.json();
-        if (response.ok && isRecord(body) && isReceipt(body.data)) return body.data;
+        if (response.ok && isRecord(body) && (isReceipt(body.data) || isCheckoutReceipt(body.data)))
+            return body.data;
         if (!response.ok && isRecord(body) && typeof body.code === 'string') {
             const definitive =
                 response.status >= 400 &&

@@ -44,6 +44,7 @@ const bookingService = createBookingService(
     bookingPolicy,
     env.NOTIFICATION_CHANNEL,
     env.GUEST_VERIFICATION_SECRET ?? env.STAFF_JWT_SECRET,
+    vnpayConfig,
 );
 const bookingController = createBookingController(bookingService);
 const bookingRouter = createBookingRoute(
@@ -98,7 +99,10 @@ if (env.CHAT_ENABLED) {
 app.use('/api/v1/booking-email', createBookingEmailRouter());
 app.use('/api/v1/guest', createGuestAccountRouter());
 app.use('/api/v1/bookings', bookingRouter);
-app.use('/api/v1/payments', createPaymentsRouter(prisma, vnpayConfig, env.WEB_ORIGIN));
+app.use(
+    '/api/v1/payments',
+    createPaymentsRouter(prisma, vnpayConfig, env.WEB_ORIGIN, env.NOTIFICATION_CHANNEL),
+);
 app.use(
     '/api/v1/staff/physical-rooms',
     createPhysicalRoomsRouter(prisma, identityService, env.WEB_ORIGIN),

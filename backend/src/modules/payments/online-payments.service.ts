@@ -1,11 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import {
+    Prisma,
+    type NotificationChannel,
+    type PrismaClient,
+} from '../../generated/prisma/client.js';
 import { z } from 'zod';
 import { HttpError } from '../../shared/errors/http-error.js';
 import {
     authorizeBookingManagement,
     lockAndAuthorizeBookingManagement,
 } from '../bookings/booking-access.service.js';
+import { inventoryTime } from '../bookings/booking-inventory.js';
+import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import {
     decodeVnpayReference,
@@ -23,13 +29,35 @@ export const onlinePaymentInput = z
     .strict();
 type OnlineInput = z.infer<typeof onlinePaymentInput>;
 type Actor = { kind: 'STAFF'; staffId: string } | { kind: 'GUEST'; token: string };
-export function createOnlinePaymentsService(database: PrismaClient, config: VnpayConfig | null) {
+export function createOnlinePaymentsService(
+    database: PrismaClient,
+    config: VnpayConfig | null,
+    notificationChannel: NotificationChannel = 'LOCAL',
+) {
     function configured(): VnpayConfig {
         if (!config)
             throw new HttpError(503, 'VNPAY_NOT_CONFIGURED', 'VNPAY Sandbox is not configured.');
         return config;
     }
     return {
+        async checkoutStatus(id: string) {
+            return database.$transaction(async (tx) => {
+                const attempt = await tx.paymentAttempt.findUnique({
+                    where: { id, isCheckout: true },
+                    select: { status: true, expiresAt: true, requiresReview: true },
+                });
+                if (!attempt)
+                    throw new HttpError(404, 'CHECKOUT_NOT_FOUND', 'Checkout does not exist.');
+                return {
+                    status:
+                        attempt.status === 'PENDING' &&
+                        attempt.expiresAt <= (await inventoryTime(tx))
+                            ? 'EXPIRED'
+                            : attempt.status,
+                    requiresReview: attempt.requiresReview,
+                };
+            });
+        },
         async guestSummary(id: string, token: string) {
             return database.$transaction(
                 async (tx) => {
@@ -54,7 +82,11 @@ export function createOnlinePaymentsService(database: PrismaClient, config: Vnpa
                     });
                     const sandboxPaid = attempts.reduce(
                         (sum, attempt) =>
-                            sum + (attempt.status === 'SUCCEEDED' ? attempt.amountVnd : 0n),
+                            sum +
+                            (attempt.status === 'SUCCEEDED' &&
+                            !(attempt.isCheckout && attempt.requiresReview)
+                                ? attempt.amountVnd
+                                : 0n),
                         0n,
                     );
                     const remaining = booking.totalVnd - paid - sandboxPaid;
@@ -187,7 +219,11 @@ export function createOnlinePaymentsService(database: PrismaClient, config: Vnpa
                     );
                     const sandboxPaid = attempts.reduce(
                         (sum, attempt) =>
-                            sum + (attempt.status === 'SUCCEEDED' ? attempt.amountVnd : 0n),
+                            sum +
+                            (attempt.status === 'SUCCEEDED' &&
+                            !(attempt.isCheckout && attempt.requiresReview)
+                                ? attempt.amountVnd
+                                : 0n),
                         0n,
                     );
                     const remaining = booking.totalVnd - paid - sandboxPaid;
@@ -240,12 +276,20 @@ export function createOnlinePaymentsService(database: PrismaClient, config: Vnpa
             if (!attemptId) return { RspCode: '97', Message: 'Invalid reference' };
             const locator = await database.paymentAttempt.findUnique({
                 where: { id: attemptId },
-                select: { bookingId: true },
+                select: { bookingId: true, isCheckout: true },
             });
             if (!locator) return { RspCode: '01', Message: 'Order not found' };
             return database.$transaction(
                 async (tx) => {
                     await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
+                    if (locator.isCheckout) {
+                        const units = await tx.bookingRoom.findMany({
+                            where: { bookingId: locator.bookingId },
+                            select: { roomTypeId: true },
+                        });
+                        const types = [...new Set(units.map((unit) => unit.roomTypeId))];
+                        await tx.$queryRaw`SELECT id FROM room_types WHERE id IN (${Prisma.join(types)}) ORDER BY id FOR SHARE`;
+                    }
                     await tx.$queryRaw`SELECT id FROM bookings WHERE id=${locator.bookingId}::uuid FOR UPDATE`;
                     const attempt = await tx.paymentAttempt.findUniqueOrThrow({
                         where: { id: attemptId },
@@ -263,7 +307,9 @@ export function createOnlinePaymentsService(database: PrismaClient, config: Vnpa
                         .update(values.vnp_SecureHash.toLowerCase())
                         .digest('hex');
                     if (attempt.callbackDigest === digest)
-                        return { RspCode: '02', Message: 'Order already confirmed' };
+                        return attempt.isCheckout
+                            ? { RspCode: '00', Message: 'Confirm success' }
+                            : { RspCode: '02', Message: 'Order already confirmed' };
                     if (attempt.status === 'SUCCEEDED') {
                         await tx.paymentAttempt.update({
                             where: { id: attempt.id },
@@ -274,6 +320,104 @@ export function createOnlinePaymentsService(database: PrismaClient, config: Vnpa
                     const booking = await tx.booking.findUniqueOrThrow({
                         where: { id: locator.bookingId },
                     });
+                    if (attempt.isCheckout) {
+                        await tx.$queryRaw`SELECT i.room_type_id, i.stay_date
+                            FROM room_inventory_days i
+                            WHERE EXISTS (SELECT 1 FROM booking_nights n
+                                WHERE n.booking_id = ${booking.id}::uuid
+                                  AND n.room_type_id = i.room_type_id AND n.stay_date = i.stay_date)
+                            ORDER BY i.room_type_id, i.stay_date FOR UPDATE`;
+                        if (success) {
+                            // Serialize claims to a provider transaction number across reservations.
+                            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${values.vnp_TransactionNo}, 421))`;
+                            const previous = await tx.paymentAttempt.findUnique({
+                                where: { providerTransactionId: values.vnp_TransactionNo },
+                            });
+                            if (previous && previous.id !== attempt.id) {
+                                await tx.paymentAttempt.update({
+                                    where: { id: attempt.id },
+                                    data: { requiresReview: true },
+                                });
+                                return { RspCode: '99', Message: 'Transaction already assigned' };
+                            }
+                        }
+                        const now = await inventoryTime(tx);
+                        const [inventory] = await tx.$queryRaw<[{ available: boolean }]>`
+                            WITH held AS (
+                                SELECT room_type_id, stay_date, count(*) AS quantity
+                                FROM booking_nights
+                                WHERE booking_id = ${booking.id}::uuid AND released_at IS NULL
+                                GROUP BY room_type_id, stay_date
+                            )
+                            SELECT NOT EXISTS (
+                                SELECT 1 FROM held
+                                JOIN room_inventory_days i USING (room_type_id, stay_date)
+                                WHERE i.allotment - i.blocked < held.quantity + (
+                                    SELECT count(*) FROM booking_nights n
+                                    JOIN bookings b ON b.id = n.booking_id
+                                    WHERE n.room_type_id = held.room_type_id
+                                      AND n.stay_date = held.stay_date
+                                      AND n.booking_id <> ${booking.id}::uuid
+                                      AND n.released_at IS NULL
+                                      AND (b.hold_expires_at IS NULL OR b.hold_expires_at > ${now})
+                                )
+                            ) AS available`;
+                        const active =
+                            !attempt.requiresReview &&
+                            attempt.status === 'PENDING' &&
+                            booking.status === 'PENDING_PAYMENT' &&
+                            booking.holdExpiresAt !== null &&
+                            booking.holdExpiresAt > now &&
+                            attempt.expiresAt > now &&
+                            inventory.available;
+                        await tx.paymentAttempt.update({
+                            where: { id: attempt.id },
+                            data: {
+                                status: success ? 'SUCCEEDED' : 'FAILED',
+                                responseCode: values.vnp_ResponseCode,
+                                callbackDigest: digest,
+                                resolvedAt: now,
+                                requiresReview: attempt.requiresReview || (success && !active),
+                                ...(success
+                                    ? { providerTransactionId: values.vnp_TransactionNo }
+                                    : {}),
+                            },
+                        });
+                        if (success && active) {
+                            await tx.booking.update({
+                                where: { id: booking.id },
+                                data: {
+                                    status: 'CONFIRMED',
+                                    holdExpiresAt: null,
+                                    version: { increment: 1 },
+                                },
+                            });
+                            await tx.bookingRoom.updateMany({
+                                where: { bookingId: booking.id },
+                                data: { status: 'CONFIRMED' },
+                            });
+                            await tx.bookingEvent.create({
+                                data: {
+                                    bookingId: booking.id,
+                                    eventType: 'CREATED',
+                                    newStatus: 'CONFIRMED',
+                                    createdAt: now,
+                                },
+                            });
+                            await enqueueBookingNotification(
+                                tx,
+                                booking.id,
+                                'BOOKING_CONFIRMED',
+                                notificationChannel,
+                            );
+                        } else if (!success && active) {
+                            await tx.booking.update({
+                                where: { id: booking.id },
+                                data: { holdExpiresAt: now },
+                            });
+                        }
+                        return { RspCode: '00', Message: 'Confirm success' };
+                    }
                     const entries = await tx.bookingPayment.findMany({
                         where: { bookingId: locator.bookingId },
                         select: { kind: true, amountVnd: true },

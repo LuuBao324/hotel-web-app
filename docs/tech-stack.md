@@ -108,7 +108,7 @@ PostgreSQL booking row locks, immutable ledger entries and saved retry receipts.
 VNPAY Sandbox uses Node crypto HMAC-SHA512 and native URL handling, without a new
 SDK, Redis or queue. Startup validates opt-in sandbox merchant configuration.
 Only the fixed sandbox host is supported; IPN verifies signed data and records
-sandbox results separately from real money. See [payments](payments.md).
+sandbox results separately from real money. PostgreSQL owns the 15-minute checkout hold and enforces settlement against the same inventory locks used by booking creation. See [payments](payments.md).
 
 ## Dependency security maintenance
 

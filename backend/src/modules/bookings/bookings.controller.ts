@@ -2,7 +2,6 @@ import type { Request, Response } from 'express';
 import type { createBookingService } from './bookings.service.js';
 
 import { currentGuest, contactSchema } from '../guest-accounts/guest-account.routes.js';
-import { vnpayConfig } from '../../config/env.js';
 import { bookingInputSchema } from './bookings.schemas.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 type BookingService = ReturnType<typeof createBookingService>;
@@ -30,13 +29,7 @@ export function createBookingController(bookingService: BookingService) {
                     'VALIDATION_ERROR',
                     'Provide your name, contact number and email.',
                 );
-            if (parsed.data.paymentChoice === 'ONLINE_SANDBOX' && (!vnpayConfig || !guest))
-                throw new HttpError(
-                    409,
-                    'PAYMENT_UNAVAILABLE',
-                    'Online sandbox checkout is unavailable.',
-                );
-            const result = await bookingService.createBooking(parsed.data, key, guest?.id);
+            const result = await bookingService.createBooking(parsed.data, key, guest?.id, req.ip);
 
             res.setHeader('Cache-Control', `no-store`);
             res.status(201).json({ data: result });

@@ -310,6 +310,7 @@ void load();
                                     <option value="CHECKED_IN">Checked in</option>
                                     <option value="CHECKED_OUT">Checked out</option>
                                     <option value="NO_SHOW">No-show</option>
+                                    <option value="PENDING_PAYMENT">Awaiting payment</option>
                                 </select></label
                             >
                             <label
@@ -497,7 +498,9 @@ void load();
                                         >{{ amount(selected.totalVnd) }} <small>VND</small></strong
                                     >
                                 </div>
-                                <span>Pay at the hotel</span>
+                                <span v-if="selected.status === 'PENDING_PAYMENT'"
+                                    >Awaiting online payment</span
+                                >
                             </div>
                             <h3>Nightly breakdown</h3>
                             <ul class="booking-night-list">
@@ -531,7 +534,11 @@ void load();
                             </button>
                         </div>
                         <div v-show="detailTab === 'operations'" class="booking-detail-panel">
-                            <template v-if="selected.rooms">
+                            <p v-if="selected.status === 'PENDING_PAYMENT'">
+                                Room operations open after online payment is confirmed. See Payments
+                                for the attempt status.
+                            </p>
+                            <template v-else-if="selected.rooms">
                                 <StaffBookingOperations
                                     v-for="unit in selected.rooms"
                                     :key="`${selected.id}-${selected.version}-${unit.position}`"

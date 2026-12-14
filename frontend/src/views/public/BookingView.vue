@@ -6,6 +6,8 @@ import {
     BookingRequestError,
     fetchBookingPolicy,
     submitBooking,
+    fetchCheckoutStatus,
+    type CheckoutReceipt,
     type BookingPolicy,
     type BookingReceipt,
 } from '../../services/bookings';
@@ -175,7 +177,7 @@ async function updateStay(query: StayQuery, count: number): Promise<void> {
 }
 const policy = ref<BookingPolicy | null>(null);
 const pending = ref<BookingAttempt | null>(null);
-const receipt = ref<BookingReceipt | null>(null);
+const receipt = ref<BookingReceipt | CheckoutReceipt | null>(null);
 const confirmedStay = ref<BookingSummary | null>(null);
 const stay = computed(() => stayFromQuery(route.query));
 const cartKey = computed(() =>
@@ -212,7 +214,7 @@ function restoreSavedBooking(): void {
         const saved = readSavedBooking(props.profile?.id);
         if (saved?.status === 'pending') pending.value = saved.attempt;
         if (
-            saved?.status === 'confirmed' &&
+            (saved?.status === 'confirmed' || saved?.status === 'checkout') &&
             saved.summary.roomTypeId === roomId.value &&
             (saved.summary.roomCount === undefined ||
                 saved.summary.roomCount === (group.value ? roomCount.value : 1)) &&
@@ -411,19 +413,16 @@ async function confirmBooking(): Promise<void> {
         guest.phone = '';
         try {
             saveBooking(
-                { status: 'confirmed', receipt: result, summary: confirmedStay.value },
+                result.status === 'PENDING_PAYMENT'
+                    ? { status: 'checkout', receipt: result, summary: confirmedStay.value }
+                    : { status: 'confirmed', receipt: result, summary: confirmedStay.value },
                 props.profile?.id,
             );
         } catch {
             // If storage fails, the original persisted key still makes a reload safe to replay.
         }
         pending.value = null;
-        if (props.profile && attempt.input.paymentChoice === 'ONLINE_SANDBOX')
-            await router.push({
-                name: 'owned-reservation',
-                params: { id: result.bookingId },
-                hash: '#payment',
-            });
+        if (result.status === 'PENDING_PAYMENT') await openCheckout(result);
     } catch (failure: unknown) {
         error.value = failure instanceof Error ? failure.message : 'Please retry this request.';
         if (failure instanceof BookingRequestError && failure.definitive) {
@@ -439,6 +438,19 @@ async function confirmBooking(): Promise<void> {
     } finally {
         submitting.value = false;
     }
+}
+
+async function openCheckout(result: CheckoutReceipt) {
+    const latest = await fetchCheckoutStatus(result.attemptId).catch(() => null);
+    if (!latest) {
+        error.value = 'Payment status is temporarily unavailable. Try again to continue.';
+        return;
+    }
+    if (latest.status === 'PENDING' && !latest.requiresReview) {
+        window.location.assign(result.paymentUrl);
+        return;
+    }
+    await router.push({ name: 'payment-result', hash: `#attempt=${result.attemptId}` });
 }
 
 function startAnotherStay(): void {
@@ -466,6 +478,27 @@ function startAnotherStay(): void {
                 The saved request is unavailable. Please keep this tab and any booking reference.
                 Booking cannot continue safely in this browser session.
             </p>
+        </section>
+        <section
+            v-else-if="receipt?.status === 'PENDING_PAYMENT'"
+            class="confirmation-panel"
+            aria-labelledby="checkout-hold-title"
+        >
+            <p class="eyebrow">VNPAY SANDBOX</p>
+            <h1 id="checkout-hold-title">Continue to <em>payment.</em></h1>
+            <p>
+                Your rooms are held until {{ deadline(receipt.expiresAt) }} hotel time. A
+                confirmation email follows successful payment.
+            </p>
+            <p v-if="error" class="checkout-error" role="alert">{{ error }}</p>
+            <button
+                type="button"
+                class="button button-dark"
+                :disabled="submitting"
+                @click="openCheckout(receipt)"
+            >
+                Continue to VNPAY
+            </button>
         </section>
         <section
             v-else-if="receipt"
@@ -843,8 +876,8 @@ function startAnotherStay(): void {
                                 />Pay online with VNPAY (sandbox)</label
                             >
                             <p v-if="paymentChoice === 'ONLINE_SANDBOX'">
-                                Your room will be confirmed first. Continue to the test payment from
-                                your reservation.
+                                We hold your rooms for 15 minutes while you complete the test
+                                payment.
                             </p>
                         </fieldset>
                         <div v-if="summaryPolicy" class="checkout-policy">
@@ -871,13 +904,9 @@ function startAnotherStay(): void {
                             {{
                                 paymentChoice === 'HOTEL'
                                     ? 'Confirm stay and pay at the hotel'
-                                    : 'Confirm stay and continue to payment'
+                                    : 'Hold rooms and continue to VNPAY'
                             }}
                         </button>
-                        <p class="checkout-note">
-                            Your room is allocated only when confirmation succeeds. No card details
-                            are needed.
-                        </p>
                     </form>
                 </section>
             </div>

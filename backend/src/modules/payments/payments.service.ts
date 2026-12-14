@@ -53,7 +53,11 @@ export function createPaymentsService(database: PrismaClient, onlineAvailable = 
                     });
                     const sandboxPaid = attempts.reduce(
                         (sum, attempt) =>
-                            sum + (attempt.status === 'SUCCEEDED' ? attempt.amountVnd : 0n),
+                            sum +
+                            (attempt.status === 'SUCCEEDED' &&
+                            !(attempt.isCheckout && attempt.requiresReview)
+                                ? attempt.amountVnd
+                                : 0n),
                         0n,
                     );
                     return {

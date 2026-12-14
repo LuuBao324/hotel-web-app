@@ -47,6 +47,12 @@ export function createOnlinePaymentsController(
             const { id, token } = guestBookingCredentials(req);
             res.json({ data: await service.guestSummary(id, token) });
         },
+        async checkoutStatus(req: Request, res: Response) {
+            const params = paymentParams.safeParse(req.params);
+            if (!params.success)
+                throw new HttpError(422, 'VALIDATION_ERROR', 'Use a valid checkout attempt ID.');
+            res.json({ data: await service.checkoutStatus(params.data.id) });
+        },
         async ipn(req: Request, res: Response) {
             res.json(await service.ipn(req.query));
         },

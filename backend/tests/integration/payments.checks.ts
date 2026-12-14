@@ -8,6 +8,13 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { createPaymentsService } from '../../src/modules/payments/payments.service.js';
 import { createOnlinePaymentsService } from '../../src/modules/payments/online-payments.service.js';
 import { createPaymentsRouter } from '../../src/modules/payments/payments.routes.js';
+import { createBookingService } from '../../src/modules/bookings/bookings.service.js';
+import { bookingPolicy } from '../../src/modules/bookings/booking-policy.js';
+import {
+    addCalendarDays,
+    getPropertyDate,
+    toCalendarDate,
+} from '../../src/shared/utils/stay-dates.js';
 import {
     vnpaySignature,
     verifyVnpayQuery,
@@ -131,6 +138,109 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
             },
             body: JSON.stringify(body),
         });
+    await context.test(
+        'online checkout holds stock, confirms once by IPN and makes late success reviewable',
+        async () => {
+            await db.roomType.update({ where: { id: type.id }, data: { isPublished: true } });
+            const service = createBookingService(db, bookingPolicy, 'LOCAL', secret, config);
+            const checkIn = addCalendarDays(getPropertyDate(), 29);
+            const checkOut = addCalendarDays(checkIn, 1);
+            const stayDate = toCalendarDate(checkIn);
+            await db.roomInventoryDay.create({
+                data: { roomTypeId: type.id, stayDate, allotment: 1 },
+            });
+            await db.roomDailyRate.create({
+                data: { roomTypeId: type.id, stayDate, pricePerNight: 1000000 },
+            });
+            const request = {
+                roomTypeId: type.id,
+                checkIn,
+                checkOut,
+                guests: 1,
+                guest: {
+                    name: 'Fictional Checkout Guest',
+                    email: 'checkout@example.test',
+                    phone: '+84000000000',
+                },
+                reviewedTotalVnd: '1000000',
+                reviewedPolicyVersion: bookingPolicy.version,
+                paymentChoice: 'ONLINE_SANDBOX',
+            };
+            const key = randomUUID();
+            const held = await service.createBooking(request, key);
+            assert.equal(held.status, 'PENDING_PAYMENT');
+            if (held.status !== 'PENDING_PAYMENT') assert.fail('Expected checkout receipt');
+            assert.deepEqual(await service.createBooking(request, key), held);
+            assert.equal(await db.outboxEvent.count({ where: { bookingId: held.bookingId } }), 0);
+            assert.equal(await db.bookingEvent.count({ where: { bookingId: held.bookingId } }), 0);
+            assert.deepEqual(await online.checkoutStatus(held.attemptId), {
+                status: 'PENDING',
+                requiresReview: false,
+            });
+            await assert.rejects(
+                service.createBooking({ ...request, paymentChoice: 'HOTEL' }, randomUUID()),
+                { code: 'ROOM_UNAVAILABLE' },
+            );
+            const firstIPN = callback(held.attemptId, '1000000', '562199911');
+            const onTime = await online.ipn(firstIPN);
+            assert.equal(onTime.RspCode, '00');
+            assert.deepEqual(await online.ipn(firstIPN), onTime);
+            assert.equal(
+                (await db.booking.findUniqueOrThrow({ where: { id: held.bookingId } })).status,
+                'CONFIRMED',
+            );
+            assert.equal(
+                await db.outboxEvent.count({
+                    where: { bookingId: held.bookingId, eventType: 'BOOKING_CONFIRMED' },
+                }),
+                1,
+            );
+            assert.equal(
+                await db.bookingPayment.count({ where: { bookingId: held.bookingId } }),
+                0,
+            );
+
+            const secondDate = toCalendarDate(checkOut);
+            await db.roomInventoryDay.create({
+                data: { roomTypeId: type.id, stayDate: secondDate, allotment: 1 },
+            });
+            await db.roomDailyRate.create({
+                data: { roomTypeId: type.id, stayDate: secondDate, pricePerNight: 1000000 },
+            });
+            const next = { ...request, checkIn: checkOut, checkOut: addCalendarDays(checkOut, 1) };
+            const expired = await service.createBooking(next, randomUUID());
+            if (expired.status !== 'PENDING_PAYMENT') assert.fail('Expected checkout receipt');
+            await db.$executeRaw`UPDATE bookings SET hold_expires_at = created_at - interval '1 minute' WHERE id = ${expired.bookingId}::uuid`;
+            await db.$executeRaw`UPDATE payment_attempts
+                SET created_at = created_at - interval '16 minutes', expires_at = created_at - interval '1 minute'
+                WHERE id = ${expired.attemptId}::uuid`;
+            assert.deepEqual(await online.checkoutStatus(expired.attemptId), {
+                status: 'EXPIRED',
+                requiresReview: false,
+            });
+            const replacement = await service.createBooking(
+                { ...next, paymentChoice: 'HOTEL' },
+                randomUUID(),
+            );
+            assert.equal(replacement.status, 'CONFIRMED');
+            const lateIPN = callback(expired.attemptId, '1000000', '562199912');
+            const late = await online.ipn(lateIPN);
+            assert.equal(late.RspCode, '00');
+            assert.deepEqual(await online.ipn(lateIPN), late);
+            assert.deepEqual(await online.checkoutStatus(expired.attemptId), {
+                status: 'SUCCEEDED',
+                requiresReview: true,
+            });
+            assert.equal(
+                (await db.booking.findUniqueOrThrow({ where: { id: expired.bookingId } })).status,
+                'PENDING_PAYMENT',
+            );
+            assert.equal(
+                await db.outboxEvent.count({ where: { bookingId: expired.bookingId } }),
+                0,
+            );
+        },
+    );
     await context.test(
         'staff collection, partial balances, replay and immutable ledger',
         async () => {
@@ -462,6 +572,17 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
                 );
                 assert.equal(ipn.headers.get('cache-control'), 'no-store');
                 assert.equal((await ipn.json()).RspCode, '00');
+                const settledCheckout = await db.paymentAttempt.findFirstOrThrow({
+                    where: { isCheckout: true, status: 'SUCCEEDED', requiresReview: false },
+                });
+                const status = await fetch(
+                    `http://127.0.0.1:${address.port}/payments/vnpay/checkouts/${settledCheckout.id}`,
+                );
+                assert.equal(status.status, 200);
+                assert.equal(status.headers.get('cache-control'), 'no-store');
+                assert.deepEqual(await status.json(), {
+                    data: { status: 'SUCCEEDED', requiresReview: false },
+                });
             } finally {
                 await new Promise<void>((resolve, reject) =>
                     server.close((error) => (error ? reject(error) : resolve())),

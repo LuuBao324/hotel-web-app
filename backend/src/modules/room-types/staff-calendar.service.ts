@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
+import { activeBookingNights, inventoryTime } from '../bookings/booking-inventory.js';
 import type { CalendarRange, CalendarUpdate } from './staff-calendar.schemas.js';
 
 async function readCalendar(tx: Prisma.TransactionClient, id: number, range: CalendarRange) {
@@ -19,7 +20,7 @@ async function readCalendar(tx: Prisma.TransactionClient, id: number, range: Cal
     const rates = await tx.roomDailyRate.findMany({ where });
     const allocations = await tx.bookingNight.groupBy({
         by: ['stayDate'],
-        where: { ...where, releasedAt: null },
+        where: { ...where, ...activeBookingNights(await inventoryTime(tx)) },
         _count: { _all: true },
     });
     return {
@@ -100,7 +101,7 @@ export function createStaffCalendarService(database: PrismaClient) {
                         where: {
                             roomTypeId: id,
                             stayDate: { gte: start, lt: end },
-                            releasedAt: null,
+                            ...activeBookingNights(await inventoryTime(tx)),
                         },
                         _count: { _all: true },
                     });

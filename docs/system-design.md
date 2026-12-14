@@ -38,7 +38,7 @@ flowchart LR
     Hosting -->|Runs the application| Hotel
 ```
 
-VNPAY Sandbox is an opt-in external test collaborator. Guest accounts, real online payment providers, external PMS/channel managers are outside the current system. The opt-in assistant uses OpenAI or Gemini for question classification. RAG and conversational booking are future work.
+VNPAY Sandbox is an opt-in external test collaborator. Google guest accounts support optional sign-in and booking ownership. Real online payment providers and external PMS/channel managers are outside the current system. The opt-in assistant uses OpenAI or Gemini for question classification. RAG and conversational booking are future work.
 
 ## 3 Container diagram: applications and datastores
 
@@ -226,18 +226,7 @@ RAG remains planned. A future knowledge module may retrieve approved published h
 ## Payment module
 
 `modules/payments` owns immutable real-fund records and sandbox checkout attempts.
-Staff and verified guest booking routes delegate to its services; provider IPN
-uses a separate public route authenticated by HMAC, not a browser session.
-Collections/refund records serialize on the booking row and increment its reviewed
-version; sandbox callbacks serialize on the same row without changing inventory
-or real collections. The return route redirects to `/payment-result`; a valid signature permits an attempt UUID fragment for tab correlation. IPN owns settlement. No hold/queue/service is introduced.
-The provider boundary remains the fixed VNPAY Sandbox endpoint; real activation,
-provider refunds and invoices are outside this increment. See [payments](payments.md).
-
-Booking confirmation passes its reference through navigation state and keeps the just-entered email in memory for prefill. Management authorization
-still requires a one-time verification exchange scoped to that booking.
-The guest page refreshes pending sandbox status when the original tab regains
-focus. The return screen requests status over a same-origin BroadcastChannel scoped to the attempt; the original authorized tab reads PostgreSQL-backed status through the existing API. The channel carries only the status and review flag.
+The staff ledger records actual funds and serializes writes on the booking row. Online checkout persists a pending booking, priced room-nights and attempt in one database transaction. Availability, calendar edits and date-change quotes count holds only through their PostgreSQL expiry. A verified IPN serializes with other sales on the same inventory rows. An on-time success promotes the booking and queues its confirmation email. A late success is retained for staff review. The browser return reads the narrow attempt outcome. See [payments](payments.md).
 
 ## Guest AI assistant
 

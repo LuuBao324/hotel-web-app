@@ -2,6 +2,8 @@
 
 **Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.
 
+**Phase 3 implemented locally.** VNPAY checkout holds all room-nights for 15 minutes. PostgreSQL evaluates expiry; a valid on-time IPN confirms the order and queues one email. Late successes require staff review. Pay at hotel confirms immediately, and staff can still record actual funds. Local Compose applied both migrations. Automated tests use signed fictional callbacks. Live provider acceptance requires a configured local sandbox and a publicly reachable IPN.
+
 **Room-level staff operations implemented locally.** Staff can assign, unassign, check in and check out each booked room. The first check-in starts the reservation; the final checkout closes it. The integration suite verified assignment conflicts within one order, stable replay and release scoped to the departing room. All 247 backend and 104 frontend tests passed. Local Compose applied both migrations and the health endpoint returned HTTP 200. Authenticated browser acceptance remains open.
 
 **Balanced date field.** The closed date-range control now fills its available width with equal check-in and check-out columns. The browser verified both columns and text fit at 390px, 670px and 1440px.

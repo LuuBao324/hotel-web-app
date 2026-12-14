@@ -1,10 +1,12 @@
 import {
     isPolicy,
+    isCheckoutReceipt,
     isReceipt,
     isRecord,
     type BookingInput,
     type BookingPolicy,
     type BookingReceipt,
+    type CheckoutReceipt,
 } from './bookings.ts';
 
 export interface BookingAttempt {
@@ -51,7 +53,8 @@ function isSummary(value: unknown): value is BookingSummary {
 
 export type SavedBooking =
     | { status: 'pending'; attempt: BookingAttempt }
-    | { status: 'confirmed'; receipt: BookingReceipt; summary: BookingSummary };
+    | { status: 'confirmed'; receipt: BookingReceipt; summary: BookingSummary }
+    | { status: 'checkout'; receipt: CheckoutReceipt; summary: BookingSummary };
 
 const storageKey = 'serein.booking-attempt.v1';
 
@@ -144,6 +147,13 @@ export function readSavedBooking(ownerId?: string): SavedBooking | null {
     ) {
         return { status: 'confirmed', receipt: value.receipt, summary: value.summary };
     }
+    if (
+        isRecord(value) &&
+        value.status === 'checkout' &&
+        isCheckoutReceipt(value.receipt) &&
+        isSummary(value.summary)
+    )
+        return { status: 'checkout', receipt: value.receipt, summary: value.summary };
     throw new Error('The saved request could not be read safely.');
 }
 
@@ -156,4 +166,24 @@ export function saveBooking(value: SavedBooking, ownerId?: string): void {
 
 export function clearSavedBooking(ownerId?: string): void {
     sessionStorage.removeItem(ownerId ? storageKey + '.' + ownerId : storageKey);
+}
+
+export function discardCheckout(attemptId: string): void {
+    for (const key of Object.keys(sessionStorage)) {
+        if (key !== storageKey && !key.startsWith(storageKey + '.')) continue;
+        const raw = sessionStorage.getItem(key);
+        if (!raw) continue;
+        try {
+            const saved: unknown = JSON.parse(raw);
+            if (
+                isRecord(saved) &&
+                saved.status === 'checkout' &&
+                isCheckoutReceipt(saved.receipt) &&
+                saved.receipt.attemptId === attemptId
+            )
+                sessionStorage.removeItem(key);
+        } catch {
+            // Leave unreadable booking records for checkout's existing recovery flow.
+        }
+    }
 }
