@@ -662,9 +662,7 @@ function startAnotherStay(): void {
                                     }}
                                 </p>
                                 <p v-if="selectedRooms[position - 1]">
-                                    {{
-                                        formatVnd(selectedRooms[position - 1].entry.roomSubtotal)
-                                    }}
+                                    {{ formatVnd(selectedRooms[position - 1].entry.roomSubtotal) }}
                                     VND
                                 </p>
                             </div>
