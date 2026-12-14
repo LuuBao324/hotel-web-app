@@ -538,7 +538,11 @@ export async function runBookingTransactionChecks(
             async (f) => {
                 const input = {
                     ...f.input,
-                    guest: { ...f.input.guest, email: randomUUID() + '@example.test' },
+                    guest: {
+                        ...f.input.guest,
+                        name: 'Guest <Example>',
+                        email: randomUUID() + '@example.test',
+                    },
                     reviewedPolicyVersion: bookingPolicy.version,
                 };
                 const post = (path: string, body: object, key?: string) =>
@@ -565,6 +569,8 @@ export async function runBookingTransactionChecks(
                 const message = await loadNotificationMessage(database, event);
                 const link = /#view=([A-Za-z0-9_-]{43})/.exec(message.text);
                 assert.ok(link);
+                assert.ok(message.html?.includes('Guest &lt;Example&gt;'));
+                assert.ok(message.html.includes(`#view=${link[1]}`));
                 for (let index = 0; index < 2; index++) {
                     const view = await post('booking-email/view', { token: link[1] });
                     assert.equal(view.status, 200);
@@ -591,6 +597,8 @@ export async function runBookingTransactionChecks(
                     const local = JSON.parse(await readFile(mailbox, 'utf8'));
                     const code = /\b[0-9]{6}\b/.exec(local.text)?.[0];
                     assert.ok(code);
+                    assert.ok(local.html.includes('BOOKING ACCESS CODE'));
+                    assert.ok(local.html.includes(`>${code}</p>`));
                     await database.bookingEmailChallenge.update({
                         where: { id: challengeId },
                         data: { expiresAt: new Date(0) },

@@ -101,6 +101,7 @@ export async function runResendChecks(context: TestContext, database: PrismaClie
         'HTTP delivery uses a stable key and persists provider acceptance before outbox acknowledgement',
         async () => {
             const { event, message } = await fixture();
+            message.html = '<p>Fictional accepted agreement.</p>';
             const claim = await store.claim('RESEND', event.id);
             assert.ok(claim);
             const providerId = randomUUID();
@@ -119,6 +120,7 @@ export async function runResendChecks(context: TestContext, database: PrismaClie
                     to: [message.to],
                     subject: message.subject,
                     text: message.text,
+                    html: message.html,
                 });
                 return Response.json({ id: providerId });
             };
@@ -150,7 +152,8 @@ export async function runResendChecks(context: TestContext, database: PrismaClie
             assert.ok(claim);
             let calls = 0;
             const providerId = randomUUID();
-            const deliver = createResendDelivery(database, config, async () => {
+            const deliver = createResendDelivery(database, config, async (_url, options) => {
+                assert.equal(Object.hasOwn(JSON.parse(String(options?.body)), 'html'), false);
                 calls++;
                 if (calls === 1) throw Error('Private response recipient@example.test');
                 return Response.json({ id: providerId });
@@ -173,7 +176,10 @@ export async function runResendChecks(context: TestContext, database: PrismaClie
                 { code: 'PROVIDER_CONFIG_CHANGED' },
             );
             assert.equal(calls, 1);
-            await deliver(message, { leaseToken: claim.leaseToken });
+            await deliver(
+                { ...message, html: '<p>New visual design after deployment.</p>' },
+                { leaseToken: claim.leaseToken },
+            );
             assert.equal(calls, 2);
             const uncertain = await fixture();
             const uncertainClaim = await store.claim('RESEND', uncertain.event.id);

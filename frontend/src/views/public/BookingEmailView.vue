@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
+import EmailCodeInput from '../../components/ui/EmailCodeInput.vue';
 import ManageBookingView from './ManageBookingView.vue';
 import type { GuestAccess } from '../../services/guest-booking-api';
 import {
@@ -23,6 +24,7 @@ const busy = ref(false),
 const stay = ref<EmailStay>(),
     rows = ref<EmailStay[]>([]);
 const credentials = ref<GuestAccess>();
+const codeInput = ref<InstanceType<typeof EmailCodeInput>>();
 let recoveryToken = '';
 async function run(work: () => Promise<void>) {
     if (busy.value) return;
@@ -43,8 +45,11 @@ async function send() {
         );
         code.value = '';
     });
+    await nextTick();
+    codeInput.value?.focus();
 }
 async function verify() {
+    if (code.value.length !== 6 && !recoveryToken) return;
     await run(async () => {
         if (!recoveryToken) recoveryToken = await exchangeCode(challenge.value, code.value);
         if (stay.value)
@@ -143,20 +148,13 @@ onMounted(() => {
                 </div>
                 <button class="button button-dark" type="submit">Send a code</button>
             </form>
-            <form v-if="challenge && !verified" @submit.prevent="verify">
-                <p>Enter the six-digit code from your email. The code expires after 10 minutes.</p>
-                <div class="guest-fields">
-                    <label
-                        >Email code<input
-                            v-model="code"
-                            autocomplete="one-time-code"
-                            inputmode="numeric"
-                            pattern="[0-9]{6}"
-                            maxlength="6"
-                            required
-                    /></label>
-                </div>
-                <button class="button button-dark" :disabled="busy" type="submit">
+            <form v-if="challenge && !verified" class="email-code-form" @submit.prevent="verify">
+                <EmailCodeInput ref="codeInput" v-model="code" :disabled="busy" />
+                <button
+                    class="button button-dark"
+                    :disabled="busy || code.length !== 6"
+                    type="submit"
+                >
                     Verify code
                 </button>
             </form>
@@ -175,3 +173,16 @@ onMounted(() => {
         </section>
     </main>
 </template>
+
+<style scoped>
+.email-code-form {
+    display: grid;
+    gap: 1.25rem;
+    margin: 1.5rem 0;
+    justify-items: start;
+}
+
+.email-code-form > fieldset {
+    width: 100%;
+}
+</style>

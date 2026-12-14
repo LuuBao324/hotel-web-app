@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.
+
 **Room-level staff operations implemented locally.** Staff can assign, unassign, check in and check out each booked room. The first check-in starts the reservation; the final checkout closes it. The integration suite verified assignment conflicts within one order, stable replay and release scoped to the departing room. All 247 backend and 104 frontend tests passed. Local Compose applied both migrations and the health endpoint returned HTTP 200. Authenticated browser acceptance remains open.
 
 **Balanced date field.** The closed date-range control now fills its available width with equal check-in and check-out columns. The browser verified both columns and text fit at 390px, 670px and 1440px.

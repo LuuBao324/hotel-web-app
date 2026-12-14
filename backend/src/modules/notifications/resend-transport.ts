@@ -6,6 +6,7 @@ export interface ResendPayload {
     to: string[];
     subject: string;
     text: string;
+    html?: string;
 }
 
 export async function sendResendEmail(

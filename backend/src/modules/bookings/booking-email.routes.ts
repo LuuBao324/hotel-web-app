@@ -11,6 +11,7 @@ import { currentGuest } from '../guest-accounts/guest-account.routes.js';
 import { createLocalMailbox } from '../notifications/local-mailbox.js';
 import { readResendConfig } from '../notifications/resend.config.js';
 import { sendResendEmail } from '../notifications/resend-transport.js';
+import { bookingCodeEmail } from '../notifications/booking-email-template.js';
 import { hashBookingCredential } from './booking-view-token.js';
 
 const email = z
@@ -148,6 +149,7 @@ export function createBookingEmailRouter() {
             to: address,
             subject: 'Serein Saigon booking access code',
             text: 'Your booking access code is ' + code + '. It expires in 10 minutes.',
+            html: bookingCodeEmail(code),
         };
         try {
             if (env.NOTIFICATION_CHANNEL === 'RESEND') {
@@ -159,6 +161,7 @@ export function createBookingEmailRouter() {
                         to: [address],
                         subject: message.subject,
                         text: message.text,
+                        html: message.html,
                     },
                     'hotel-booking-code/' + id,
                 );
