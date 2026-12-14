@@ -55,4 +55,7 @@ export function takeVerificationLink(): VerificationLink {
     pending = { token: null, invalid: false };
     return result;
 }
+export function hasVerificationLink(): boolean {
+    return Boolean(pending.token || pending.invalid);
+}
 if (typeof window !== 'undefined') captureVerificationLocation(window.location, window.history);

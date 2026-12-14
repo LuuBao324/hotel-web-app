@@ -192,7 +192,8 @@
                 "x-ui-features": [
                     "manage-booking:verify",
                     "owned-stay:guest-account",
-                    "booking-email:recovery"
+                    "booking-email:recovery",
+                    "account:email-access"
                 ]
             }
         },
@@ -2913,7 +2914,8 @@
                         }
                     }
                 },
-                "x-ui-features": ["manage-booking:verify"]
+                "x-ui-features": ["legacy-booking-access:request"],
+                "deprecated": true
             }
         },
         "/bookings/access/verification-exchanges": {
@@ -3082,7 +3084,8 @@
                 "x-ui-features": [
                     "manage-booking:read",
                     "owned-stay:guest-account",
-                    "booking-email:recovery"
+                    "booking-email:recovery",
+                    "account:email-access"
                 ]
             }
         },
@@ -3167,7 +3170,8 @@
                 "x-ui-features": [
                     "manage-booking:cancel",
                     "owned-stay:guest-account",
-                    "booking-email:recovery"
+                    "booking-email:recovery",
+                    "account:email-access"
                 ]
             }
         },
@@ -3281,7 +3285,8 @@
                 "x-ui-features": [
                     "manage-booking:cancel",
                     "owned-stay:guest-account",
-                    "booking-email:recovery"
+                    "booking-email:recovery",
+                    "account:email-access"
                 ]
             }
         },
@@ -4499,7 +4504,8 @@
                 "x-ui-features": [
                     "manage-booking:payments",
                     "owned-stay:guest-account",
-                    "booking-email:recovery"
+                    "booking-email:recovery",
+                    "account:email-access"
                 ]
             }
         },
@@ -5592,7 +5598,7 @@
                 },
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-04"],
-                "x-ui-features": ["booking-email:recovery"]
+                "x-ui-features": ["booking-email:recovery", "account:email-access"]
             }
         },
         "/booking-email/codes/exchange": {
@@ -5654,7 +5660,7 @@
                 },
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-04"],
-                "x-ui-features": ["booking-email:recovery"]
+                "x-ui-features": ["booking-email:recovery", "account:email-access"]
             }
         },
         "/booking-email/reservations": {
@@ -5744,7 +5750,7 @@
                 },
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-04"],
-                "x-ui-features": ["booking-email:recovery"]
+                "x-ui-features": ["booking-email:recovery", "account:email-access"]
             }
         },
         "/booking-email/reservations/access": {
@@ -5813,7 +5819,7 @@
                 },
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-04"],
-                "x-ui-features": ["booking-email:recovery"]
+                "x-ui-features": ["booking-email:recovery", "account:email-access"]
             }
         },
         "/payments/vnpay/checkouts/{id}": {
@@ -9205,12 +9211,8 @@
             "features": [
                 {
                     "id": "verify",
-                    "label": "Capability, reference/email request and link exchange",
-                    "operationIds": [
-                        "getGuestManagementCapability",
-                        "requestBookingAccess",
-                        "exchangeBookingAccess"
-                    ],
+                    "label": "Open a previously issued one-time verification link",
+                    "operationIds": ["getGuestManagementCapability", "exchangeBookingAccess"],
                     "userStories": ["US-04"]
                 },
                 {
@@ -9622,6 +9624,22 @@
                         "guestReservations"
                     ],
                     "userStories": ["US-23"]
+                },
+                {
+                    "id": "email-access",
+                    "label": "Verify booking email and view reservations within the same page",
+                    "operationIds": [
+                        "issueBookingEmailCode",
+                        "exchangeBookingEmailCode",
+                        "listBookingEmailReservations",
+                        "openBookingEmailReservation",
+                        "getGuestManagementCapability",
+                        "getGuestBooking",
+                        "previewGuestCancellation",
+                        "cancelGuestBooking",
+                        "getGuestPayments"
+                    ],
+                    "userStories": ["US-04", "US-05"]
                 }
             ]
         },
@@ -9667,6 +9685,19 @@
                         "cancelGuestBooking",
                         "getGuestPayments"
                     ],
+                    "userStories": ["US-04"]
+                }
+            ]
+        },
+        {
+            "id": "legacy-booking-access",
+            "kind": "platform",
+            "source": "backend/src/modules/bookings/booking-verification.routes.ts",
+            "features": [
+                {
+                    "id": "request",
+                    "label": "Compatibility endpoint for original reference and email lookup",
+                    "operationIds": ["requestBookingAccess"],
                     "userStories": ["US-04"]
                 }
             ]

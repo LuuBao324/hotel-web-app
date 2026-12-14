@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Unified reservation access.** Public navigation, checkout and payment return point to My reservations. Guests can enter an email and OTP on that page; signed-in guests see their list. Existing confirmation and legacy link routes still accept their tokens. Local browser checks covered both bare-route redirects, the six-digit form, token removal from the address and the invalid-link recovery path. All 106 frontend checks passed.
+
 **Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.
 
 **Phase 3 implemented locally.** VNPAY checkout holds all room-nights for 15 minutes. PostgreSQL evaluates expiry; a valid on-time IPN confirms the order and queues one email. Late successes require staff review. Pay at hotel confirms immediately, and staff can still record actual funds. Local Compose applied both migrations. Automated tests use signed fictional callbacks. Live provider acceptance requires a configured local sandbox and a publicly reachable IPN.

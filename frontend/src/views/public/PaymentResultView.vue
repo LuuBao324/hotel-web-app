@@ -119,7 +119,7 @@ function startNewSearch() {
             <RouterLink
                 v-if="checkout && result?.status === 'SUCCEEDED' && !result.requiresReview"
                 class="button button-dark"
-                to="/manage-booking"
+                to="/my-reservations"
             >
                 Manage booking
             </RouterLink>
@@ -156,9 +156,7 @@ function startNewSearch() {
             </p>
             <p v-if="!result && !checking" class="manage-small">
                 Already closed the original tab?
-                <RouterLink to="/manage-booking" class="text-link"
-                    >Find your booking again</RouterLink
-                >.
+                <RouterLink to="/my-reservations" class="text-link">My reservations</RouterLink>.
             </p>
         </section>
     </main>

@@ -14,7 +14,8 @@ import {
 } from '../../services/booking-email';
 import { formatDate } from '../../utils/stay';
 
-const viewToken = takeViewToken();
+const props = defineProps<{ accountEntry?: boolean }>();
+const viewToken = props.accountEntry ? null : takeViewToken();
 const email = ref(''),
     code = ref(''),
     challenge = ref(''),
@@ -87,7 +88,7 @@ onMounted(() => {
     />
     <main v-else id="main-content" class="manage-page page-width">
         <header class="manage-heading">
-            <h1>{{ stay ? 'Your reservation' : 'Find reservations by email' }}</h1>
+            <h1>{{ stay || (viewToken && busy) ? 'Your reservation' : 'My reservations' }}</h1>
         </header>
         <section class="manage-panel" :aria-busy="busy">
             <p v-if="error" role="alert">{{ error }}</p>
@@ -136,6 +137,7 @@ onMounted(() => {
                 </article>
             </template>
             <form v-else-if="!challenge && !busy" @submit.prevent="send">
+                <p>Use the email address on your booking to receive a verification code.</p>
                 <div class="guest-fields">
                     <label
                         >Email address<input
@@ -167,9 +169,12 @@ onMounted(() => {
             >
                 Start again
             </button>
-            <RouterLink v-if="!stay" class="text-link" to="/manage-booking"
-                >Use an earlier verification link</RouterLink
-            >
+            <div v-if="accountEntry && !challenge && !verified" class="email-account-option">
+                <slot name="account" />
+            </div>
+            <RouterLink v-if="!accountEntry" class="text-link" to="/my-reservations">
+                My reservations
+            </RouterLink>
         </section>
     </main>
 </template>
@@ -184,5 +189,9 @@ onMounted(() => {
 
 .email-code-form > fieldset {
     width: 100%;
+}
+
+.email-account-option:not(:empty) {
+    margin-top: 1.5rem;
 }
 </style>

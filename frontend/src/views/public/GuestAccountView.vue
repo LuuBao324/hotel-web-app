@@ -3,6 +3,7 @@ import { defineAsyncComponent, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BookingView from './BookingView.vue';
 const ManageBookingView = defineAsyncComponent(() => import('./ManageBookingView.vue'));
+const BookingEmailView = defineAsyncComponent(() => import('./BookingEmailView.vue'));
 import {
     guestSession,
     googleSignIn,
@@ -18,6 +19,7 @@ const session = ref<Awaited<ReturnType<typeof guestSession>>>();
 const rows = ref<Awaited<ReturnType<typeof reservations>>>([]);
 const error = ref(''),
     working = ref(false);
+const emailAccess = ref(false);
 async function load() {
     working.value = true;
     error.value = '';
@@ -69,6 +71,37 @@ onMounted(load);
         :key="String(route.params.id)"
         :owned-id="String(route.params.id)"
     />
+    <BookingEmailView
+        v-else-if="session && (!session.guest || emailAccess) && route.name !== 'booking'"
+        account-entry
+    >
+        <template #account>
+            <button
+                v-if="session.guest"
+                class="text-link"
+                type="button"
+                @click="emailAccess = false"
+            >
+                Return to your account reservations
+            </button>
+            <template v-else-if="session.googleEnabled">
+                <p v-if="error || route.query.signin === 'failed'" role="alert">
+                    {{
+                        error ||
+                        'Google sign-in did not finish. You can also use your booking email.'
+                    }}
+                </p>
+                <button
+                    class="button button-outline"
+                    type="button"
+                    :disabled="working"
+                    @click="signIn"
+                >
+                    Continue with Google
+                </button>
+            </template>
+        </template>
+    </BookingEmailView>
     <main v-else id="main-content" class="manage-page page-width">
         <header class="manage-heading">
             <h1>{{ route.name === 'booking' ? 'Reserve your stay' : 'My reservations' }}</h1>
@@ -78,29 +111,7 @@ onMounted(load);
                 {{ error }} <button class="text-link" @click="load">Retry</button>
             </p>
             <p v-if="working" role="status">Please wait…</p>
-            <template v-if="session && !session.guest">
-                <h2>Sign in to continue</h2>
-                <p>
-                    Use your Google account to book and manage your stays. Your selected room and
-                    dates will be checked again after sign-in.
-                </p>
-                <p v-if="route.query.signin === 'failed'" role="alert">
-                    Sign-in did not finish. Try again with a Gmail or Google Workspace account.
-                </p>
-                <button
-                    v-if="session.googleEnabled"
-                    class="button button-dark"
-                    :disabled="working"
-                    @click="signIn"
-                >
-                    Continue with Google
-                </button>
-                <p v-else role="status">Google sign-in has not been configured for this hotel.</p>
-                <RouterLink class="text-link" to="/booking-access"
-                    >Find bookings by email</RouterLink
-                >
-            </template>
-            <template v-else-if="session?.guest">
+            <template v-if="session?.guest">
                 <p>
                     {{ session.guest.email }} ·
                     <button class="text-link" :disabled="working" @click="signOut">Sign out</button>
@@ -130,6 +141,14 @@ onMounted(load);
                         >View reservation</RouterLink
                     >
                 </article>
+                <button
+                    class="text-link"
+                    type="button"
+                    :disabled="working"
+                    @click="emailAccess = true"
+                >
+                    Use another booking email
+                </button>
             </template>
         </section>
     </main>

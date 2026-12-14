@@ -72,18 +72,17 @@ Route: `/reserve/:id`. Source: [BookingView.vue](../frontend/src/views/public/Bo
 | Guest fields, confirmation and unknown-result retry | US-03               | `createBooking`                                                                                                   |
 | Plan another stay and local attempt recovery        | US-03               | Clear/start a new local attempt only after explicit intent; preserve key/payload for an uncertain old submission. |
 
-### manage-booking
+### My reservations and email links
 
-Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/public/ManageBookingView.vue).
+The guest entry is `/my-reservations`. Google sessions show owned reservations. Email verification is available on the same page and requires only the email on the booking. Links already sent use `/booking-access` or the original `/manage-booking` endpoint. Opening either URL without a link takes guests to My reservations.
 
-| Feature                                               | Stories | Backend operations or local behavior                                                                         |
-| ----------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| Capability, reference/email request and link exchange | US-04   | `getGuestManagementCapability`, `requestBookingAccess`, `exchangeBookingAccess`                              |
-| Accepted booking and authoritative reload             | US-04   | `getGuestBooking`                                                                                            |
-| Carry the confirmed booking reference into lookup     | US-04   | Reference comes from router state and the newly entered email from memory. Email verification still applies. |
-| Hotel balance and separate sandbox checkout           | US-21   | See the Payments contract below. The result page polls the checkout outcome after return.                    |
-| Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                                             |
-| Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API.                    |
+| Feature                                         | Stories | Backend operations or local behavior                                                      |
+| ----------------------------------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| Legacy link exchange                            | US-04   | `getGuestManagementCapability`, `exchangeBookingAccess`                                   |
+| Accepted booking and authoritative reload       | US-04   | `getGuestBooking`                                                                         |
+| Hotel balance and separate sandbox checkout     | US-21   | See the Payments contract below. The result page polls the checkout outcome after return. |
+| Review and confirm policy-eligible cancellation | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                          |
+| Remove link fragment, expire/clear local access | US-04   | Memory-only verification links are removed from the address before the page opens.        |
 
 ### staff-login
 

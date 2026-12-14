@@ -29,7 +29,6 @@ watch(
             </RouterLink>
             <nav class="desktop-nav" aria-label="Main navigation">
                 <RouterLink to="/my-reservations">My reservations</RouterLink>
-                <RouterLink to="/booking-access">Find booking</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"
@@ -64,7 +63,6 @@ watch(
             @click="menuOpen = false"
         >
             <RouterLink to="/my-reservations">My reservations</RouterLink>
-            <RouterLink to="/booking-access">Find booking</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"

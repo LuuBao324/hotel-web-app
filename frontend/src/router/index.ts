@@ -5,7 +5,11 @@ import RoomDetailView from '../views/public/RoomDetailView.vue';
 import GuestAccountView from '../views/public/GuestAccountView.vue';
 import { pinia } from '../stores';
 import { useStaffSession } from '../stores/staff-session';
-import { captureVerificationLocation } from '../services/guest-verification-link';
+import {
+    captureVerificationLocation,
+    hasVerificationLink,
+} from '../services/guest-verification-link';
+import { captureBookingViewLocation, hasViewToken } from '../services/booking-email';
 
 export const router = createRouter({
     history: createWebHistory(),
@@ -102,7 +106,18 @@ export const router = createRouter({
     ],
 });
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
+    if (to.name === 'booking-email') {
+        if (to.hash && to.hash !== '#main-content') {
+            captureBookingViewLocation({ pathname: to.path, hash: to.hash }, window.history);
+            return {
+                name: hasViewToken() ? 'booking-email' : 'my-reservations',
+                replace: true,
+            };
+        }
+        if (!hasViewToken() && from.name !== 'booking-email')
+            return { name: 'my-reservations', replace: true };
+    }
     if (
         to.name === 'manage-booking' &&
         ((to.hash && to.hash !== '#main-content') || to.fullPath.includes('?'))
@@ -117,6 +132,8 @@ router.beforeEach(async (to) => {
         );
         return { name: 'manage-booking', replace: true };
     }
+    if (to.name === 'manage-booking' && !hasVerificationLink() && from.name !== 'manage-booking')
+        return { name: 'my-reservations', replace: true };
     if (!to.meta.staffArea) return true;
     const session = useStaffSession(pinia);
     const authenticated = await session.ensure();

@@ -230,7 +230,7 @@ export async function askHotelAssistant(question: string): Promise<AssistantRepl
     if (action === null) return { answer };
     if (!record(action)) return invalid();
     if (action.kind === 'staff_handoff') return { answer, needsStaff: true };
-    if (action.kind === 'manage_booking') return { answer, to: { path: '/manage-booking' } };
+    if (action.kind === 'manage_booking') return { answer, to: { path: '/my-reservations' } };
     if (
         action.kind !== 'availability' ||
         typeof action.checkIn !== 'string' ||

@@ -113,8 +113,8 @@ async function ask() {
                                 :to="turn.reply.to"
                             >
                                 {{
-                                    turn.reply.to.path === '/manage-booking'
-                                        ? 'Manage booking'
+                                    turn.reply.to.path === '/my-reservations'
+                                        ? 'My reservations'
                                         : 'View rooms & rates'
                                 }}
                                 <span aria-hidden="true">→</span>

@@ -539,8 +539,8 @@ function startAnotherStay(): void {
                 :to="{ name: 'owned-reservation', params: { id: receipt.bookingId } }"
                 >Manage this reservation</RouterLink
             >
-            <RouterLink v-else class="text-link manage-secondary" to="/booking-access"
-                >Find or manage this reservation by email</RouterLink
+            <RouterLink v-else class="text-link manage-secondary" to="/my-reservations"
+                >My reservations</RouterLink
             >
             <button class="button button-dark" @click="startAnotherStay">Plan another stay</button>
         </section>

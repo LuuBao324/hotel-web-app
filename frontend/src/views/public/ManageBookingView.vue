@@ -11,7 +11,6 @@ import {
 import { onVerificationLink, takeVerificationLink } from '../../services/guest-verification-link';
 import { useGuestManagementAvailability } from '../../composables/useGuestManagementAvailability';
 import { formatDate } from '../../utils/stay';
-import { takeBookingLookupEmail } from '../../services/booking-lookup-prefill';
 
 import { ownedAccess } from '../../services/guest-account';
 const props = defineProps<{ ownedId?: string; recoveredAccess?: GuestAccess }>();
@@ -37,14 +36,6 @@ async function openAccountStay() {
 const availability = useGuestManagementAvailability();
 const state = reactive(emptyGuestBookingState());
 const session = createGuestBookingSession(guestBookingApi, state);
-const carriedReference: unknown = window.history.state?.bookingReference;
-const form = reactive({
-    reference:
-        typeof carriedReference === 'string' && /^H-[0-9A-F]{24}$/.test(carriedReference)
-            ? carriedReference
-            : '',
-    email: takeBookingLookupEmail(carriedReference),
-});
 function acceptLink() {
     const link = takeVerificationLink();
     if (link.token || link.invalid) session.setLink(link.token, link.invalid);
@@ -62,13 +53,11 @@ function closeView() {
         void router.push({ name: 'my-reservations' });
         return;
     }
-    const uncertain = state.cancellationUncertain;
     session.forget();
-    form.reference = '';
-    form.email = '';
-    if (uncertain)
-        state.message =
-            'Private view closed. Request a fresh link to check whether the cancellation completed.';
+    void router.push({ name: 'my-reservations' });
+}
+function clearPrivateView() {
+    session.forget();
 }
 onMounted(() => {
     if (props.recoveredAccess) {
@@ -80,10 +69,10 @@ onMounted(() => {
         return;
     }
     void availability.load();
-    window.addEventListener('pagehide', closeView);
+    window.addEventListener('pagehide', clearPrivateView);
 });
 onScopeDispose(() => {
-    window.removeEventListener('pagehide', closeView);
+    window.removeEventListener('pagehide', clearPrivateView);
     unsubscribe();
     session.dispose();
 });
@@ -102,17 +91,15 @@ const moment = (value: string) =>
         hour12: false,
     }).format(new Date(value));
 const nightCount = computed(() => state.booking?.nightlyRates.length ?? 0);
-async function requestLink() {
-    await session.request(form.reference, form.email);
-    if (state.requestSent) form.email = '';
-}
 </script>
 
 <template>
     <main
         id="main-content"
         class="manage-page page-width"
-        :aria-busy="state.busy || availability.status.value === 'loading'"
+        :aria-busy="
+            state.busy || (!ownedId && !recoveredAccess && availability.status.value === 'loading')
+        "
     >
         <nav class="breadcrumbs" aria-label="Breadcrumb">
             <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
@@ -157,7 +144,7 @@ async function requestLink() {
                 {{
                     availability.status.value === 'error'
                         ? 'We could not check online booking access. Please try again.'
-                        : 'Online booking changes are not available on this demo yet. Keep your confirmation and booking reference for your records.'
+                        : 'Use your booking email in My reservations to open this stay.'
                 }}
             </p>
             <button
@@ -167,9 +154,9 @@ async function requestLink() {
             >
                 Try again
             </button>
-            <RouterLink v-else class="text-link" :to="{ name: 'home' }"
-                >Return to the hotel</RouterLink
-            >
+            <RouterLink v-else class="button button-dark" :to="{ name: 'my-reservations' }">
+                My reservations
+            </RouterLink>
         </section>
         <template v-else>
             <div
@@ -200,56 +187,21 @@ async function requestLink() {
                         :disabled="state.busy"
                         @click="closeView"
                     >
-                        Use another booking
+                        My reservations
                     </button>
                     <p class="manage-small">
                         Links expire after 15 minutes and can be used once. Opening this page alone
                         does not use your link.
                     </p>
                 </section>
-                <section v-else class="manage-panel" aria-labelledby="lookup-title">
-                    <h2 id="lookup-title">
-                        {{ state.requestSent ? 'Check your email' : 'Find your booking' }}
-                    </h2>
-                    <template v-if="state.requestSent"
-                        ><p role="status">
-                            If the details match a booking, we will send a private access link to
-                            the email on that booking.
-                        </p>
-                        <button class="text-link" @click="session.forget()">
-                            Request another link
-                        </button></template
-                    >
-                    <form v-else @submit.prevent="requestLink">
-                        <div class="guest-fields">
-                            <label
-                                >Booking reference (from your confirmation)<input
-                                    v-model="form.reference"
-                                    name="booking-reference"
-                                    autocomplete="off"
-                                    maxlength="26"
-                                    pattern="[Hh]-[0-9a-fA-F]{24}"
-                                    placeholder="H-…"
-                                    required
-                                    :disabled="state.busy" /></label
-                            ><label
-                                >Email on the booking<input
-                                    v-model="form.email"
-                                    type="email"
-                                    name="booking-email"
-                                    autocomplete="email"
-                                    maxlength="254"
-                                    required
-                                    :disabled="state.busy"
-                            /></label>
-                        </div>
-                        <button class="button button-dark" :disabled="state.busy">
-                            {{ state.busy ? 'Requesting access…' : 'Send access link' }}
-                        </button>
-                    </form>
-                    <p class="manage-small">
-                        The link can be used once and expires after 15 minutes.
+                <section v-else class="manage-panel">
+                    <h2>Open a reservation from your email</h2>
+                    <p>
+                        To retrieve your reservations with a new email code, visit My reservations.
                     </p>
+                    <RouterLink class="button button-dark" :to="{ name: 'my-reservations' }">
+                        My reservations
+                    </RouterLink>
                 </section>
             </div>
 
@@ -457,7 +409,7 @@ async function requestLink() {
                     </div>
                     <p class="manage-small">
                         Private access lasts up to 15 minutes. Closing, leaving or refreshing this
-                        view hides your booking. A fresh link is needed to open it again.
+                        view hides your booking. Return to My reservations to open it again.
                     </p>
                 </aside>
             </div>

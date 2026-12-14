@@ -1,4 +1,4 @@
-import { isRecord } from './bookings';
+import { isRecord } from './bookings.ts';
 import type { GuestAccess } from './guest-booking-api';
 
 export interface EmailStay {
@@ -45,12 +45,25 @@ async function request(path: string, body: object): Promise<unknown> {
     return result.data;
 }
 let initialToken: string | null = null;
-if (typeof window !== 'undefined' && /^\/booking-access\/?$/.test(window.location.pathname)) {
-    const match = /^#view=([A-Za-z0-9_-]{43})$/.exec(window.location.hash);
+export function captureBookingViewLocation(
+    location: Pick<Location, 'pathname' | 'hash'>,
+    history: Pick<History, 'replaceState'>,
+): void {
+    if (!/^\/booking-access\/?$/.test(location.pathname)) return;
+    const match = /^#view=([A-Za-z0-9_-]{43})$/.exec(location.hash);
     if (match) {
-        window.history.replaceState(null, '', window.location.pathname);
-        initialToken = match[1];
+        try {
+            history.replaceState(null, '', location.pathname);
+            initialToken = match[1];
+        } catch {
+            initialToken = null;
+        }
     }
+}
+if (typeof window !== 'undefined') captureBookingViewLocation(window.location, window.history);
+
+export function hasViewToken(): boolean {
+    return initialToken !== null;
 }
 export function takeViewToken() {
     const value = initialToken;

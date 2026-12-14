@@ -8,9 +8,15 @@ import {
 import { createGuestBookingSession } from '../src/services/guest-booking-session.ts';
 import {
     captureVerificationLocation,
+    hasVerificationLink,
     parseVerificationFragment,
     takeVerificationLink,
 } from '../src/services/guest-verification-link.ts';
+import {
+    captureBookingViewLocation,
+    hasViewToken,
+    takeViewToken,
+} from '../src/services/booking-email.ts';
 
 const id = '27eed126-b30c-482a-90e0-ec17d8b0d6f6';
 const verification = 'bv1_' + 'a'.repeat(43);
@@ -132,8 +138,26 @@ test('verification credentials are removed from URL and router history, then con
     );
     assert.equal(target, '/manage-booking');
     assert.ok(!JSON.stringify(state).includes(verification));
+    assert.equal(hasVerificationLink(), true);
     assert.deepEqual(takeVerificationLink(), { token: verification, invalid: false });
+    assert.equal(hasVerificationLink(), false);
     assert.deepEqual(takeVerificationLink(), { token: null, invalid: false });
+});
+test('an emailed reservation can be distinguished from a bare recovery URL before routing', () => {
+    const token = 'a'.repeat(43);
+    let clearedTo;
+    const history = {
+        replaceState(_state, _title, path) {
+            clearedTo = path;
+        },
+    };
+    captureBookingViewLocation({ pathname: '/booking-access', hash: '' }, history);
+    assert.equal(hasViewToken(), false);
+    captureBookingViewLocation({ pathname: '/booking-access', hash: `#view=${token}` }, history);
+    assert.equal(clearedTo, '/booking-access');
+    assert.equal(hasViewToken(), true);
+    assert.equal(takeViewToken(), token);
+    assert.equal(hasViewToken(), false);
 });
 test('ambiguous fragments, query credentials and failed history cleanup cannot establish access', () => {
     assert.equal(
