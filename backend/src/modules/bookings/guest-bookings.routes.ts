@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import type { PrismaClient, NotificationChannel } from '../../generated/prisma/client.js';
 import { createPostgresRateLimiter } from '../../shared/postgres-rate-limit.js';
@@ -14,6 +15,7 @@ export function createGuestBookingsRouter(
     origin = 'http://127.0.0.1:5173',
     notificationChannel: NotificationChannel = 'LOCAL',
     vnpayConfig: VnpayConfig | null = null,
+    allowLegacyAccess = true,
 ) {
     const router = Router();
     const online = createOnlinePaymentsController(
@@ -29,6 +31,17 @@ export function createGuestBookingsRouter(
         res.setHeader('Referrer-Policy', 'no-referrer');
         next();
     });
+    if (!allowLegacyAccess)
+        router.use(async (req, _res, next) => {
+            const token = req.headers.authorization?.match(/^Bearer (bm1_[A-Za-z0-9_-]{43})$/)?.[1];
+            if (!token) return next('router');
+            const grant = await database.bookingAccessGrant.findUnique({
+                where: { tokenHash: createHash('sha256').update(token).digest('hex') },
+                select: { guestSessionHash: true, emailChallengeId: true },
+            });
+            if (!grant?.guestSessionHash && !grant?.emailChallengeId) return next('router');
+            next();
+        });
     router.get(
         '/:id/payments',
         async (req, _res, next) => {

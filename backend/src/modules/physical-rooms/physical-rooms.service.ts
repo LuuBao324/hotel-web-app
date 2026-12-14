@@ -96,7 +96,7 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                         if (!current) missing();
                         if (
                             (!input.isActive || input.roomTypeId !== current.roomTypeId) &&
-                            (await tx.booking.findFirst({
+                            (await tx.bookingRoom.findFirst({
                                 where: {
                                     assignedRoomId: id,
                                     status: { in: ['CONFIRMED', 'CHECKED_IN'] },

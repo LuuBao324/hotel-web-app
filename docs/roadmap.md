@@ -1,5 +1,35 @@
 # Delivery Roadmap
 
+**Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.
+
+**Room-level staff operations implemented locally.** Staff can assign, unassign, check in and check out each booked room. The first check-in starts the reservation; the final checkout closes it. The integration suite verified assignment conflicts within one order, stable replay and release scoped to the departing room. All 247 backend and 104 frontend tests passed. Local Compose applied both migrations and the health endpoint returned HTTP 200. Authenticated browser acceptance remains open.
+
+**Balanced date field.** The closed date-range control now fills its available width with equal check-in and check-out columns. The browser verified both columns and text fit at 390px, 670px and 1440px.
+
+**Responsive calendar layout.** The shared calendar is centered and uses the available pane width. Range mode shows two months on wide screens, and narrow screens use a full-width bottom sheet. Verified the default browser pane, a 1440px desktop viewport and a 390px mobile viewport.
+
+**Shared booking calendar.** Guest search and staff range forms use one popup to select both dates. Staff overview uses the same calendar in single-day mode. Chrome verified guest selection and keyboard focus at 390px and 1440px and staff calendar modes with a simulated staff session. All 104 frontend tests passed.
+
+**Room cart and occupancy.** Room slots open dedicated views for occupancy, room descriptions and nightly rates. The cart restores in the same tab and revalidates selections. Local Chrome verified Standard for two and Deluxe for three, including a rejected occupancy, cart reload, checkout and cancellation. PostgreSQL stored the order and assigned occupancy. All 246 backend and 102 frontend tests passed.
+
+**Guest room selection.** The home search includes room count and opens an editable selection page. Guests choose each room slot in order and review the room lines and order total before confirming. Choices account for remaining stock and combined party capacity. Chrome checks at 390px and 1440px verified filter handoff, sequential selection, price refresh and retention of valid room choices. All 101 frontend tests passed.
+
+**Same-type checkout entry.** Room details now quote a selected quantity and carry it into group checkout. Chrome checks at 390px and 1440px verified two Standard Rooms preselected with the same total. A local one-night test persisted two Standard allocations under one reference, then released both on cancellation.
+
+**Phase 2 in progress.** Local Compose backfilled room rows for all 23 existing reservations. Guests can select 2–4 rooms, mixing types. Checkout writes one order, per-unit nightly allocations and accepted prices in one transaction. Whole-order cancellation releases all units. Local smoke testing verified two rooms across two nights, one confirmation intent, stable replay and full release. Chrome verified room selection at 390px and 1440px. Group date changes and no-show handling remain open. See the [multi-room booking design](multi-room-booking-design.md).
+
+**Phase 1 — Booking and guest access.** Anonymous checkout, reusable read-only email links, one-time email codes, and Google linking of eligible ownerless bookings are implemented. The local Compose stack applied both migrations and served six room types. All 245 backend tests and 98 frontend tests passed. Google provider and external-inbox checks depend on live credentials and a Resend-verified sender domain. See [acceptance exercises](guest-booking-flow.md#phase-1-local-acceptance).
+
+**Guest booking journey:** Implemented Google account checkout, owned reservations, hotel/sandbox payment choice and six room fixtures. Anonymous writes and cross-account reads are covered by isolated PostgreSQL tests. The local Compose stack built successfully, 244 backend and 98 frontend tests passed, and the contract gate covered 63 operations across 14 routed screens. Chrome rendered six room cards and gated checkout at 390px and 1440px. Live Google sign-in awaits local OAuth client credentials; live VNPAY IPN requires a reachable registered sandbox endpoint. See [setup and debugging](guest-booking-flow.md).
+
+**Guest and staff interface refresh:** Room results follow the search, checkout preserves the return path, and desktop staff navigation uses a sidebar. The guest sign-in proposal is documented for a later increment. The production build, 98 frontend tests and API documentation checks passed. Chrome checked five public routes and staff sign-in at 390px and 1440px. Docker was offline, so populated screens and authenticated staff views still need visual acceptance.
+
+**Unified guest chat:** The widget starts with AI, forwards the latest unresolved question into the staff conversation, and preserves earlier assistant replies in a collapsed section. The staff inbox and reply panel use the booking workspace style. A local Chrome check verified a real Gemini policy answer and confirmed that one synthetic question was delivered to staff. Six assistant tests and 98 frontend tests passed. Authenticated staff browser layout verification remains open.
+
+**Ask AI interface:** The booking-styled Ask AI panel adds suggested questions, separate support controls, and a fixed composer. The app retains the assistant draft when switching channels or minimizing. Local browser checks cover desktop and narrow mobile, keyboard focus after choosing a prompt, and a live Gemini policy reply.
+
+**Guest AI assistant:** Implemented opt-in intent classification, approved answers and read-only dated availability in guest chat. Assistant checks use mocked OpenAI and Gemini responses, including HTTP origin and throttling checks. The frontend build, 98 frontend tests and API contract checks passed. Live model verification, RAG and conversational booking remain open.
+
 **Availability cache:** Local Compose enables the 10-second Redis cache for dated searches. All 237 backend tests passed. Through local Nginx, the availability API created an expiring Redis entry and still returned HTTP 200 with the same result while Redis was stopped. Hosted activation and latency measurement remain open.
 
 **Architecture documentation:** Added a hosted topology diagram and shortened the README. The deployment guide now carries the hot-reload setup, and the architecture reference distinguishes the local Nginx proxy from Render ingress.

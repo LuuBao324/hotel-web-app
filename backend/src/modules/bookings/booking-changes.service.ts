@@ -16,6 +16,11 @@ async function evaluate(
     booking: Booking,
     dates: { checkIn: string; checkOut: string },
 ) {
+    if ((await tx.bookingRoom.count({ where: { bookingId: booking.id } })) > 1)
+        conflict(
+            'MULTI_ROOM_ACTION_UNAVAILABLE',
+            'Contact the hotel for changes to a multi-room reservation.',
+        );
     const [clock] = await tx.$queryRaw<
         { now: Date; today: string }[]
     >`SELECT instant AS now, (instant AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today FROM (SELECT clock_timestamp() AS instant) c`;
@@ -221,7 +226,13 @@ export function createBookingChangesService(database: PrismaClient) {
                         for (const night of quote.snapshot.nightlyRates) {
                             const stayDate = toCalendarDate(night.date);
                             await tx.bookingNight.upsert({
-                                where: { bookingId_stayDate: { bookingId: id, stayDate } },
+                                where: {
+                                    bookingId_stayDate_roomPosition: {
+                                        bookingId: id,
+                                        stayDate,
+                                        roomPosition: 1,
+                                    },
+                                },
                                 create: {
                                     bookingId: id,
                                     roomTypeId: booking.roomTypeId,

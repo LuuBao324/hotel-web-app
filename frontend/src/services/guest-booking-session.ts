@@ -141,6 +141,20 @@ export function createGuestBookingSession(
     }
     return {
         state,
+        async openOwned(credentials: GuestAccess) {
+            forget();
+            const task = begin();
+            if (!task) return;
+            access = credentials;
+            state.verified = true;
+            try {
+                await read(task, credentials);
+            } catch (error) {
+                if (task.current()) failure(error);
+            } finally {
+                task.finish();
+            }
+        },
         paymentSummary() {
             return paymentRequest((credentials, signal) =>
                 guestPaymentsApi.summary(credentials, signal),

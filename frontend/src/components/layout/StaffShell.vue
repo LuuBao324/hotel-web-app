@@ -12,7 +12,7 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
-    <div class="staff-shell">
+    <div class="staff-shell" :class="{ 'staff-workspace': session.authenticated }">
         <a class="skip-link" href="#main-content">Skip to content</a>
         <header class="staff-header">
             <RouterLink
@@ -22,7 +22,7 @@ async function signOut(): Promise<void> {
                 >serein<span class="wordmark-dot">.</span
                 ><span class="wordmark-location">SAIGON</span></RouterLink
             >
-            <span class="staff-area-label">STAFF AREA</span>
+            <span class="staff-area-label">FRONT DESK</span>
             <div class="staff-header-actions">
                 <RouterLink :to="{ name: 'home' }" class="text-link">Hotel website</RouterLink>
                 <button

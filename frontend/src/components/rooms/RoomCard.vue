@@ -3,7 +3,7 @@ import { RouterLink } from 'vue-router';
 import type { RoomType } from '../../types/room';
 import type { StayDetails } from '../../types/availability';
 import { formatVnd } from '../../utils/stay';
-import { roomImage, roomMood } from '../../content/hotel';
+import { roomImage } from '../../content/hotel';
 
 defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableRooms?: number }>();
 </script>
@@ -45,7 +45,7 @@ defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableR
                 >{{ availableRooms }} available</span
             >
         </div>
-        <p class="room-mood">{{ roomMood(room.name) }}</p>
+        <p class="room-mood">{{ room.description }}</p>
         <div class="room-card-bottom">
             <p class="room-price">
                 <span class="price-prefix">{{ stay ? 'Room subtotal' : 'From' }}</span><strong

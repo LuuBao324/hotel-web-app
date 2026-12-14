@@ -1,7 +1,9 @@
+import { bookingViewToken, hashBookingCredential } from '../bookings/booking-view-token.js';
 import { z } from 'zod';
 import type { PrismaClient, NotificationEventType } from '../../generated/prisma/client.js';
 import { NotificationFailure } from './notification-errors.js';
 import { agreementSnapshotSchema } from '../bookings/booking-agreements.js';
+import { bookingStatusEmail } from './booking-email-template.js';
 
 export interface NotificationMessage {
     outboxId: string;
@@ -10,6 +12,7 @@ export interface NotificationMessage {
     to: string;
     subject: string;
     text: string;
+    html?: string;
 }
 
 export async function loadNotificationMessage(
@@ -22,6 +25,8 @@ export async function loadNotificationMessage(
                 where: { id: event.bookingId },
                 select: {
                     reference: true,
+                    paymentChoice: true,
+                    viewLink: { select: { tokenHash: true } },
                     status: true,
                     guestName: true,
                     guestEmail: true,
@@ -86,27 +91,49 @@ export async function loadNotificationMessage(
     const confirmed = event.eventType === 'BOOKING_CONFIRMED';
     const date = (value: Date) => value.toISOString().slice(0, 10);
     // Render the immutable agreement for the event, not the booking's latest status or current rates.
+    const { env } = await import('../../config/env.js');
+    const token = bookingViewToken(
+        env.GUEST_VERIFICATION_SECRET ?? env.STAFF_JWT_SECRET,
+        event.bookingId,
+    );
+    const viewUrl =
+        confirmed && current.viewLink?.tokenHash === hashBookingCredential(token)
+            ? env.WEB_ORIGIN + '/booking-access#view=' + token
+            : undefined;
+    const payment = confirmed
+        ? current.paymentChoice === 'ONLINE_SANDBOX'
+            ? 'Check the payment status in your reservation.'
+            : 'Payment is due at the hotel.'
+        : `Cancelled at: ${booking.cancelledAt?.toISOString()}. No online refund was issued.`;
     const text = [
         `Hello ${booking.guestName},`,
         '',
         confirmed
             ? `Your booking ${booking.reference} was confirmed.`
             : `Your booking ${booking.reference} was cancelled.`,
-        `Room: ${booking.roomNameSnapshot}`,
+        ...(accepted?.rooms
+            ? accepted.rooms.map((room) => `Room ${room.position}: ${room.roomName}`)
+            : [`Room: ${booking.roomNameSnapshot}`]),
         `Stay: ${date(booking.checkIn)} to ${date(booking.checkOut)} (departure excluded)`,
         ...booking.nights.map(
             (night) => `${date(night.stayDate)}: ${night.priceVnd} ${booking.currency}`,
         ),
         `Accepted total: ${booking.totalVnd.toString()} ${booking.currency}`,
-        confirmed
-            ? 'Payment is due at the hotel.'
-            : `Cancelled at: ${booking.cancelledAt?.toISOString()}. No online refund was issued.`,
+        payment,
         `Accepted cancellation policy (${policy.data.version}): ${policy.data.terms}`,
         `Cancellation deadline: ${booking.cancellationDeadlineAt.toISOString()}`,
         '',
+        ...(viewUrl ? ['View booking: ' + viewUrl, ''] : []),
         'This reference alone does not authorize access to or cancellation of a booking.',
         'Serein Saigon — fictional hotel portfolio project.',
     ].join('\n');
+    const stayDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+    const hotelTime = new Intl.DateTimeFormat('en-GB', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Ho_Chi_Minh',
+    });
+    const amount = new Intl.NumberFormat('en-GB');
     return {
         outboxId: event.id,
         bookingId: event.bookingId,
@@ -114,5 +141,23 @@ export async function loadNotificationMessage(
         to: booking.guestEmail,
         subject: `${confirmed ? 'Booking confirmed' : 'Booking cancelled'} · ${booking.reference}`,
         text,
+        html: bookingStatusEmail({
+            confirmed,
+            name: booking.guestName,
+            reference: booking.reference,
+            rooms: accepted?.rooms?.map((room) => `${room.position}. ${room.roomName}`) ?? [
+                booking.roomNameSnapshot,
+            ],
+            stay: `${stayDate.format(booking.checkIn)} to ${stayDate.format(booking.checkOut)}`,
+            total: `${amount.format(booking.totalVnd)} ${booking.currency}`,
+            nightlyRates: booking.nights.map(
+                (night) =>
+                    `${stayDate.format(night.stayDate)} · ${amount.format(BigInt(night.priceVnd))} ${booking.currency}`,
+            ),
+            payment,
+            policy: policy.data.terms,
+            deadline: `${hotelTime.format(booking.cancellationDeadlineAt)} (hotel time)`,
+            viewUrl,
+        }),
     };
 }

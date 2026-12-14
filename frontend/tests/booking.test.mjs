@@ -141,3 +141,24 @@ test('invalid calendar dates in saved state cannot crash the review view', () =>
     });
     assert.throws(() => readSavedBooking());
 });
+
+test('a mixed selection and its key survive reload together', () => {
+    storage();
+    const { roomTypeId, ...details } = attempt.input;
+    const mixed = {
+        ...attempt,
+        roomName: 'Two rooms',
+        input: {
+            ...details,
+            guests: 5,
+            rooms: [
+                { roomTypeId, quantity: 1, guests: 2 },
+                { roomTypeId: 2, quantity: 1, guests: 3 },
+            ],
+        },
+    };
+    saveBooking({ status: 'pending', attempt: mixed });
+    assert.deepEqual(readSavedBooking(), { status: 'pending', attempt: mixed });
+    saveBooking({ status: 'confirmed', receipt, summary: { ...summary, roomTypeId: null } });
+    assert.equal(readSavedBooking().summary.roomTypeId, null);
+});

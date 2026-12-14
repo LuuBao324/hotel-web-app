@@ -18,6 +18,8 @@ export function readVnpayConfig(
     raw: Record<string, unknown>,
     webOrigin: string,
 ): VnpayConfig | null {
+    if (raw.VNPAY_SANDBOX_ENABLED === 'false' || raw.VNPAY_SANDBOX_ENABLED === undefined)
+        return null;
     const config = configSchema.parse(raw);
     if (config.VNPAY_SANDBOX_ENABLED === 'false') return null;
     if (!config.VNPAY_TMN_CODE || !config.VNPAY_HASH_SECRET)

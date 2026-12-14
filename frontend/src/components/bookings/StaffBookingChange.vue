@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DatePicker from '../ui/DatePicker.vue';
+import { hotelToday } from '../../utils/stay';
 import { onScopeDispose, ref, watch } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
 import { StaffBookingApiError, type StaffBookingDetail } from '../../services/staff-bookings';
@@ -122,10 +124,15 @@ async function save() {
         <form @submit.prevent="review">
             <fieldset :disabled="busy || disabled || session.busy || stale || !!pending">
                 <div class="guest-fields">
-                    <label>New arrival<input v-model="checkIn" type="date" required /></label
-                    ><label
-                        >New departure (excluded)<input v-model="checkOut" type="date" required
-                    /></label>
+                    <DatePicker
+                        v-model:start="checkIn"
+                        v-model:end="checkOut"
+                        label="New stay dates"
+                        start-label="New arrival"
+                        end-label="New departure"
+                        :min-date="hotelToday()"
+                        :max-days="30"
+                    />
                 </div>
                 <button class="text-link" type="submit">Review new quote</button>
             </fieldset>

@@ -1,3 +1,4 @@
+import { orderNightlyRates } from './booking-agreements.js';
 import type { PrismaClient, NotificationChannel } from '../../generated/prisma/client.js';
 import { authorizeBookingManagement } from './booking-access.service.js';
 import { HttpError } from '../../shared/errors/http-error.js';
@@ -36,6 +37,10 @@ export function createGuestBookingsService(
                             guestEmail: true,
                             guestPhone: true,
                             roomNameSnapshot: true,
+                            rooms: {
+                                select: { position: true, roomNameSnapshot: true },
+                                orderBy: { position: 'asc' },
+                            },
                             roomSubtotalVnd: true,
                             totalVnd: true,
                             currency: true,
@@ -67,17 +72,17 @@ export function createGuestBookingsService(
                             email: booking.guestEmail,
                             phone: booking.guestPhone,
                         },
-                        room: { name: booking.roomNameSnapshot },
-                        nightlyRates: booking.nights
-                            .filter(
-                                (night) =>
-                                    night.stayDate >= booking.checkIn &&
-                                    night.stayDate < booking.checkOut,
-                            )
-                            .map((night) => ({
-                                date: night.stayDate.toISOString().slice(0, 10),
-                                priceVnd: night.priceVnd.toString(),
-                            })),
+                        room: {
+                            name:
+                                booking.rooms.length > 1
+                                    ? booking.rooms.map((room) => room.roomNameSnapshot).join(', ')
+                                    : booking.roomNameSnapshot,
+                        },
+                        nightlyRates: orderNightlyRates(
+                            booking.nights,
+                            booking.checkIn,
+                            booking.checkOut,
+                        ),
                         roomSubtotalVnd: booking.roomSubtotalVnd.toString(),
                         totalVnd: booking.totalVnd.toString(),
                         currency: booking.currency,

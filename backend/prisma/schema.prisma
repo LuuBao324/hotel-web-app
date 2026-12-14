@@ -22,6 +22,7 @@ model RoomType {
   inventoryDays RoomInventoryDay[]
   dailyRates    RoomDailyRate[]
   bookings      Booking[]
+  bookedRooms   BookingRoom[]
   physicalRooms PhysicalRoom[]
 
   @@map("room_types")
@@ -38,6 +39,7 @@ model PhysicalRoom {
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   roomType   RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   assignedBookings Booking[]
+  assignedBookingRooms BookingRoom[]
   roomNights BookingRoomNight[]
 
   @@index([roomTypeId, id])
@@ -86,11 +88,58 @@ enum BookingEventType {
   CHECKED_OUT
   NO_SHOW
   STAY_CHANGED
+  OWNER_LINKED
+  BOOKING_ROOM_UPDATED
 
   @@map("booking_event_type")
 }
 
+model GuestAccount {
+  id String @id @default(uuid()) @db.Uuid
+  googleSubject String @unique @map("google_subject") @db.VarChar(255)
+  email String @db.VarChar(254)
+  name String @db.VarChar(120)
+  phone String @default("") @db.VarChar(32)
+  sessions GuestSession[]
+  bookings Booking[]
+  @@map("guest_accounts")
+}
+
+model GuestSession {
+  grants BookingAccessGrant[]
+  tokenHash String @id @map("token_hash") @db.Char(64)
+  guestId String @map("guest_id") @db.Uuid
+  guest GuestAccount @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  @@index([expiresAt])
+  @@map("guest_sessions")
+}
+
+model BookingViewLink {
+  bookingId String @id @map("booking_id") @db.Uuid
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tokenHash String @unique @map("token_hash") @db.Char(64)
+  @@map("booking_view_links")
+}
+
+model BookingEmailChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  email String @db.VarChar(254)
+  codeHash String @map("code_hash") @db.Char(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  accessHash String? @unique @map("access_hash") @db.Char(64)
+  accessExpiresAt DateTime? @map("access_expires_at") @db.Timestamptz(3)
+  grants BookingAccessGrant[]
+  @@index([expiresAt])
+  @@map("booking_email_challenges")
+}
+
 model Booking {
+  viewLink BookingViewLink?
+  ownerId String? @map("owner_id") @db.Uuid
+  owner GuestAccount? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  paymentChoice String @default("HOTEL") @map("payment_choice") @db.VarChar(16)
+  @@index([ownerId, createdAt])
   id                     String              @id @default(uuid()) @db.Uuid
   reference              String              @unique @db.VarChar(32)
   roomTypeId             Int                 @map("room_type_id")
@@ -118,6 +167,7 @@ model Booking {
   assignedRoom           PhysicalRoom?       @relation(fields: [assignedRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   roomType               RoomType            @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, map: "bookings_room_type_fkey")
   nights                 BookingNight[]
+  rooms                  BookingRoom[]
   events                 BookingEvent[]
   idempotencyRequest     IdempotencyRequest?
   outboxEvents           OutboxEvent[]
@@ -135,6 +185,31 @@ model Booking {
   @@map("bookings")
 }
 
+model BookingRoom {
+  guestCount       Int?          @map("guest_count") @db.SmallInt
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId        String        @map("booking_id") @db.Uuid
+  position         Int           @db.SmallInt
+  roomTypeId       Int           @map("room_type_id")
+  roomNameSnapshot String        @map("room_name_snapshot") @db.VarChar(120)
+  status           BookingStatus
+  assignedRoomId   Int?          @map("assigned_room_id")
+  checkedInAt      DateTime?     @map("checked_in_at") @db.Timestamptz(3)
+  checkedOutAt     DateTime?     @map("checked_out_at") @db.Timestamptz(3)
+  noShowAt         DateTime?     @map("no_show_at") @db.Timestamptz(3)
+  booking          Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  roomType         RoomType      @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  assignedRoom     PhysicalRoom? @relation(fields: [assignedRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  nights           BookingNight[]
+
+  @@unique([bookingId, position])
+  @@unique([bookingId, position, roomTypeId])
+  @@index([roomTypeId])
+  @@index([assignedRoomId, status])
+  @@map("booking_rooms")
+}
+
 enum BookingAccessKind {
   VERIFICATION
   MANAGEMENT
@@ -143,6 +218,12 @@ enum BookingAccessKind {
 }
 
 model BookingAccessGrant {
+  emailChallengeId String? @map("email_challenge_id") @db.Uuid
+  emailChallenge BookingEmailChallenge? @relation(fields: [emailChallengeId], references: [id], onDelete: Cascade)
+  @@index([emailChallengeId])
+  guestSessionHash String? @map("guest_session_hash") @db.Char(64)
+  guestSession GuestSession? @relation(fields: [guestSessionHash], references: [tokenHash], onDelete: Cascade)
+  @@index([guestSessionHash])
   id         String            @id @default(uuid()) @db.Uuid
   bookingId  String            @map("booking_id") @db.Uuid
   tokenHash  String            @unique @map("token_hash") @db.VarChar(64)
@@ -178,27 +259,30 @@ model BookingVerificationDelivery {
 }
 
 model BookingNight {
+  roomPosition Int @default(1) @map("room_position") @db.SmallInt
   bookingId  String           @map("booking_id") @db.Uuid
   stayDate   DateTime         @map("stay_date") @db.Date
   roomTypeId Int              @map("room_type_id")
   priceVnd   Int              @map("price_vnd")
   releasedAt DateTime?        @map("released_at") @db.Timestamptz(3)
-  booking    Booking          @relation(fields: [bookingId, roomTypeId], references: [id, roomTypeId], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_booking_fkey")
+  booking    Booking          @relation(fields: [bookingId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_order_fkey")
+  bookedRoom BookingRoom @relation(fields: [bookingId, roomPosition, roomTypeId], references: [bookingId, position, roomTypeId], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_booking_fkey")
   inventory  RoomInventoryDay @relation(fields: [roomTypeId, stayDate], references: [roomTypeId, stayDate], onDelete: Restrict, onUpdate: Restrict, map: "booking_nights_inventory_fkey")
   roomAllocations BookingRoomNight[]
 
-  @@id([bookingId, stayDate])
+  @@id([bookingId, stayDate, roomPosition])
   @@map("booking_nights")
 }
 
 model BookingRoomNight {
+  roomPosition Int @default(1) @map("room_position") @db.SmallInt
   id             String @id @default(uuid()) @db.Uuid
   bookingId      String @map("booking_id") @db.Uuid
   stayDate       DateTime @map("stay_date") @db.Date
   physicalRoomId Int @map("physical_room_id")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   releasedAt     DateTime? @map("released_at") @db.Timestamptz(3)
-  bookingNight   BookingNight @relation(fields: [bookingId, stayDate], references: [bookingId, stayDate], onDelete: Restrict, onUpdate: Restrict)
+  bookingNight   BookingNight @relation(fields: [bookingId, stayDate, roomPosition], references: [bookingId, stayDate, roomPosition], onDelete: Restrict, onUpdate: Restrict, map: "booking_room_nights_booking_unit_night_fkey")
   physicalRoom   PhysicalRoom @relation(fields: [physicalRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([bookingId, stayDate])

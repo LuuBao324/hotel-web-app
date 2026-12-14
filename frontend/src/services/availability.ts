@@ -33,12 +33,14 @@ function availableRoom(value: unknown): value is AvailableRoom {
 export async function fetchAvailability(
     query: StayQuery,
     signal: AbortSignal,
+    roomCount?: number,
 ): Promise<AvailabilityResult> {
     const params = new URLSearchParams({
         checkIn: query.checkIn,
         checkOut: query.checkOut,
         guests: String(query.guests),
     });
+    if (roomCount !== undefined) params.set('rooms', String(roomCount));
     const response = await fetch(`/api/v1/availability?${params}`, {
         signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
     });
@@ -57,6 +59,7 @@ export async function fetchAvailability(
         stay.checkIn !== query.checkIn ||
         stay.checkOut !== query.checkOut ||
         stay.guests !== query.guests ||
+        stay.rooms !== roomCount ||
         !whole(stay.nights, 1) ||
         stay.nights > 30 ||
         stay.currency !== 'VND' ||

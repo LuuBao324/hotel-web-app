@@ -3,7 +3,7 @@
     "info": {
         "title": "Serein Hotel API",
         "version": "1.0.0",
-        "description": "Implemented API snapshot audited on 2026-12-10. Same-origin web deployment, one hotel, English UI, VND and one room per booking. Feature-gated routes remain in this implementation contract with explicit gates; disabled routes return 404. Planned accounts, housekeeping, invoicing, real online payment and AI endpoints are intentionally absent. This file does not mount Swagger UI or perform live requests."
+        "description": "Implemented API for Serein Saigon. Same-origin Vue client, one room per booking and whole VND prices."
     },
     "servers": [
         {
@@ -111,7 +111,7 @@
                 "operationId": "getChatCapability",
                 "tags": ["Capabilities"],
                 "summary": "Read public chat capability",
-                "description": "Read public chat capability",
+                "description": "Reports whether human chat and the opt-in AI assistant are available.",
                 "security": [],
                 "responses": {
                     "200": {
@@ -189,7 +189,11 @@
                 "x-user-stories": ["US-04"],
                 "x-roles": [],
                 "x-web-origin-required": false,
-                "x-ui-features": ["manage-booking:verify"]
+                "x-ui-features": [
+                    "manage-booking:verify",
+                    "owned-stay:guest-account",
+                    "booking-email:recovery"
+                ]
             }
         },
         "/room-types": {
@@ -334,7 +338,7 @@
                 "operationId": "searchAvailability",
                 "tags": ["Public booking"],
                 "summary": "Search all-night room-type availability",
-                "description": "Advisory search without a hold. Every night must have a rate and remaining inventory. Departure is excluded. Results may be cached for up to 10 seconds. Booking checks live inventory.",
+                "description": "Advisory search without a hold. Every night must have a rate and remaining inventory. Departure is excluded. Results may be cached for up to 10 seconds. Booking checks live inventory. With rooms greater than one, returns candidate room types with stock for every night when the requested room count can collectively fit the party. Rates and subtotals are per room.",
                 "security": [],
                 "responses": {
                     "200": {
@@ -400,6 +404,16 @@
                             "minimum": 1,
                             "maximum": 20,
                             "default": 1
+                        }
+                    },
+                    {
+                        "name": "rooms",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4
                         }
                     }
                 ],
@@ -475,8 +489,13 @@
                 "operationId": "createBooking",
                 "tags": ["Public booking"],
                 "summary": "Confirm a pay-at-hotel booking",
-                "description": "Atomic complete-stay allocation, accepted agreement, persisted create key and notification intent. No checkout hold or online collection. This route does not have the staff/guest action Origin middleware.",
-                "security": [],
+                "description": "Confirm one order of up to four rooms with shared dates and sufficient combined capacity. Provide roomTypeId for one room or rooms for a selection. Allocation and the accepted total are atomic. A Google session is optional. Existing VNPAY sandbox checkout requires sign-in.",
+                "security": [
+                    {},
+                    {
+                        "GuestSessionCookie": []
+                    }
+                ],
                 "responses": {
                     "201": {
                         "description": "Created; exact booking replays also return 201.",
@@ -527,8 +546,8 @@
                     }
                 },
                 "x-user-stories": ["US-03"],
-                "x-roles": [],
-                "x-web-origin-required": false,
+                "x-roles": ["Public", "Signed-in guest"],
+                "x-web-origin-required": true,
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -2279,6 +2298,17 @@
                             "minimum": 1,
                             "maximum": 2147483647
                         }
+                    },
+                    {
+                        "name": "roomPosition",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 4
+                        },
+                        "description": "Required for multi-room orders. Defaults to the only room for single-room bookings."
                     }
                 ],
                 "x-ui-features": ["staff-bookings:rooms"]
@@ -2289,7 +2319,7 @@
                 "operationId": "applyStayOperation",
                 "tags": ["Staff stay actions"],
                 "summary": "Assign/move/remove a room or perform a stay transition",
-                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires a room and valid hotel day. CHECK_OUT also releases unused nights on early departure while preserving the charge. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced.",
+                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires a room and valid hotel day. CHECK_OUT also releases unused nights on early departure while preserving the charge. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -3041,7 +3071,11 @@
                         }
                     }
                 ],
-                "x-ui-features": ["manage-booking:read"]
+                "x-ui-features": [
+                    "manage-booking:read",
+                    "owned-stay:guest-account",
+                    "booking-email:recovery"
+                ]
             }
         },
         "/bookings/{id}/cancellation-preview": {
@@ -3122,7 +3156,11 @@
                         }
                     }
                 ],
-                "x-ui-features": ["manage-booking:cancel"]
+                "x-ui-features": [
+                    "manage-booking:cancel",
+                    "owned-stay:guest-account",
+                    "booking-email:recovery"
+                ]
             }
         },
         "/bookings/{id}/cancellation": {
@@ -3232,7 +3270,11 @@
                         }
                     }
                 },
-                "x-ui-features": ["manage-booking:cancel"]
+                "x-ui-features": [
+                    "manage-booking:cancel",
+                    "owned-stay:guest-account",
+                    "booking-email:recovery"
+                ]
             }
         },
         "/conversations": {
@@ -3297,7 +3339,7 @@
                 "x-user-stories": ["US-18"],
                 "x-roles": [],
                 "x-web-origin-required": true,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "Origin",
@@ -3386,7 +3428,7 @@
                 "x-user-stories": ["US-18"],
                 "x-roles": [],
                 "x-web-origin-required": false,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "id",
@@ -3482,7 +3524,7 @@
                 "x-user-stories": ["US-18"],
                 "x-roles": [],
                 "x-web-origin-required": true,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "id",
@@ -3589,7 +3631,7 @@
                 "x-user-stories": ["US-18"],
                 "x-roles": [],
                 "x-web-origin-required": true,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "id",
@@ -3687,7 +3729,7 @@
                 "x-user-stories": ["US-19"],
                 "x-roles": ["ADMIN", "RECEPTIONIST"],
                 "x-web-origin-required": false,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "status",
@@ -3775,7 +3817,7 @@
                 "x-user-stories": ["US-19"],
                 "x-roles": ["ADMIN", "RECEPTIONIST"],
                 "x-web-origin-required": false,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "id",
@@ -3868,7 +3910,7 @@
                 "x-user-stories": ["US-19"],
                 "x-roles": ["ADMIN", "RECEPTIONIST"],
                 "x-web-origin-required": true,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "id",
@@ -3972,7 +4014,7 @@
                 "x-user-stories": ["US-19"],
                 "x-roles": ["ADMIN", "RECEPTIONIST"],
                 "x-web-origin-required": true,
-                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false; assistantEnabled remains false.",
+                "x-feature-gate": "CHAT_ENABLED=true; human messaging only. Default false.",
                 "parameters": [
                     {
                         "name": "id",
@@ -4445,7 +4487,11 @@
                     }
                 ],
                 "x-feature-gate": "GUEST_VERIFICATION_ENABLED with valid management capability; VNPAY creation also requires VNPAY_SANDBOX_ENABLED and merchant configuration.",
-                "x-ui-features": ["manage-booking:payments"]
+                "x-ui-features": [
+                    "manage-booking:payments",
+                    "owned-stay:guest-account",
+                    "booking-email:recovery"
+                ]
             }
         },
         "/bookings/{id}/payment-attempts": {
@@ -4542,7 +4588,11 @@
                     }
                 },
                 "x-feature-gate": "GUEST_VERIFICATION_ENABLED with valid management capability; VNPAY creation also requires VNPAY_SANDBOX_ENABLED and merchant configuration.",
-                "x-ui-features": ["manage-booking:payments"]
+                "x-ui-features": [
+                    "manage-booking:payments",
+                    "owned-stay:guest-account",
+                    "booking-email:recovery"
+                ]
             }
         },
         "/payments/vnpay/ipn": {
@@ -4827,8 +4877,14 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Sign-in required"
+                    },
                     "403": {
                         "description": "Origin or role rejected"
+                    },
+                    "404": {
+                        "description": "Active account not found"
                     },
                     "415": {
                         "description": "JSON required"
@@ -4841,12 +4897,6 @@
                     },
                     "500": {
                         "description": "Unexpected failure"
-                    },
-                    "401": {
-                        "description": "Sign-in required"
-                    },
-                    "404": {
-                        "description": "Active account not found"
                     }
                 },
                 "x-ui-features": ["staff-overview:password-recovery"]
@@ -4916,6 +4966,849 @@
                 },
                 "x-ui-features": ["staff-login:password-recovery"]
             }
+        },
+        "/assistant/questions": {
+            "post": {
+                "operationId": "askHotelAssistant",
+                "tags": ["Conversations"],
+                "summary": "Ask the guest AI assistant",
+                "description": "Classifies the latest guest question. Returns an approved answer or dated availability. Requires the configured web Origin and JSON.",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "question": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 500
+                                    }
+                                },
+                                "required": ["question"],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Assistant reply with an optional action.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["answer", "action"],
+                                            "properties": {
+                                                "answer": {
+                                                    "type": "string"
+                                                },
+                                                "action": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "null"
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "required": ["kind"],
+                                                            "properties": {
+                                                                "kind": {
+                                                                    "enum": [
+                                                                        "manage_booking",
+                                                                        "staff_handoff"
+                                                                    ]
+                                                                }
+                                                            }
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "kind",
+                                                                "checkIn",
+                                                                "checkOut",
+                                                                "guests"
+                                                            ],
+                                                            "properties": {
+                                                                "kind": {
+                                                                    "const": "availability"
+                                                                },
+                                                                "checkIn": {
+                                                                    "type": "string",
+                                                                    "format": "date"
+                                                                },
+                                                                "checkOut": {
+                                                                    "type": "string",
+                                                                    "format": "date"
+                                                                },
+                                                                "guests": {
+                                                                    "type": "integer",
+                                                                    "minimum": 1,
+                                                                    "maximum": 20
+                                                                }
+                                                            }
+                                                        }
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Origin rejected."
+                    },
+                    "404": {
+                        "description": "AI assistant disabled."
+                    },
+                    "415": {
+                        "description": "JSON required."
+                    },
+                    "422": {
+                        "description": "Question is invalid or contains a blocked identifier."
+                    },
+                    "429": {
+                        "description": "Request limit exceeded."
+                    },
+                    "503": {
+                        "description": "AI provider unavailable or invalid output."
+                    }
+                },
+                "x-feature-gate": "HOTEL_AI_ENABLED=true with credentials and a model for the selected OpenAI or Gemini provider",
+                "x-ui-features": ["guest-chat:assistant"],
+                "x-user-stories": ["US-18"]
+            }
+        },
+        "/guest/session": {
+            "get": {
+                "operationId": "guestSession",
+                "summary": "Read account and enabled checkout methods",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Read account and enabled checkout methods",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "guest": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "id": {
+                                                                    "type": "string",
+                                                                    "format": "uuid"
+                                                                },
+                                                                "name": {
+                                                                    "type": "string"
+                                                                },
+                                                                "email": {
+                                                                    "type": "string",
+                                                                    "format": "email"
+                                                                },
+                                                                "phone": {
+                                                                    "type": "string"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "id",
+                                                                "name",
+                                                                "email",
+                                                                "phone"
+                                                            ]
+                                                        },
+                                                        {
+                                                            "type": "null"
+                                                        }
+                                                    ]
+                                                },
+                                                "googleEnabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "onlineEnabled": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": ["guest", "googleEnabled", "onlineEnabled"]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-user-stories": ["US-23"],
+                "x-ui-features": [
+                    "account:guest-account",
+                    "checkout:guest-account",
+                    "owned-stay:guest-account"
+                ]
+            }
+        },
+        "/guest/google/start": {
+            "post": {
+                "operationId": "guestStart",
+                "summary": "Start Google sign-in",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Start Google sign-in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "url": {
+                                                    "type": "string",
+                                                    "format": "uri"
+                                                }
+                                            },
+                                            "required": ["url"]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Google sign-in is not configured"
+                    }
+                },
+                "x-user-stories": ["US-23"],
+                "x-ui-features": [
+                    "account:guest-account",
+                    "checkout:guest-account",
+                    "owned-stay:guest-account"
+                ],
+                "x-web-origin-required": true,
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            },
+                            "example": {}
+                        }
+                    }
+                }
+            }
+        },
+        "/guest/google/callback": {
+            "get": {
+                "operationId": "guestCallback",
+                "summary": "Validate Google callback and redirect",
+                "security": [],
+                "responses": {
+                    "303": {
+                        "description": "Validate Google callback and redirect"
+                    }
+                },
+                "x-user-stories": ["US-23"],
+                "x-ui-features": ["account:guest-account"],
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "code",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "state",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "error",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ]
+            }
+        },
+        "/guest/logout": {
+            "post": {
+                "operationId": "guestLogout",
+                "summary": "Revoke the guest session",
+                "security": [],
+                "responses": {
+                    "204": {
+                        "description": "Revoke the guest session"
+                    }
+                },
+                "x-user-stories": ["US-23"],
+                "x-ui-features": ["account:guest-account"],
+                "x-web-origin-required": true,
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            },
+                            "example": {}
+                        }
+                    }
+                }
+            }
+        },
+        "/guest/reservations": {
+            "get": {
+                "operationId": "guestReservations",
+                "summary": "List reservations owned by the session",
+                "security": [
+                    {
+                        "GuestSessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List reservations owned by the session",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "reference": {
+                                                        "type": "string"
+                                                    },
+                                                    "status": {
+                                                        "type": "string"
+                                                    },
+                                                    "roomNameSnapshot": {
+                                                        "type": "string"
+                                                    },
+                                                    "checkIn": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "checkOut": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "totalVnd": {
+                                                        "type": "string",
+                                                        "pattern": "^[0-9]+$"
+                                                    },
+                                                    "paymentChoice": {
+                                                        "enum": ["HOTEL", "ONLINE_SANDBOX"]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "reference",
+                                                    "status",
+                                                    "roomNameSnapshot",
+                                                    "checkIn",
+                                                    "checkOut",
+                                                    "totalVnd",
+                                                    "paymentChoice"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Guest session required"
+                    }
+                },
+                "x-user-stories": ["US-23"],
+                "x-ui-features": ["account:guest-account"]
+            }
+        },
+        "/guest/reservations/{id}/access": {
+            "post": {
+                "operationId": "guestAccess",
+                "summary": "Issue scoped access to an owned booking",
+                "security": [
+                    {
+                        "GuestSessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Issue scoped access to an owned booking",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "bookingId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "accessToken": {
+                                                    "type": "string"
+                                                },
+                                                "expiresAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "required": ["bookingId", "accessToken", "expiresAt"]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Guest session required"
+                    }
+                },
+                "x-user-stories": ["US-23"],
+                "x-ui-features": ["owned-stay:guest-account"],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "x-web-origin-required": true,
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object"
+                            },
+                            "example": {}
+                        }
+                    }
+                }
+            }
+        },
+        "/booking-email/view": {
+            "post": {
+                "operationId": "viewBookingEmailLink",
+                "summary": "Read a stay summary with a reusable email link",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "token": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{43}$"
+                                    }
+                                },
+                                "required": ["token"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Read a stay summary with a reusable email link",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "reference": {
+                                                    "type": "string"
+                                                },
+                                                "roomNameSnapshot": {
+                                                    "type": "string"
+                                                },
+                                                "checkIn": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "checkOut": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "status": {
+                                                    "type": "string"
+                                                },
+                                                "totalVnd": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9]+$"
+                                                },
+                                                "owned": {
+                                                    "type": "boolean"
+                                                },
+                                                "verified": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "reference",
+                                                "roomNameSnapshot",
+                                                "checkIn",
+                                                "checkOut",
+                                                "status",
+                                                "totalVnd",
+                                                "owned",
+                                                "verified"
+                                            ]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Access expired or invalid"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                },
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-04"],
+                "x-ui-features": ["booking-email:recovery"]
+            }
+        },
+        "/booking-email/codes": {
+            "post": {
+                "operationId": "issueBookingEmailCode",
+                "summary": "Request a six-digit booking recovery code",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "oneOf": [
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "email": {
+                                                "type": "string",
+                                                "format": "email"
+                                            }
+                                        },
+                                        "required": ["email"]
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "viewToken": {
+                                                "type": "string",
+                                                "pattern": "^[A-Za-z0-9_-]{43}$"
+                                            }
+                                        },
+                                        "required": ["viewToken"]
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Request a six-digit booking recovery code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "challengeId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                }
+                                            },
+                                            "required": ["challengeId"]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Access expired or invalid"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                },
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-04"],
+                "x-ui-features": ["booking-email:recovery"]
+            }
+        },
+        "/booking-email/codes/exchange": {
+            "post": {
+                "operationId": "exchangeBookingEmailCode",
+                "summary": "Verify a single-use code and issue email-scoped access",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "challengeId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{6}$"
+                                    }
+                                },
+                                "required": ["challengeId", "code"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Verify a single-use code and issue email-scoped access",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "accessToken": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                                                }
+                                            },
+                                            "required": ["accessToken"]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Access expired or invalid"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                },
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-04"],
+                "x-ui-features": ["booking-email:recovery"]
+            }
+        },
+        "/booking-email/reservations": {
+            "post": {
+                "operationId": "listBookingEmailReservations",
+                "summary": "List bookings for a verified email",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "accessToken": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{43}$"
+                                    }
+                                },
+                                "required": ["accessToken"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "List bookings for a verified email",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "reference": {
+                                                        "type": "string"
+                                                    },
+                                                    "roomNameSnapshot": {
+                                                        "type": "string"
+                                                    },
+                                                    "checkIn": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "checkOut": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "status": {
+                                                        "type": "string"
+                                                    },
+                                                    "totalVnd": {
+                                                        "type": "string",
+                                                        "pattern": "^[0-9]+$"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "reference",
+                                                    "roomNameSnapshot",
+                                                    "checkIn",
+                                                    "checkOut",
+                                                    "status",
+                                                    "totalVnd"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Access expired or invalid"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                },
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-04"],
+                "x-ui-features": ["booking-email:recovery"]
+            }
+        },
+        "/booking-email/reservations/access": {
+            "post": {
+                "operationId": "openBookingEmailReservation",
+                "summary": "Issue short-lived access to one booking",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "accessToken": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{43}$"
+                                    },
+                                    "bookingId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "required": ["accessToken", "bookingId"]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Issue short-lived access to one booking",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "bookingId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "accessToken": {
+                                                    "type": "string"
+                                                },
+                                                "expiresAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "required": ["bookingId", "accessToken", "expiresAt"]
+                                        }
+                                    },
+                                    "required": ["data"]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Access expired or invalid"
+                    },
+                    "429": {
+                        "description": "Rate limit reached"
+                    }
+                },
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-04"],
+                "x-ui-features": ["booking-email:recovery"]
+            }
         }
     },
     "components": {
@@ -4979,7 +5872,6 @@
                                 "type": "boolean"
                             },
                             "assistantEnabled": {
-                                "const": false,
                                 "type": "boolean"
                             }
                         },
@@ -5164,6 +6056,11 @@
                             "currency": {
                                 "type": "string",
                                 "enum": ["VND"]
+                            },
+                            "rooms": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 4
                             }
                         },
                         "required": ["checkIn", "checkOut", "guests", "nights", "currency"],
@@ -5229,10 +6126,43 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 100
+                    },
+                    "paymentChoice": {
+                        "type": "string",
+                        "enum": ["HOTEL", "ONLINE_SANDBOX"],
+                        "default": "HOTEL"
+                    },
+                    "rooms": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "description": "Room types and quantities. The combined quantity must be between one and four. For an occupied cart, send room lines in cart order with quantity 1 and guests on every line. Guest counts must sum to the order party size and fit each room.",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["roomTypeId", "quantity"],
+                            "properties": {
+                                "roomTypeId": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 2147483647
+                                },
+                                "quantity": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                },
+                                "guests": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20,
+                                    "description": "Guests assigned to this room. Omit on quantity-based legacy requests."
+                                }
+                            }
+                        }
                     }
                 },
                 "required": [
-                    "roomTypeId",
                     "checkIn",
                     "checkOut",
                     "guests",
@@ -5241,7 +6171,15 @@
                     "reviewedPolicyVersion"
                 ],
                 "additionalProperties": false,
-                "description": "Arrival inclusive/departure exclusive, 1–30 nights, arrival not before the hotel day. The server recomputes price/policy and allocates all nights atomically."
+                "description": "Arrival inclusive/departure exclusive, 1–30 nights, arrival not before the hotel day. The server recomputes price/policy and allocates all nights atomically.",
+                "oneOf": [
+                    {
+                        "required": ["roomTypeId"]
+                    },
+                    {
+                        "required": ["rooms"]
+                    }
+                ]
             },
             "BookingReceipt": {
                 "type": "object",
@@ -6285,6 +7223,55 @@
                     "cancellationDeadlineAt": {
                         "type": "string",
                         "format": "date-time"
+                    },
+                    "rooms": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 4,
+                        "description": "Per-room accepted rates for mixed or multi-unit orders. Top-level rates are totals for each hotel night.",
+                        "items": {
+                            "type": "object",
+                            "required": ["position", "roomTypeId", "roomName", "nightlyRates"],
+                            "properties": {
+                                "position": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                },
+                                "roomTypeId": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                "roomName": {
+                                    "type": "string"
+                                },
+                                "nightlyRates": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "date": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "priceVnd": {
+                                                "type": "string",
+                                                "pattern": "^(0|[1-9][0-9]{0,13})$",
+                                                "description": "Exact whole VND decimal string."
+                                            }
+                                        },
+                                        "required": ["date", "priceVnd"],
+                                        "additionalProperties": false
+                                    },
+                                    "maxItems": 30
+                                },
+                                "guests": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20
+                                }
+                            }
+                        }
                     }
                 },
                 "required": [
@@ -6345,7 +7332,9 @@
                             "CHECKED_IN",
                             "CHECKED_OUT",
                             "NO_SHOW",
-                            "STAY_CHANGED"
+                            "STAY_CHANGED",
+                            "OWNER_LINKED",
+                            "BOOKING_ROOM_UPDATED"
                         ]
                     },
                     "previousStatus": {
@@ -6567,6 +7556,101 @@
                     },
                     "hasMoreAgreements": {
                         "type": "boolean"
+                    },
+                    "rooms": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "position": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 4
+                                },
+                                "roomNameSnapshot": {
+                                    "type": "string"
+                                },
+                                "guestCount": {
+                                    "anyOf": [
+                                        {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 20
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "CONFIRMED",
+                                        "CANCELLED",
+                                        "CHECKED_IN",
+                                        "CHECKED_OUT",
+                                        "NO_SHOW"
+                                    ]
+                                },
+                                "assignedRoom": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/RoomOption"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "checkedInAt": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "checkedOutAt": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "noShowAt": {
+                                    "anyOf": [
+                                        {
+                                            "type": "string",
+                                            "format": "date-time"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "position",
+                                "roomNameSnapshot",
+                                "guestCount",
+                                "status",
+                                "assignedRoom",
+                                "checkedInAt",
+                                "checkedOutAt",
+                                "noShowAt"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "description": "Individual booked units in position order. Present for multi-room reservations."
                     }
                 },
                 "required": [
@@ -6688,6 +7772,11 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 2147483647
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": [
@@ -6721,6 +7810,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["UNASSIGN_ROOM"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -6748,6 +7842,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["CHECK_IN"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -6775,6 +7874,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["CHECK_OUT"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -6802,6 +7906,11 @@
                     "action": {
                         "type": "string",
                         "enum": ["NO_SHOW"]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": ["operationId", "expectedVersion", "reason", "action"],
@@ -6846,7 +7955,8 @@
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"]
+                        "enum": ["CONFIRMED", "CANCELLED", "CHECKED_IN", "CHECKED_OUT", "NO_SHOW"],
+                        "description": "Status of the selected room on a multi-room order; reservation status on a single-room booking."
                     },
                     "version": {
                         "type": "integer",
@@ -6864,6 +7974,11 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "roomPosition": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
                     }
                 },
                 "required": [
@@ -7731,6 +8846,11 @@
                 "in": "cookie",
                 "name": "hotel_staff_refresh",
                 "description": "HttpOnly rotating opaque refresh token; fixed 30-day family. Secure in production, SameSite Strict, auth path only. Origin/JSON defenses required."
+            },
+            "GuestSessionCookie": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "serein_guest"
             }
         }
     },
@@ -7806,6 +8926,18 @@
             "export": "createPaymentsRouter",
             "router": "router",
             "mount": "/payments"
+        },
+        {
+            "file": "backend/src/modules/guest-accounts/guest-account.routes.ts",
+            "router": "router",
+            "mount": "/guest",
+            "export": "createGuestAccountRouter"
+        },
+        {
+            "file": "backend/src/modules/bookings/booking-email.routes.ts",
+            "router": "router",
+            "export": "createBookingEmailRouter",
+            "mount": "/booking-email"
         }
     ],
     "x-ui-screens": [
@@ -7897,6 +9029,11 @@
                     "userStories": ["US-03"],
                     "localOnly": true,
                     "localBehavior": "Clear/start a new local attempt only after explicit intent; preserve key/payload for an uncertain old submission."
+                },
+                {
+                    "id": "guest-account",
+                    "operationIds": ["guestStart", "guestSession"],
+                    "userStories": ["US-23"]
                 }
             ]
         },
@@ -8254,6 +9391,12 @@
                     "userStories": ["US-18"],
                     "localOnly": true,
                     "localBehavior": "Local panel, draft, focus, unread presentation and scroll state. Minimize/send/close retain loaded history; an explicit successful new start replaces it. Credentials stay in memory; full refresh loses private access."
+                },
+                {
+                    "id": "assistant",
+                    "label": "AI questions, dated availability, booking links, and staff handoff",
+                    "operationIds": ["askHotelAssistant"],
+                    "userStories": ["US-18"]
                 }
             ]
         },
@@ -8296,6 +9439,73 @@
                     "label": "Authenticated provider-to-server sandbox notification",
                     "operationIds": ["receiveVnpaySandboxIpn"],
                     "userStories": ["US-22"]
+                }
+            ]
+        },
+        {
+            "id": "account",
+            "kind": "screen",
+            "route": "/my-reservations",
+            "source": "frontend/src/views/public/GuestAccountView.vue",
+            "features": [
+                {
+                    "id": "guest-account",
+                    "operationIds": [
+                        "guestSession",
+                        "guestStart",
+                        "guestCallback",
+                        "guestLogout",
+                        "guestReservations"
+                    ],
+                    "userStories": ["US-23"]
+                }
+            ]
+        },
+        {
+            "id": "owned-stay",
+            "kind": "screen",
+            "route": "/my-reservations/:id",
+            "source": "frontend/src/views/public/ManageBookingView.vue",
+            "features": [
+                {
+                    "id": "guest-account",
+                    "operationIds": [
+                        "guestAccess",
+                        "guestStart",
+                        "guestSession",
+                        "getGuestManagementCapability",
+                        "getGuestBooking",
+                        "previewGuestCancellation",
+                        "cancelGuestBooking",
+                        "getGuestPayments",
+                        "createGuestSandboxPayment"
+                    ],
+                    "userStories": ["US-23"]
+                }
+            ]
+        },
+        {
+            "kind": "screen",
+            "id": "booking-email",
+            "route": "/booking-access",
+            "source": "frontend/src/views/public/BookingEmailView.vue",
+            "features": [
+                {
+                    "id": "recovery",
+                    "operationIds": [
+                        "viewBookingEmailLink",
+                        "issueBookingEmailCode",
+                        "exchangeBookingEmailCode",
+                        "listBookingEmailReservations",
+                        "openBookingEmailReservation",
+                        "getGuestManagementCapability",
+                        "getGuestBooking",
+                        "previewGuestCancellation",
+                        "cancelGuestBooking",
+                        "getGuestPayments",
+                        "createGuestSandboxPayment"
+                    ],
+                    "userStories": ["US-04"]
                 }
             ]
         }

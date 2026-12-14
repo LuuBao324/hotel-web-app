@@ -38,3 +38,9 @@ The user reported the previous staff UI acceptable locally. The guest pass adds 
 ## Realtime browser follow-up — 11 December 2026
 
 Browser tooling recovered. The local app was started with email processors disabled. A real guest widget/staff inbox exchange retained four fictional messages, showed an unread reply while minimized, preserved the transcript on reopening and propagated closure to both views. Staff signed out after verification. A screenshot was visually inspected at desktop and a narrow window; the attempted viewport override did not establish an exact 390px viewport (observed guest viewport 596×678), so that specific mobile acceptance is not claimed. Prior OS error 3 references above describe the earlier blocked pass. Full operational-page/zoom/mobile keyboard acceptance remains open.
+
+## December 13 booking and front desk refresh
+
+Room results follow the search form, before the hotel story. Room cards group capacity and price with the room action. Checkout breadcrumbs retain the selected dates when returning to the room. The desktop staff workspace uses side navigation at 1200px and above. Smaller screens retain horizontal navigation. Payment status, staff permissions and guest verification continue to use their existing controls.
+
+Local Compose browser verification on December 13 covered the six-room catalogue, Standard Room detail, guest checkout gate and My reservations gate. At 390px and 1440px each rendered without horizontal overflow. Signed-in Google and VNPAY browser acceptance awaits provider configuration.

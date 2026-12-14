@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, ref, useId, watch } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     bookingOperationsApi,
@@ -9,12 +9,18 @@ import {
 } from '../../services/booking-operations';
 import { StaffBookingApiError, type StaffBookingDetail } from '../../services/staff-bookings';
 
-const props = defineProps<{ booking: StaffBookingDetail; disabled?: boolean }>();
+const props = defineProps<{
+    booking: StaffBookingDetail;
+    disabled?: boolean;
+    roomPosition?: number;
+    guestCount?: number | null;
+}>();
 const emit = defineEmits<{
     busy: [value: boolean];
     reload: [];
     completed: [action: BookingAction];
 }>();
+const titleId = useId();
 const session = useStaffSession();
 const staffId = session.state.staff?.id;
 const action = ref<BookingAction | null>(null);
@@ -38,7 +44,7 @@ const actions = computed(() => {
                   'ASSIGN_ROOM',
                   'CHECK_IN',
                   ...(props.booking.assignedRoom ? ['UNASSIGN_ROOM' as const] : []),
-                  'NO_SHOW',
+                  ...(props.roomPosition ? [] : ['NO_SHOW' as const]),
               ];
     return ids.map((id) => ({
         id,
@@ -62,21 +68,22 @@ const presentation: Record<
         description: 'Keep the reservation and choose a room later.',
         confirm: 'Remove room assignment',
         consequence:
-            'The physical room will be released. This booking remains confirmed and keeps its room-type inventory.',
+            'The physical room will be released. This reservation keeps its room-type inventory.',
     },
     CHECK_IN: {
         title: 'Check in guest',
         description: 'Record the guest’s arrival at reception.',
         confirm: 'Confirm check-in',
         consequence:
-            'The booking will be marked checked in. Confirm that the assigned room is prepared and the guest’s arrival has been reviewed.',
+            'Confirm the guest’s arrival and that the assigned room is ready. This records arrival for the selected room.',
     },
     CHECK_OUT: {
         title: 'Check out guest',
         description: 'Record departure and release the physical room.',
         confirm: 'Confirm check-out',
-        consequence:
-            'The stay will be closed. Any unused nights will be released, including early departure. The accepted charge stays unchanged; this does not record a payment or refund.',
+        consequence: props.roomPosition
+            ? 'This room’s unused nights will be released. The booking closes when the last room checks out. The accepted charge stays unchanged.'
+            : 'The stay will be closed and unused nights will be released. The accepted charge stays unchanged.',
     },
     NO_SHOW: {
         title: 'Mark as no-show',
@@ -165,6 +172,7 @@ async function loadRooms(more = false) {
                 token,
                 props.booking.id,
                 more ? (nextCursor.value ?? undefined) : undefined,
+                props.roomPosition,
             ),
         );
         if (!current()) return;
@@ -215,6 +223,7 @@ async function submit() {
             expectedVersion: props.booking.version,
             action: action.value,
             reason: text,
+            ...(props.roomPosition ? { roomPosition: props.roomPosition } : {}),
             ...(action.value === 'ASSIGN_ROOM' ? { physicalRoomId: Number(roomId.value) } : {}),
         };
     }
@@ -248,13 +257,20 @@ async function submit() {
 </script>
 
 <template>
-    <section class="stay-operations" aria-labelledby="stay-operations-title">
+    <section class="stay-operations" :aria-labelledby="titleId">
         <header class="workflow-heading">
             <div>
                 <p class="eyebrow">AT THE FRONT DESK</p>
-                <h3 id="stay-operations-title" ref="operationsHeading" tabindex="-1">
-                    Manage this stay
+                <h3 :id="titleId" ref="operationsHeading" tabindex="-1">
+                    {{
+                        roomPosition
+                            ? `Room ${roomPosition} · ${booking.roomNameSnapshot}`
+                            : 'Manage this stay'
+                    }}
                 </h3>
+                <p v-if="guestCount">
+                    {{ guestCount }} {{ guestCount === 1 ? 'guest' : 'guests' }}
+                </p>
             </div>
             <button
                 class="text-link"

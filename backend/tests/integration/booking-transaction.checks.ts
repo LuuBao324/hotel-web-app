@@ -1,5 +1,7 @@
+import { readFile, unlink } from 'node:fs/promises';
+import { linkGuestBookings } from '../../src/modules/guest-accounts/link-guest-bookings.js';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import pg from 'pg';
 import { z } from 'zod';
@@ -99,8 +101,13 @@ export async function runBookingTransactionChecks(
                     await tx.bookingEvent.deleteMany({
                         where: { booking: { roomTypeId: f.room.id } },
                     });
-                    await tx.bookingNight.deleteMany({ where: { roomTypeId: f.room.id } });
+                    await tx.bookingNight.deleteMany({
+                        where: { booking: { roomTypeId: f.room.id } },
+                    });
                     await tx.bookingAgreement.deleteMany({
+                        where: { booking: { roomTypeId: f.room.id } },
+                    });
+                    await tx.bookingAccessGrant.deleteMany({
                         where: { booking: { roomTypeId: f.room.id } },
                     });
                     await tx.booking.deleteMany({ where: { roomTypeId: f.room.id } });
@@ -114,6 +121,10 @@ export async function runBookingTransactionChecks(
 
     async function assertCounts(f: Fixture, bookings: number) {
         assert.equal(await database.booking.count({ where: { roomTypeId: f.room.id } }), bookings);
+        assert.equal(
+            await database.bookingRoom.count({ where: { roomTypeId: f.room.id, position: 1 } }),
+            bookings,
+        );
         assert.equal(
             await database.bookingNight.count({ where: { roomTypeId: f.room.id } }),
             bookings * 2,
@@ -394,8 +405,29 @@ export async function runBookingTransactionChecks(
             })
             .strict();
 
+        const sessionToken = randomBytes(32).toString('base64url');
+        const owner = await database.guestAccount.create({
+            data: {
+                googleSubject: randomUUID(),
+                name: 'Test Guest',
+                email: 'guest@example.test',
+                sessions: {
+                    create: {
+                        tokenHash: createHash('sha256').update(sessionToken).digest('hex'),
+                        expiresAt: new Date(Date.now() + 600000),
+                    },
+                },
+            },
+        });
+        const accountHeaders = {
+            Cookie: 'serein_guest=' + sessionToken,
+            Origin: 'http://127.0.0.1:5173',
+        };
         async function postBooking(input: unknown, key?: string) {
-            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            const headers: Record<string, string> = {
+                'Content-Type': 'application/json',
+                ...accountHeaders,
+            };
             if (key !== undefined) headers['Idempotency-Key'] = key;
             return fetch(`${baseUrl}/api/v1/bookings`, {
                 method: 'POST',
@@ -433,6 +465,51 @@ export async function runBookingTransactionChecks(
                 });
                 assert.equal(saved.reference, result.data.reference);
                 assert.equal(saved.guestEmail, input.guest.email);
+                assert.equal(saved.ownerId, owner.id);
+                const list = await fetch(baseUrl + '/api/v1/guest/reservations', {
+                    headers: accountHeaders,
+                });
+                assert.equal(list.status, 200);
+                assert.ok(
+                    (await list.json()).data.some((row: { id: string }) => row.id === saved.id),
+                );
+                const other = await database.guestAccount.create({
+                    data: { googleSubject: randomUUID(), name: 'Other guest', email: owner.email },
+                });
+                const otherToken = randomBytes(32).toString('base64url');
+                await database.guestSession.create({
+                    data: {
+                        guestId: other.id,
+                        tokenHash: createHash('sha256').update(otherToken).digest('hex'),
+                        expiresAt: new Date(Date.now() + 600000),
+                    },
+                });
+                const accessUrl = baseUrl + '/api/v1/guest/reservations/' + saved.id + '/access';
+                const open = (token: string) =>
+                    fetch(accessUrl, {
+                        method: 'POST',
+                        headers: {
+                            ...accountHeaders,
+                            Cookie: 'serein_guest=' + token,
+                            'Content-Type': 'application/json',
+                        },
+                        body: '{}',
+                    });
+                assert.equal((await open(otherToken)).status, 404);
+                assert.equal((await open(sessionToken)).status, 200);
+                assert.equal(
+                    (
+                        await fetch(baseUrl + '/api/v1/bookings', {
+                            method: 'POST',
+                            headers: {
+                                Origin: accountHeaders.Origin,
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify(input),
+                        })
+                    ).status,
+                    422,
+                );
                 assert.equal(saved.totalVnd, 3200000n);
                 assert.equal(
                     saved.cancellationDeadlineAt.toISOString(),
@@ -453,6 +530,301 @@ export async function runBookingTransactionChecks(
                     404,
                     'NOT_FOUND',
                 );
+            },
+        );
+
+        await withFixture(
+            'anonymous checkout, scoped email recovery and verified Google ownership',
+            async (f) => {
+                const input = {
+                    ...f.input,
+                    guest: {
+                        ...f.input.guest,
+                        name: 'Guest <Example>',
+                        email: randomUUID() + '@example.test',
+                    },
+                    reviewedPolicyVersion: bookingPolicy.version,
+                };
+                const post = (path: string, body: object, key?: string) =>
+                    fetch(baseUrl + '/api/v1/' + path, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: accountHeaders.Origin,
+                            ...(key ? { 'Idempotency-Key': key } : {}),
+                        },
+                        body: JSON.stringify(body),
+                    });
+                const key = randomUUID();
+                const response = await post('bookings', input, key);
+                assert.equal(response.status, 201);
+                const receipt = acknowledgementSchema.parse(await response.json());
+                const bookingId = receipt.data.bookingId;
+                assert.deepEqual(await (await post('bookings', input, key)).json(), receipt);
+                const { loadNotificationMessage } =
+                    await import('../../src/modules/notifications/notification-message.js');
+                const event = await database.outboxEvent.findFirstOrThrow({
+                    where: { bookingId, eventType: 'BOOKING_CONFIRMED' },
+                });
+                const message = await loadNotificationMessage(database, event);
+                const link = /#view=([A-Za-z0-9_-]{43})/.exec(message.text);
+                assert.ok(link);
+                assert.ok(message.html?.includes('Guest &lt;Example&gt;'));
+                assert.ok(message.html.includes(`#view=${link[1]}`));
+                for (let index = 0; index < 2; index++) {
+                    const view = await post('booking-email/view', { token: link[1] });
+                    assert.equal(view.status, 200);
+                    assert.ok(!JSON.stringify(await view.json()).includes(input.guest.email));
+                }
+                assert.equal(
+                    (
+                        await post('booking-email/reservations/access', {
+                            accessToken: link[1],
+                            bookingId,
+                        })
+                    ).status,
+                    401,
+                );
+                const issued = await post('booking-email/codes', {
+                    email: input.guest.email.toUpperCase(),
+                });
+                assert.equal(issued.status, 202);
+                const {
+                    data: { challengeId },
+                } = await issued.json();
+                const mailbox = '.local/booking-codes/' + challengeId + '.json';
+                try {
+                    const local = JSON.parse(await readFile(mailbox, 'utf8'));
+                    const code = /\b[0-9]{6}\b/.exec(local.text)?.[0];
+                    assert.ok(code);
+                    assert.ok(local.html.includes('BOOKING ACCESS CODE'));
+                    assert.ok(local.html.includes(`>${code}</p>`));
+                    await database.bookingEmailChallenge.update({
+                        where: { id: challengeId },
+                        data: { expiresAt: new Date(0) },
+                    });
+                    assert.equal(
+                        (await post('booking-email/codes/exchange', { challengeId, code })).status,
+                        401,
+                    );
+                    await database.bookingEmailChallenge.update({
+                        where: { id: challengeId },
+                        data: { expiresAt: new Date(Date.now() + 60000) },
+                    });
+                    const exchanged = await post('booking-email/codes/exchange', {
+                        challengeId,
+                        code,
+                    });
+                    assert.equal(exchanged.status, 200);
+                    const cookie = exchanged.headers.get('Set-Cookie')?.split(';')[0];
+                    assert.ok(cookie);
+                    const reopenedLink = await fetch(baseUrl + '/api/v1/booking-email/view', {
+                        method: 'POST',
+                        headers: {
+                            Cookie: cookie,
+                            Origin: accountHeaders.Origin,
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ token: link[1] }),
+                    });
+                    assert.equal(reopenedLink.status, 200);
+                    assert.equal((await reopenedLink.json()).data.verified, true);
+                    const {
+                        data: { accessToken },
+                    } = await exchanged.json();
+                    assert.equal(
+                        (await post('booking-email/codes/exchange', { challengeId, code })).status,
+                        401,
+                    );
+                    const listed = await post('booking-email/reservations', { accessToken });
+                    assert.equal(listed.status, 200);
+                    assert.equal((await listed.json()).data[0].id, bookingId);
+                    assert.equal(
+                        (
+                            await post('booking-email/reservations/access', {
+                                accessToken,
+                                bookingId: randomUUID(),
+                            })
+                        ).status,
+                        401,
+                    );
+                    assert.equal(
+                        (
+                            await post('booking-email/reservations/access', {
+                                accessToken,
+                                bookingId,
+                            })
+                        ).status,
+                        200,
+                    );
+                    const { id: otherOwner } = await database.guestAccount.create({
+                        data: {
+                            name: 'Verified owner',
+                            googleSubject: randomUUID(),
+                            email: input.guest.email,
+                        },
+                    });
+                    await database.$transaction((tx) =>
+                        linkGuestBookings(tx, otherOwner, input.guest.email.toUpperCase()),
+                    );
+                    await database.$transaction((tx) =>
+                        linkGuestBookings(tx, owner.id, input.guest.email),
+                    );
+                    assert.equal(
+                        (await database.booking.findUniqueOrThrow({ where: { id: bookingId } }))
+                            .ownerId,
+                        otherOwner,
+                    );
+                    assert.equal(
+                        await database.bookingEvent.count({
+                            where: { bookingId, eventType: 'OWNER_LINKED' },
+                        }),
+                        1,
+                    );
+                    const opened = await post('booking-email/reservations/access', {
+                        accessToken,
+                        bookingId,
+                    });
+                    const managementToken = (await opened.json()).data.accessToken;
+                    const cancellation = await fetch(
+                        baseUrl + '/api/v1/bookings/' + bookingId + '/cancellation',
+                        {
+                            method: 'POST',
+                            headers: {
+                                Authorization: 'Bearer ' + managementToken,
+                                Origin: accountHeaders.Origin,
+                                'Content-Type': 'application/json',
+                            },
+                            body: '{}',
+                        },
+                    );
+                    assert.equal(cancellation.status, 200);
+                    const unit = await database.bookingRoom.findUniqueOrThrow({
+                        where: { bookingId_position: { bookingId, position: 1 } },
+                    });
+                    assert.equal(unit.status, 'CANCELLED');
+                    assert.equal(unit.roomNameSnapshot, f.room.name);
+                    assert.equal(
+                        await database.bookingNight.count({
+                            where: { bookingId, releasedAt: null },
+                        }),
+                        0,
+                    );
+                } finally {
+                    await unlink(mailbox).catch(() => undefined);
+                }
+            },
+        );
+
+        await withFixture(
+            'a mixed order keeps prices and capacity atomic across room types',
+            async (f) => {
+                const other = await fixture();
+                const { roomTypeId: _legacyRoom, ...original } = f.input;
+                const rooms = [
+                    { roomTypeId: f.room.id, quantity: 1 },
+                    { roomTypeId: other.room.id, quantity: 1 },
+                ];
+                const input = { ...original, rooms, guests: 5, reviewedTotalVnd: '6400000' };
+                await assert.rejects(
+                    first.createBooking(
+                        { ...input, rooms: [{ roomTypeId: f.room.id, quantity: 2 }] },
+                        randomUUID(),
+                    ),
+                    errorCode('ROOM_UNAVAILABLE'),
+                );
+                await assertCounts(f, 0);
+
+                const key = randomUUID();
+                const result = await first.createBooking(input, key);
+                assert.equal(result.totalVnd, '6400000');
+                assert.deepEqual(
+                    await second.createBooking({ ...input, rooms: [...rooms].reverse() }, key),
+                    result,
+                );
+                assert.equal(
+                    await database.bookingRoom.count({ where: { bookingId: result.bookingId } }),
+                    2,
+                );
+                assert.equal(
+                    await database.bookingNight.count({
+                        where: { bookingId: result.bookingId, releasedAt: null },
+                    }),
+                    4,
+                );
+                assert.equal(
+                    await database.outboxEvent.count({ where: { bookingId: result.bookingId } }),
+                    1,
+                );
+
+                const { createBookingAccessService } =
+                    await import('../../src/modules/bookings/booking-access.service.js');
+                const { createGuestBookingsService } =
+                    await import('../../src/modules/bookings/guest-bookings.service.js');
+                const access = createBookingAccessService(database);
+                const proof = await access.issueVerification(result.bookingId);
+                const session = await access.exchangeVerification(proof.token);
+                const guest = createGuestBookingsService(database);
+                assert.equal(
+                    (await guest.cancellationPreview(result.bookingId, session.token))
+                        .nightsToRelease,
+                    4,
+                );
+                assert.equal(
+                    (await guest.cancel(result.bookingId, session.token)).status,
+                    'CANCELLED',
+                );
+                assert.equal(
+                    (await guest.cancel(result.bookingId, session.token)).status,
+                    'CANCELLED',
+                );
+                assert.equal(
+                    await database.bookingNight.count({
+                        where: { bookingId: result.bookingId, releasedAt: null },
+                    }),
+                    0,
+                );
+                assert.equal(
+                    await database.bookingRoom.count({
+                        where: { bookingId: result.bookingId, status: 'CANCELLED' },
+                    }),
+                    2,
+                );
+                await database.bookingAccessGrant.deleteMany({
+                    where: { bookingId: result.bookingId },
+                });
+                await assert.rejects(
+                    first.createBooking(
+                        {
+                            ...input,
+                            rooms: [
+                                { ...rooms[1], guests: 4 },
+                                { ...rooms[0], guests: 1 },
+                            ],
+                        },
+                        randomUUID(),
+                    ),
+                    errorCode('ROOM_UNAVAILABLE'),
+                );
+                const reviewed = await first.createBooking(
+                    {
+                        ...input,
+                        rooms: [
+                            { ...rooms[0], guests: 2 },
+                            { ...rooms[1], guests: 3 },
+                        ],
+                    },
+                    randomUUID(),
+                );
+                const savedUnits = await database.bookingRoom.findMany({
+                    where: { bookingId: reviewed.bookingId },
+                    orderBy: { position: 'asc' },
+                    select: { roomTypeId: true, guestCount: true },
+                });
+                assert.deepEqual(savedUnits, [
+                    { roomTypeId: f.room.id, guestCount: 2 },
+                    { roomTypeId: other.room.id, guestCount: 3 },
+                ]);
             },
         );
 

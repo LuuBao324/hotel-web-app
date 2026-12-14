@@ -10,17 +10,19 @@ export function createResendDelivery(
     fetcher: typeof fetch = fetch,
 ) {
     return async (message: NotificationMessage, context: { leaseToken: string }): Promise<void> => {
-        const payload = {
+        const plain = {
             from: `Serein Saigon <${config.fromEmail}>`,
             to: [message.to],
             subject: message.subject,
             text: message.text,
         };
         // Freeze credentials as well as content: another Resend account has a different deduplication scope.
-        const digest = createHash('sha256')
-            .update(JSON.stringify([config.apiKey, payload]))
-            .digest('hex');
-        const accepted = await database.$transaction(async (tx) => {
+        const formatted = message.html ? { ...plain, html: message.html } : plain;
+        const digestFor = (payload: typeof formatted) =>
+            createHash('sha256')
+                .update(JSON.stringify([config.apiKey, payload]))
+                .digest('hex');
+        const prepared = await database.$transaction(async (tx) => {
             const locks = await tx.$queryRaw<{ valid_lease: boolean; expired: boolean }[]>`
                 SELECT (lease_token = ${context.leaseToken}::uuid AND lease_expires_at > clock_timestamp()
                     AND processed_at IS NULL AND failed_at IS NULL AND delivery_channel = 'RESEND') AS valid_lease,
@@ -30,15 +32,19 @@ export function createResendDelivery(
             const event = await tx.outboxEvent.findUniqueOrThrow({
                 where: { id: message.outboxId },
             });
-            if (event.providerMessageId) return true;
+            if (event.providerMessageId) return null;
+            // A retry started before HTML delivery must resend the exact original payload.
+            const payload = event.requestDigest === digestFor(plain) ? plain : formatted;
+            const digest = digestFor(payload);
             if (event.requestDigest !== null && event.requestDigest !== digest)
                 throw new NotificationFailure('PROVIDER_CONFIG_CHANGED', false);
             // Resend deduplicates for 24 hours. Stop early, including on manual retries after a long outage.
             if (locks[0].expired) throw new NotificationFailure('PROVIDER_REVIEW_REQUIRED', false);
             await tx.$executeRaw`UPDATE outbox_events SET request_digest = ${digest}, delivery_started_at = COALESCE(delivery_started_at, clock_timestamp()) WHERE id = ${message.outboxId}::uuid`;
-            return false;
+            return { digest, payload };
         });
-        if (accepted) return;
+        if (!prepared) return;
+        const { digest, payload } = prepared;
         const providerId = await sendResendEmail(
             config.apiKey,
             payload,

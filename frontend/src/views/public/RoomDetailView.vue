@@ -1,26 +1,56 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useRoomType } from '../../composables/useRoomType';
 import { useAvailability } from '../../composables/useAvailability';
 import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
 import { roomImage, roomMood } from '../../content/hotel';
-import { defaultStay, formatDate, formatVnd, stayFromQuery } from '../../utils/stay';
+import {
+    defaultStay,
+    formatDate,
+    formatVnd,
+    roomCountFromQuery,
+    roomTypeIdFromQuery,
+    stayFromQuery,
+} from '../../utils/stay';
 import type { StayQuery } from '../../types/availability';
 
 const route = useRoute();
 const router = useRouter();
-const roomId = computed(() => {
-    const value = route.params.id;
-    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
-    const id = Number(value);
-    return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
-});
+const roomId = computed(() => roomTypeIdFromQuery(route.params.id));
+const roomCount = ref(roomCountFromQuery(route.query.rooms, 1));
 const { room, isLoading, isNotFound, errorMessage, loadRoom } = useRoomType();
 const { result, isSearching, searchError, hasSearched, search, clear } = useAvailability();
 const initialStay = computed(() => stayFromQuery(route.query) ?? defaultStay());
 const selectedAvailability = computed(() =>
     result.value?.data.find((entry) => entry.roomType.id === roomId.value),
+);
+const canReserve = computed(() => {
+    const option = selectedAvailability.value;
+    return (
+        !!option &&
+        !!result.value &&
+        option.availableRooms >= roomCount.value &&
+        option.roomType.maxGuests * roomCount.value >= result.value.stay.guests
+    );
+});
+const groupLink = computed(() => ({
+    name: 'booking',
+    params: { id: 'group' },
+    query: {
+        checkIn: initialStay.value.checkIn,
+        checkOut: initialStay.value.checkOut,
+        guests: String(initialStay.value.guests),
+        rooms: String(roomCount.value),
+    },
+}));
+const reserveLink = computed(() =>
+    roomCount.value > 1
+        ? {
+              ...groupLink.value,
+              query: { ...groupLink.value.query, preferredRoom: String(roomId.value) },
+          }
+        : { name: 'booking', params: { id: String(roomId.value) }, query: groupLink.value.query },
 );
 const compareLink = computed(() => ({
     name: 'home',
@@ -44,10 +74,17 @@ watch(
 );
 
 watch(
-    () => [roomId.value, route.query.checkIn, route.query.checkOut, route.query.guests],
+    () => [
+        roomId.value,
+        route.query.checkIn,
+        route.query.checkOut,
+        route.query.guests,
+        roomCount.value,
+    ],
     () => {
         const stay = stayFromQuery(route.query);
-        if (roomId.value !== null && stay) void search(stay);
+        if (roomId.value !== null && stay)
+            void search(stay, roomCount.value > 1 ? roomCount.value : undefined);
         else clear();
     },
     { immediate: true },
@@ -56,7 +93,7 @@ watch(
 async function checkStay(query: StayQuery): Promise<void> {
     const current = stayFromQuery(route.query);
     if (current && JSON.stringify(current) === JSON.stringify(query)) {
-        await search(query);
+        await search(query, roomCount.value > 1 ? roomCount.value : undefined);
         return;
     }
     await router.replace({
@@ -134,8 +171,7 @@ async function checkStay(query: StayQuery): Promise<void> {
                         </figcaption>
                     </figure>
                     <section class="detail-description">
-                        <p class="eyebrow">MAKE YOURSELF AT HOME</p>
-                        <h2>Nothing to rush.<br /><em>Nowhere else to be.</em></h2>
+                        <h2>About this room</h2>
                         <p>{{ room.description }}</p>
                         <p>
                             A space to set down your bags and settle into a different rhythm. Stay
@@ -152,17 +188,25 @@ async function checkStay(query: StayQuery): Promise<void> {
                             </div>
                             <div>
                                 <dt>Your stay</dt>
-                                <dd>One room, 1–30 nights</dd>
+                                <dd>1–4 rooms, 1–30 nights</dd>
                             </div>
                         </dl>
                     </section>
                 </div>
                 <aside class="stay-panel" aria-labelledby="stay-panel-title">
-                    <p class="eyebrow">A LITTLE TIME FOR YOURSELF</p>
-                    <h2 id="stay-panel-title">Make it <em>your stay.</em></h2>
+                    <p class="eyebrow">RESERVATIONS</p>
+                    <h2 id="stay-panel-title">Check your dates</h2>
                     <p class="stay-starting">
                         From <strong>{{ formatVnd(room.pricePerNight) }} VND</strong> / night
                     </p>
+                    <label class="room-detail-quantity">
+                        Number of rooms
+                        <select v-model.number="roomCount">
+                            <option v-for="count in 4" :key="count" :value="count">
+                                {{ count }} {{ count === 1 ? 'room' : 'rooms' }}
+                            </option>
+                        </select>
+                    </label>
                     <StaySearchForm
                         :initial="initialStay"
                         :loading="isSearching"
@@ -185,12 +229,17 @@ async function checkStay(query: StayQuery): Promise<void> {
                         aria-live="polite"
                     >
                         <p class="availability-label">
-                            <span aria-hidden="true">✓</span> A little room for you
+                            {{
+                                canReserve
+                                    ? 'Available for your stay'
+                                    : 'Availability for this room type'
+                            }}
                         </p>
                         <p class="stay-result-dates">
                             {{ formatDate(result.stay.checkIn) }} —
                             {{ formatDate(result.stay.checkOut) }} · {{ result.stay.guests }} guests
                         </p>
+                        <p v-if="roomCount > 1" class="stay-result-note">Nightly price per room</p>
                         <dl class="nightly-breakdown">
                             <div
                                 v-for="night in selectedAvailability.nightlyRates"
@@ -203,9 +252,10 @@ async function checkStay(query: StayQuery): Promise<void> {
                         <div class="stay-total">
                             <span
                                 >{{ result.stay.nights }}
-                                {{ result.stay.nights === 1 ? 'night' : 'nights' }} total</span
+                                {{ result.stay.nights === 1 ? 'night' : 'nights' }} ·
+                                {{ roomCount }} {{ roomCount === 1 ? 'room' : 'rooms' }}</span
                             ><strong
-                                >{{ formatVnd(selectedAvailability.roomSubtotal) }}
+                                >{{ formatVnd(selectedAvailability.roomSubtotal * roomCount) }}
                                 <small>VND</small></strong
                             >
                         </div>
@@ -215,24 +265,34 @@ async function checkStay(query: StayQuery): Promise<void> {
                             available for these dates. Availability may change before confirmation.
                         </p>
                         <RouterLink
+                            v-if="canReserve"
                             class="button button-dark checkout-submit"
-                            :to="{
-                                name: 'booking',
-                                params: { id: room.id },
-                                query: {
-                                    checkIn: result.stay.checkIn,
-                                    checkOut: result.stay.checkOut,
-                                    guests: String(result.stay.guests),
-                                },
-                            }"
-                            >Reserve this room</RouterLink
+                            :to="reserveLink"
                         >
+                            {{
+                                roomCount === 1
+                                    ? 'Reserve this room'
+                                    : 'Reserve ' + roomCount + ' rooms'
+                            }}
+                        </RouterLink>
+                        <template v-else>
+                            <p class="stay-result-note">
+                                This room type cannot cover the full selection. Choose another room
+                                count or mix room types.
+                            </p>
+                            <RouterLink v-if="roomCount > 1" class="text-link" :to="groupLink"
+                                >Mix room types</RouterLink
+                            >
+                        </template>
                     </div>
                     <div v-else-if="hasSearched" class="stay-feedback">
                         <p>
                             This room is not available for your selected stay. Try another date or
                             explore the other rooms.
                         </p>
+                        <RouterLink v-if="roomCount > 1" class="text-link" :to="groupLink"
+                            >Mix room types</RouterLink
+                        >
                     </div>
                     <RouterLink :to="compareLink" class="text-link compare-link"
                         >Compare all rooms</RouterLink
@@ -245,3 +305,19 @@ async function checkStay(query: StayQuery): Promise<void> {
         </template>
     </main>
 </template>
+
+<style scoped>
+.room-detail-quantity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-block: 0.75rem;
+}
+.room-detail-quantity select {
+    min-height: 44px;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--line);
+    background: var(--paper);
+}
+</style>

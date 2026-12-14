@@ -4374,3 +4374,178 @@ em {
         width: 100%;
     }
 }
+
+/* The guest site pairs editorial photography with compact booking surfaces. */
+.booking-strip .stay-search {
+    border-radius: 12px;
+    box-shadow: 0 12px 34px rgb(36 59 49 / 10%);
+}
+.room-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.room-card .room-photo-link {
+    border-radius: 11px 11px 0 0;
+}
+.room-card-heading,
+.room-card .room-mood,
+.room-card-bottom {
+    margin-inline: clamp(12px, 1.6vw, 24px);
+}
+.room-card .room-mood {
+    flex: 1;
+}
+.room-card-bottom {
+    flex-wrap: wrap;
+    padding-bottom: 18px;
+}
+.room-card-bottom .text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}
+.stay-panel,
+.checkout-summary,
+.manage-panel,
+.manage-agreement {
+    border-radius: 12px;
+}
+.checkout-summary > img {
+    border-radius: 11px 11px 0 0;
+}
+.payment-result-panel {
+    border-top: 4px solid var(--olive);
+}
+.checkout-heading,
+.manage-heading {
+    max-width: 60rem;
+}
+.button {
+    border-radius: 6px;
+}
+.staff-shell {
+    background: #f5f5ef;
+}
+.staff-header {
+    color: var(--paper);
+    background: var(--olive);
+}
+.staff-header .staff-area-label,
+.staff-header .text-link {
+    color: var(--paper);
+    border-color: #839383;
+}
+.staff-header .button {
+    background: var(--paper);
+    color: var(--ink);
+}
+.staff-header .button:hover {
+    background: #e3e9dc;
+}
+.staff-login-form,
+.staff-shell
+    :is(
+        .catalogue-editor,
+        .calendar-table-panel,
+        .operations-arrivals,
+        .booking-detail,
+        .support-inbox
+    ) {
+    background-color: var(--paper);
+}
+@media (min-width: 1200px) {
+    .staff-workspace {
+        display: grid;
+        grid-template-columns: 13rem minmax(0, 1fr);
+        grid-template-rows: auto 1fr auto;
+        grid-template-areas: 'header header' 'nav content' 'nav footer';
+    }
+    .staff-workspace .staff-header {
+        grid-area: header;
+        min-height: 76px;
+    }
+    .staff-workspace .staff-navigation {
+        grid-area: nav;
+        flex-direction: column;
+        gap: 4px;
+        align-items: stretch;
+        padding: 28px 12px;
+        border: 0;
+        border-right: 1px solid var(--line);
+        background: #edf0e7;
+    }
+    .staff-workspace .staff-navigation a {
+        min-height: 46px;
+        border: 0;
+        border-radius: 6px;
+    }
+    .staff-workspace .staff-navigation :is(.router-link-exact-active, .is-current-section) {
+        background: var(--olive);
+        color: white;
+    }
+    .staff-workspace > main {
+        grid-area: content;
+        min-width: 0;
+    }
+    .staff-workspace .staff-footer {
+        grid-area: footer;
+    }
+}
+@media (max-width: 540px) {
+    .room-card-heading,
+    .room-card .room-mood,
+    .room-card-bottom {
+        margin-inline: 18px;
+    }
+    .breadcrumbs {
+        flex-wrap: wrap;
+    }
+}
+
+/* Search forms with room count keep their submit action on its own row on narrow screens. */
+.stay-search-with-rooms .stay-search-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(140px, 1.1fr);
+}
+.stay-search-with-rooms .stay-field:nth-child(3) {
+    border-right: 1px solid var(--line);
+}
+@media (max-width: 1100px) {
+    .stay-search-with-rooms .stay-search-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .stay-search-with-rooms .search-submit {
+        grid-column: 1 / -1;
+        margin-left: 0;
+    }
+}
+
+.stay-search .stay-dates {
+    grid-column: span 2;
+    align-self: center;
+    padding-inline: 12px;
+}
+.stay-search-compact .stay-dates {
+    grid-column: 1 / -1;
+    padding-inline: 0;
+}
+.calendar-range .staff-date-range {
+    grid-column: 1 / -1;
+}
+.staff-bookings .calendar-range .staff-date-range {
+    grid-column: span 2;
+}
+@media (max-width: 1100px) {
+    .stay-search:not(.stay-search-compact) .stay-dates {
+        grid-column: 1 / -1;
+        padding-inline: 0;
+    }
+}
+@media (max-width: 540px) {
+    .staff-bookings .calendar-range .staff-date-range {
+        grid-column: 1 / -1;
+    }
+}

@@ -4,7 +4,14 @@ import { guestCountSchema } from '../../shared/schemas/guest-count.js';
 import { getPropertyDate } from '../../shared/utils/stay-dates.js';
 
 export const availabilityQuerySchema = stayDatesSchema
-    .safeExtend({ guests: guestCountSchema })
+    .safeExtend({
+        guests: guestCountSchema,
+        rooms: z
+            .string()
+            .regex(/^[1-4]$/, 'Choose between 1 and 4 rooms.')
+            .transform(Number)
+            .optional(),
+    })
     .superRefine((query, context) => {
         if (
             !z.iso.date().safeParse(query.checkIn).success ||

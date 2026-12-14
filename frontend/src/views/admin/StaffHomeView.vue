@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePicker from '../../components/ui/DatePicker.vue';
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
@@ -83,15 +84,11 @@ void load(true);
                 <p>A clear view of the stays ahead. One thoughtful detail at a time.</p>
             </header>
             <form class="operations-toolbar" @submit.prevent="load()">
-                <label for="operations-date"
-                    >Hotel date
-                    <input
-                        id="operations-date"
-                        v-model="selectedDate"
-                        type="date"
-                        required
-                        :disabled="loading"
-                /></label>
+                <DatePicker
+                    v-model:start="selectedDate"
+                    label="Hotel date"
+                    :disabled="loading || session.busy"
+                />
                 <button class="button button-dark" :disabled="loading || session.busy">
                     View day
                 </button>

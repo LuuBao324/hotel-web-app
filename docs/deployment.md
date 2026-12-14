@@ -330,3 +330,26 @@ under WEB_ORIGIN; localhost is not reachable by the provider. The implementation
 uses the fixed sandbox host and never books real online funds from sandbox
 notifications. See [payments](payments.md). Real payments, provider refunds and
 public activation require a separate explicit task; no invoice service is added.
+
+## Enable the guest AI assistant
+
+Create a Gemini key in [Google AI Studio](https://aistudio.google.com/apikey).
+Add these values to the ignored `backend/.env` for host-run Express, or
+`infra/compose/.env` for the Docker preview.
+
+```dotenv
+HOTEL_AI_ENABLED=true
+HOTEL_AI_PROVIDER=gemini
+HOTEL_AI_MODEL=gemini-3.1-flash-lite
+GEMINI_API_KEY=<your Gemini API key>
+```
+
+Restart Express or rerun Compose with `up --build -d --wait`. Open the chat
+widget to ask a question. When `CHAT_ENABLED=true`, the same chat forwards unresolved questions to the staff inbox.
+Existing OpenAI setups can select `openai` with a compatible model and
+`OPENAI_API_KEY`. The backend uses the key for the selected provider.
+
+Try a cancellation question, then ask for a room using two future YYYY-MM-DD
+dates and a count such as `2 guests`. The availability result links to the
+regular booking UI. To activate on a hosted service, set the same variables in
+its private environment after reviewing provider usage limits.

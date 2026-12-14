@@ -61,7 +61,13 @@ export function createStaffBookingsController(
                     'VALIDATION_ERROR',
                     'Use a valid booking ID and room cursor.',
                 );
-            res.json(await operations.roomOptions(params.data.id, query.data.cursor));
+            res.json(
+                await operations.roomOptions(
+                    params.data.id,
+                    query.data.cursor,
+                    query.data.roomPosition,
+                ),
+            );
         },
         async applyOperation(req: Request, res: Response) {
             const params = staffBookingParamsSchema.safeParse(req.params);

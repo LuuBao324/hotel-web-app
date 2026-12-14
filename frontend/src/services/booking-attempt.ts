@@ -15,7 +15,8 @@ export interface BookingAttempt {
 }
 
 export interface BookingSummary {
-    roomTypeId: number;
+    roomTypeId: number | null;
+    roomCount?: number;
     roomName: string;
     checkIn: string;
     checkOut: string;
@@ -31,9 +32,12 @@ function calendarDate(value: unknown): value is string {
 function isSummary(value: unknown): value is BookingSummary {
     return (
         isRecord(value) &&
-        Number.isInteger(value.roomTypeId) &&
-        Number(value.roomTypeId) > 0 &&
-        Number(value.roomTypeId) <= 2147483647 &&
+        (value.roomTypeId === null || validRoomId(value.roomTypeId)) &&
+        (value.roomCount === undefined ||
+            (typeof value.roomCount === 'number' &&
+                Number.isInteger(value.roomCount) &&
+                value.roomCount >= 1 &&
+                value.roomCount <= 4)) &&
         typeof value.roomName === 'string' &&
         calendarDate(value.checkIn) &&
         calendarDate(value.checkOut) &&
@@ -51,6 +55,46 @@ export type SavedBooking =
 
 const storageKey = 'serein.booking-attempt.v1';
 
+function validRoomId(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647;
+}
+
+function validRoomSelection(value: unknown, guests: unknown): boolean {
+    if (!Array.isArray(value) || value.length < 1 || value.length > 4) return false;
+    let count = 0;
+    let occupancyCount = 0;
+    let occupancyTotal = 0;
+    for (const item of value) {
+        if (
+            !isRecord(item) ||
+            !validRoomId(item.roomTypeId) ||
+            typeof item.quantity !== 'number' ||
+            !Number.isInteger(item.quantity) ||
+            item.quantity < 1 ||
+            item.quantity > 4
+        )
+            return false;
+        count += item.quantity;
+        if (item.guests !== undefined) {
+            if (
+                item.quantity !== 1 ||
+                typeof item.guests !== 'number' ||
+                !Number.isInteger(item.guests) ||
+                item.guests < 1 ||
+                item.guests > 20
+            )
+                return false;
+            occupancyCount++;
+            occupancyTotal += item.guests;
+        }
+    }
+    return (
+        count >= 1 &&
+        count <= 4 &&
+        (occupancyCount === 0 || (occupancyCount === count && occupancyTotal === guests))
+    );
+}
+
 function isAttempt(value: unknown): value is BookingAttempt {
     if (
         !isRecord(value) ||
@@ -63,9 +107,10 @@ function isAttempt(value: unknown): value is BookingAttempt {
         return false;
     const input = value.input;
     return (
-        isSummary({ ...input, roomName: value.roomName }) &&
-        Number.isInteger(input.roomTypeId) &&
-        Number(input.roomTypeId) > 0 &&
+        isSummary({ ...input, roomTypeId: input.roomTypeId ?? null, roomName: value.roomName }) &&
+        (input.rooms === undefined
+            ? validRoomId(input.roomTypeId)
+            : input.roomTypeId === undefined && validRoomSelection(input.rooms, input.guests)) &&
         Number.isInteger(input.guests) &&
         Number(input.guests) >= 1 &&
         Number(input.guests) <= 20 &&
@@ -83,8 +128,8 @@ function isAttempt(value: unknown): value is BookingAttempt {
     );
 }
 
-export function readSavedBooking(): SavedBooking | null {
-    const raw = sessionStorage.getItem(storageKey);
+export function readSavedBooking(ownerId?: string): SavedBooking | null {
+    const raw = sessionStorage.getItem(ownerId ? storageKey + '.' + ownerId : storageKey);
     if (!raw) return null;
     const value: unknown = JSON.parse(raw);
     if (isRecord(value) && value.status === 'pending' && isAttempt(value.attempt)) {
@@ -102,10 +147,13 @@ export function readSavedBooking(): SavedBooking | null {
     throw new Error('The saved request could not be read safely.');
 }
 
-export function saveBooking(value: SavedBooking): void {
-    sessionStorage.setItem(storageKey, JSON.stringify(value));
+export function saveBooking(value: SavedBooking, ownerId?: string): void {
+    sessionStorage.setItem(
+        ownerId ? storageKey + '.' + ownerId : storageKey,
+        JSON.stringify(value),
+    );
 }
 
-export function clearSavedBooking(): void {
-    sessionStorage.removeItem(storageKey);
+export function clearSavedBooking(ownerId?: string): void {
+    sessionStorage.removeItem(ownerId ? storageKey + '.' + ownerId : storageKey);
 }

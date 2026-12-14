@@ -10,7 +10,7 @@ export function useAvailability() {
     let active: AbortController | undefined;
     let request = 0;
 
-    async function search(query: StayQuery): Promise<void> {
+    async function search(query: StayQuery, roomCount?: number): Promise<void> {
         active?.abort();
         active = new AbortController();
         const controller = active;
@@ -20,7 +20,7 @@ export function useAvailability() {
         searchError.value = '';
         result.value = null;
         try {
-            const response = await fetchAvailability(query, controller.signal);
+            const response = await fetchAvailability(query, controller.signal, roomCount);
             if (current === request) result.value = response;
         } catch (error: unknown) {
             if (current === request && !controller.signal.aborted) {

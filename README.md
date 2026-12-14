@@ -9,6 +9,7 @@ A full-stack booking and operations system for a fictional boutique hotel. Built
 - **Guests** search dated availability, book a room, verify access by email, manage or cancel a stay, and chat with hotel staff.
 - **Staff** manage daily operations, assign rooms, amend stays, check guests in and out, and record desk payments and refunds.
 - **Administrators** manage the catalogue, rates, and inventory, and issue one-time staff recovery codes.
+- **AI assistant** answers approved policy questions and looks up dated room availability when enabled.
 - **Payments** support pay-at-hotel and optional VNPAY Sandbox checkout.
 
 ## Architecture
@@ -101,3 +102,5 @@ Open [127.0.0.1:8080](http://127.0.0.1:8080). The seed command adds fictional ro
 3. **Run the staff dashboard.** Create a local staff account, then open [Staff Sign-In](http://127.0.0.1:8080/staff/login). Find the booking in **Bookings** to assign a physical room and manage the stay. An administrator can set up room numbers and maintain the nightly calendar.
 
 [Local staff setup, hot reload, and deployment](docs/deployment.md#create-a-local-staff-account) · [Staff password recovery](docs/system-design.md#6-booking-correctness-and-security-boundaries) · [All project docs](docs/README.md)
+
+For guest sign-in, checkout, local Google configuration and test stays, see [the guest booking guide](docs/guest-booking-flow.md).

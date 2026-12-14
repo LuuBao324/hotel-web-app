@@ -6,12 +6,18 @@ export interface BookingPolicy {
     cancellationDeadlineAt: string;
 }
 
-export interface BookingInput extends StayQuery {
-    roomTypeId: number;
+export interface BookingDetails extends StayQuery {
+    paymentChoice?: 'HOTEL' | 'ONLINE_SANDBOX';
     guest: { name: string; email: string; phone: string };
     reviewedTotalVnd: string;
     reviewedPolicyVersion: string;
 }
+
+export type BookingInput = BookingDetails &
+    (
+        | { roomTypeId: number; rooms?: never }
+        | { rooms: { roomTypeId: number; quantity: number; guests?: number }[]; roomTypeId?: never }
+    );
 
 export interface BookingReceipt {
     bookingId: string;
@@ -76,6 +82,8 @@ export async function fetchBookingPolicy(
 }
 
 const messages: Record<string, string> = {
+    GUEST_LOGIN_REQUIRED: 'Your session ended. Reload and sign in to check this reservation.',
+    PAYMENT_UNAVAILABLE: 'Online checkout is unavailable. Choose pay at the hotel.',
     ROOM_UNAVAILABLE:
         'This room is no longer available for the full stay. Please choose another room or date.',
     PRICE_CHANGED: 'The price has changed. Review the updated price and accept the terms again.',
@@ -101,7 +109,8 @@ export async function submitBooking(input: BookingInput, key: string): Promise<B
             const definitive =
                 response.status >= 400 &&
                 response.status < 500 &&
-                body.code !== 'IDEMPOTENCY_CONFLICT';
+                body.code !== 'IDEMPOTENCY_CONFLICT' &&
+                body.code !== 'GUEST_LOGIN_REQUIRED';
             throw new BookingRequestError(
                 body.code,
                 messages[body.code] ?? 'We could not confirm this request. Please try again.',
