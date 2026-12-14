@@ -48,6 +48,34 @@ const summary = {
     guests: 2,
 };
 
+test('online checkout stores a pending receipt and accepts only the sandbox redirect', async () => {
+    storage();
+    const checkout = {
+        ...receipt,
+        status: 'PENDING_PAYMENT',
+        attemptId: attempt.key,
+        expiresAt: '2027-01-01T11:15:00Z',
+        paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1',
+    };
+    const input = { ...attempt.input, paymentChoice: 'ONLINE_SANDBOX' };
+    globalThis.fetch = async () => Response.json({ data: checkout }, { status: 201 });
+    const response = await submitBooking(input, attempt.key);
+    assert.deepEqual(response, checkout);
+    saveBooking({ status: 'checkout', receipt: response, summary });
+    assert.deepEqual(readSavedBooking(), { status: 'checkout', receipt: checkout, summary });
+    globalThis.fetch = async () =>
+        Response.json(
+            {
+                data: {
+                    ...checkout,
+                    paymentUrl: 'https://sandbox.vnpayment.vn.example.test/paymentv2/vpcpay.html',
+                },
+            },
+            { status: 201 },
+        );
+    await assert.rejects(submitBooking(input, attempt.key), { code: 'RESULT_UNKNOWN' });
+});
+
 function storage() {
     const data = new Map();
     Object.defineProperty(globalThis, 'sessionStorage', {

@@ -1,4 +1,5 @@
 export const bookingStatuses = [
+    'PENDING_PAYMENT',
     'CONFIRMED',
     'CANCELLED',
     'CHECKED_IN',
@@ -11,6 +12,7 @@ export function isBookingStatus(value: unknown): value is BookingStatus {
 }
 export function bookingStatusLabel(status: BookingStatus): string {
     const labels: Record<BookingStatus, string> = {
+        PENDING_PAYMENT: 'Awaiting payment',
         CONFIRMED: 'Confirmed',
         CANCELLED: 'Cancelled',
         CHECKED_IN: 'Checked in',

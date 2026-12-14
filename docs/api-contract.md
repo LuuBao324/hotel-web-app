@@ -81,7 +81,7 @@ Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/
 | Capability, reference/email request and link exchange | US-04   | `getGuestManagementCapability`, `requestBookingAccess`, `exchangeBookingAccess`                              |
 | Accepted booking and authoritative reload             | US-04   | `getGuestBooking`                                                                                            |
 | Carry the confirmed booking reference into lookup     | US-04   | Reference comes from router state and the newly entered email from memory. Email verification still applies. |
-| Hotel balance and separate sandbox checkout           | US-21   | See the Payments contract below. The guest page refreshes pending status on tab return.                      |
+| Hotel balance and separate sandbox checkout           | US-21   | See the Payments contract below. The result page polls the checkout outcome after return.                    |
 | Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                                             |
 | Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API.                    |
 
@@ -304,16 +304,18 @@ delivery is separate from eight-second HTTP reconciliation when disconnected.
 
 ## Payments: implemented local contract
 
-| Screen/action                  | API                                          | Authority                                                    |
-| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------ |
-| Staff booking Payments tab     | GET `/staff/bookings/{id}/payments`          | Active ADMIN/RECEPTIONIST                                    |
-| Record actual received funds   | POST `/staff/bookings/{id}/payments`         | Active ADMIN/RECEPTIONIST + Origin                           |
-| Record actual returned funds   | POST `/staff/bookings/{id}/refunds`          | Active ADMIN + Origin                                        |
-| Prepare staff sandbox checkout | POST `/staff/bookings/{id}/payment-attempts` | Active staff + Origin + sandbox config                       |
-| Verified guest payment summary | GET `/bookings/{id}/payments`                | Booking MANAGEMENT capability                                |
-| Prepare guest sandbox checkout | POST `/bookings/{id}/payment-attempts`       | Booking MANAGEMENT capability + Origin + sandbox config      |
-| Provider sandbox result        | GET `/payments/vnpay/ipn`                    | Valid HMAC, merchant, amount and attempt                     |
-| Browser return                 | GET `/payments/vnpay/return`                 | 303 to `/payment-result` with correlation fragment if signed |
+| Screen/action                  | API                                          | Authority                                                     |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------- |
+| Staff booking Payments tab     | GET `/staff/bookings/{id}/payments`          | Active ADMIN/RECEPTIONIST                                     |
+| Record actual received funds   | POST `/staff/bookings/{id}/payments`         | Active ADMIN/RECEPTIONIST + Origin                            |
+| Record actual returned funds   | POST `/staff/bookings/{id}/refunds`          | Active ADMIN + Origin                                         |
+| Legacy staff sandbox checkout  | POST `/staff/bookings/{id}/payment-attempts` | Active staff + Origin + sandbox config                        |
+| Verified guest payment summary | GET `/bookings/{id}/payments`                | Booking MANAGEMENT capability                                 |
+| Legacy guest sandbox checkout  | POST `/bookings/{id}/payment-attempts`       | Booking MANAGEMENT capability + Origin + sandbox config       |
+| Public online checkout         | POST `/bookings`                             | Origin and Idempotency-Key; sandbox config for online payment |
+| Checkout result                | GET `/payments/vnpay/checkouts/{id}`         | Opaque attempt ID; status and review flag only                |
+| Provider sandbox result        | GET `/payments/vnpay/ipn`                    | Valid HMAC, merchant, amount and attempt                      |
+| Browser return                 | GET `/payments/vnpay/return`                 | 303 to `/payment-result` with correlation fragment if signed  |
 
 All paths above are under `/api/v1`. POST bodies, response schemas and provider
 query fields are in OpenAPI. Manual writes use a persisted UUID/digest/receipt
@@ -321,7 +323,7 @@ and current booking version; uncertain clients retry the saved request. Guest
 summary omits staff notes, identities and external references. Money is whole-VND
 decimal strings. Sandbox funds never enter the real-fund ledger. Invoices and real
 provider charges/refunds are absent. See [payments](payments.md) for examples and
-configuration. The inventory is now 53 operations and 12 routed screens.
+configuration. Pending checkout returns an attempt URL and hold expiry; confirmation is sent after an on-time IPN.
 
 ## Guest AI questions
 

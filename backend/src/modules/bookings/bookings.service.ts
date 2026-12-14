@@ -9,6 +9,8 @@ import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { bookingInputSchema, idempotencyKeySchema, type BookingInput } from './bookings.schemas.js';
 import { bookingViewToken, hashBookingCredential } from './booking-view-token.js';
+import { activeBookingNights, inventoryTime } from './booking-inventory.js';
+import { vnpayPaymentUrl, type VnpayConfig } from '../payments/vnpay.js';
 import { calculateRoomSubtotal } from './booking-pricing.js';
 import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
 import { agreementSnapshotSchema, ensureCurrentAgreement } from './booking-agreements.js';
@@ -37,6 +39,19 @@ function acknowledgement(booking: BookingAcknowledgement) {
         status: 'CONFIRMED' as const,
         totalVnd: booking.totalVnd.toString(),
         currency: booking.currency,
+    };
+}
+
+function checkoutAcknowledgement(
+    booking: BookingAcknowledgement,
+    attempt: { id: string; expiresAt: Date; paymentUrl: string },
+) {
+    return {
+        ...acknowledgement(booking),
+        status: 'PENDING_PAYMENT' as const,
+        attemptId: attempt.id,
+        expiresAt: attempt.expiresAt.toISOString(),
+        paymentUrl: attempt.paymentUrl,
     };
 }
 
@@ -85,6 +100,7 @@ export function createBookingService(
     policy: BookingPolicy,
     notificationChannel: NotificationChannel = 'LOCAL',
     viewLinkSecret?: string,
+    provider?: VnpayConfig | null,
 ) {
     const policySnapshot = z
         .object({
@@ -98,7 +114,8 @@ export function createBookingService(
         key: string,
         requestDigest: string,
         selection: ReturnType<typeof normalizeRooms>,
-        ownerId?: string,
+        ownerId: string | undefined,
+        ip: string,
     ) {
         return database.$transaction(
             async (tx) => {
@@ -131,6 +148,10 @@ export function createBookingService(
                         where: { bookingId: request.booking.id },
                         orderBy: { version: 'asc' },
                     });
+                    const checkout = await tx.paymentAttempt.findFirst({
+                        where: { bookingId: request.booking.id, isCheckout: true },
+                    });
+                    if (checkout) return checkoutAcknowledgement(request.booking, checkout);
                     const receipt = acknowledgement(request.booking);
                     return original
                         ? {
@@ -180,14 +201,17 @@ export function createBookingService(
                     orderBy: [{ roomTypeId: 'asc' }, { stayDate: 'asc' }],
                 });
                 // Read fresh allocations after acquiring the same nightly locks as calendar edits and cancellations.
+                const allocationTime = await inventoryTime(tx);
                 const allocations = await tx.bookingNight.groupBy({
                     by: ['roomTypeId', 'stayDate'],
-                    where: { roomTypeId: { in: typeIds }, stayDate: range, releasedAt: null },
+                    where: {
+                        roomTypeId: { in: typeIds },
+                        stayDate: range,
+                        ...activeBookingNights(allocationTime),
+                    },
                     _count: { _all: true },
                 });
-                const [currentTime] = await tx.$queryRaw<
-                    [{ now: Date }]
-                >`SELECT clock_timestamp() AS now`;
+                const currentTime = { now: await inventoryTime(tx) };
                 if (input.checkIn < getPropertyDate(currentTime.now)) {
                     throw new HttpError(
                         409,
@@ -255,11 +279,23 @@ export function createBookingService(
                 if (!Number.isFinite(deadline.getTime()))
                     throw new Error('Invalid server policy deadline.');
 
+                const online = input.paymentChoice === 'ONLINE_SANDBOX';
+                if (online && (total < 1n || total > 9999999999n))
+                    throw new HttpError(
+                        422,
+                        'PAYMENT_AMOUNT_LIMIT',
+                        'The total is outside the sandbox provider limit.',
+                    );
+                const holdExpiresAt = online
+                    ? new Date(currentTime.now.getTime() + 15 * 60 * 1000)
+                    : null;
                 const booking = await tx.booking.create({
                     data: {
                         reference: `H-${randomUUID().replaceAll('-', '').slice(0, 24).toUpperCase()}`,
                         ownerId,
                         paymentChoice: input.paymentChoice,
+                        status: online ? 'PENDING_PAYMENT' : 'CONFIRMED',
+                        holdExpiresAt,
                         roomTypeId: primaryRoom.type.id,
                         checkIn: arrival,
                         checkOut: departure,
@@ -296,7 +332,7 @@ export function createBookingService(
                             roomTypeId: unit.type.id,
                             roomNameSnapshot: unit.type.name,
                             guestCount: unit.guests,
-                            status: 'CONFIRMED',
+                            status: booking.status,
                         })),
                     });
                 }
@@ -312,14 +348,15 @@ export function createBookingService(
                     ),
                 });
                 await ensureCurrentAgreement(tx, booking.id);
-                await tx.bookingEvent.create({
-                    data: {
-                        bookingId: booking.id,
-                        eventType: 'CREATED',
-                        newStatus: 'CONFIRMED',
-                        createdAt: currentTime.now,
-                    },
-                });
+                if (!online)
+                    await tx.bookingEvent.create({
+                        data: {
+                            bookingId: booking.id,
+                            eventType: 'CREATED',
+                            newStatus: 'CONFIRMED',
+                            createdAt: currentTime.now,
+                        },
+                    });
                 if (viewLinkSecret)
                     await tx.bookingViewLink.create({
                         data: {
@@ -329,16 +366,37 @@ export function createBookingService(
                             ),
                         },
                     });
-                await enqueueBookingNotification(
-                    tx,
-                    booking.id,
-                    'BOOKING_CONFIRMED',
-                    notificationChannel,
-                );
+                if (!online)
+                    await enqueueBookingNotification(
+                        tx,
+                        booking.id,
+                        'BOOKING_CONFIRMED',
+                        notificationChannel,
+                    );
                 await tx.idempotencyRequest.update({
                     where: { id: request.id },
                     data: { bookingId: booking.id, completedAt: currentTime.now },
                 });
+                if (holdExpiresAt && provider) {
+                    const draft = {
+                        id: randomUUID(),
+                        amountVnd: total,
+                        createdAt: currentTime.now,
+                        expiresAt: holdExpiresAt,
+                    };
+                    const attempt = await tx.paymentAttempt.create({
+                        data: {
+                            ...draft,
+                            bookingId: booking.id,
+                            operationId: randomUUID(),
+                            requestDigest,
+                            merchantCode: provider.merchantCode,
+                            paymentUrl: vnpayPaymentUrl(provider, draft, ip),
+                            isCheckout: true,
+                        },
+                    });
+                    return checkoutAcknowledgement(booking, attempt);
+                }
                 return acknowledgement(booking);
             },
             { isolationLevel: 'ReadCommitted', maxWait: 5000, timeout: 15000 },
@@ -356,7 +414,12 @@ export function createBookingService(
                 cancellationDeadlineAt: policy.getCancellationDeadline(checkIn.data).toISOString(),
             };
         },
-        async createBooking(rawInput: unknown, rawKey: unknown, ownerId?: string) {
+        async createBooking(
+            rawInput: unknown,
+            rawKey: unknown,
+            ownerId?: string,
+            ip = '127.0.0.1',
+        ) {
             const parsed = bookingInputSchema.safeParse(rawInput);
             const key = idempotencyKeySchema.safeParse(rawKey);
             if (!parsed.success || !key.success) {
@@ -366,22 +429,36 @@ export function createBookingService(
                     'Provide valid booking details and an idempotency key.',
                 );
             }
+            if (parsed.data.paymentChoice === 'ONLINE_SANDBOX' && !provider)
+                throw new HttpError(
+                    409,
+                    'PAYMENT_UNAVAILABLE',
+                    'Online sandbox checkout is unavailable.',
+                );
             const selection = normalizeRooms(parsed.data);
             const legacyDigest = digest(parsed.data, selection);
-            const requestDigest = ownerId
-                ? createHash('sha256')
-                      .update(
-                          JSON.stringify([
-                              ownerId,
-                              parsed.data.paymentChoice ?? 'HOTEL',
-                              legacyDigest,
-                          ]),
-                      )
-                      .digest('hex')
-                : legacyDigest;
+            const requestDigest =
+                ownerId || parsed.data.paymentChoice === 'ONLINE_SANDBOX'
+                    ? createHash('sha256')
+                          .update(
+                              JSON.stringify([
+                                  ownerId,
+                                  parsed.data.paymentChoice ?? 'HOTEL',
+                                  legacyDigest,
+                              ]),
+                          )
+                          .digest('hex')
+                    : legacyDigest;
             for (let attempt = 0; ; attempt++) {
                 try {
-                    return await allocate(parsed.data, key.data, requestDigest, selection, ownerId);
+                    return await allocate(
+                        parsed.data,
+                        key.data,
+                        requestDigest,
+                        selection,
+                        ownerId,
+                        ip,
+                    );
                 } catch (error) {
                     if (
                         attempt < 2 &&

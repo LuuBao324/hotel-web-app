@@ -1,8 +1,6 @@
 # Booking Payments and VNPAY Sandbox
 
-Updated: 11 December 2026. Implemented locally; no invoice module, real online
-money movement, production migration, deployment or live provider acceptance is
-claimed. The user selected VNPAY Sandbox. Sandbox merchant configuration is now present in the ignored local environment and passes startup format validation; it has not been verified against the provider or configured on Render by this increment.
+Updated: 14 December 2026. Local checkout includes VNPAY Sandbox holds and signed IPN tests. The Docker environment can enable the merchant through its ignored `infra/compose/.env`. Live provider acceptance requires a configured merchant and reachable registered IPN URL.
 
 ## Actual funds recorded at the hotel
 
@@ -60,67 +58,30 @@ The [OpenAPI](openapi.json) and [screen contract](api-contract.md) describe all 
 
 ## Sandbox checkout and callbacks
 
-The implementation follows the official [VNPAY payment integration guide](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html).
-The checkout host is fixed to `https://sandbox.vnpayment.vn`; no production switch
-or configurable arbitrary payment destination is included.
+Checkout offers Pay at hotel and VNPAY Sandbox. Pay at hotel confirms immediately. Online checkout creates a single pending booking, its booked room nights and a signed sandbox attempt in one transaction. The browser then opens the fixed VNPAY Sandbox checkout URL. The booking is visible in staff as awaiting payment and enters the guest reservation list when confirmed.
 
 ```mermaid
 sequenceDiagram
-    participant Client as Verified guest or staff
-    participant API as Express payments
+    participant Guest
+    participant API as Express
     participant DB as PostgreSQL
     participant VN as VNPAY Sandbox
-    Client->>API: Prepare checkout (operation UUID, reviewed version)
-    API->>DB: Lock booking, authorize, recalculate amount, persist attempt
-    API-->>Client: Signed sandbox URL and expiry
-    Client->>VN: Open test checkout in a separate tab
-    VN->>API: Signed IPN result
-    API->>DB: Lock booking, validate merchant/attempt/amount, record sandbox result
-    API-->>VN: Provider acknowledgement code
-    VN-->>Client: Browser return (informational only)
-    Client->>API: Refresh authorized payment summary
+    Guest->>API: Submit checkout with Idempotency-Key
+    API->>DB: Allocate all nights and persist pending booking and attempt
+    API-->>Guest: Checkout URL and 15-minute deadline
+    Guest->>VN: Pay in sandbox
+    VN->>API: Signed IPN
+    API->>DB: Lock inventory, check expiry, confirm booking and queue email
+    API-->>VN: Acknowledge
+    VN-->>Guest: Browser return
+    Guest->>API: Read checkout status
 ```
 
-The backend derives the amount from the current agreement less net actual funds
-and successful sandbox attempts. Browsers never submit a price. A booking has at
-most one pending attempt, enforced by a partial unique index under its row lock.
-Expiry uses the PostgreSQL clock; starting a new attempt marks elapsed pending
-rows EXPIRED. Attempts are limited to 200 per booking. Retry with the original
-key returns its original URL/status, including an expired result, rather than
-creating another checkout. An expired original key does not silently create a new
-attempt. No room hold or inventory allocation is added: bookings remain the
-existing immediately confirmed pay-at-hotel agreements.
+PostgreSQL inventory counts reserved room-nights through the hold deadline. Failed payments release an active hold immediately; expired holds stop counting automatically. An on-time signed IPN confirms every room and queues one confirmation email. A late signed success creates a review item without restoring the reservation or allocating inventory again. Replayed checkout IPNs return their original success acknowledgement. An unsigned return cannot change any state.
 
-Requests use VNPAY 2.1.0, an eight-character merchant code, alphanumeric UUID references without hyphens, and VND multiplied by 100 with exact arithmetic. Provider amounts are limited to 12 digits after multiplication (at most 9,999,999,999 whole VND per attempt). Requests use GMT+7 date
-strings, a 15-minute checkout window, sorted form-encoded parameters and
-HMAC-SHA512. Secrets stay on the backend. IPN verifies the checksum before database
-work, rejects array/duplicate query values, validates merchant/amount/attempt and
-provider transaction identity, and treats success as response/status both `00`.
-Provider transaction IDs are unique; same callback replay returns `02` without
-double credit. Invalid signature returns `97`, unknown attempt `01`, wrong amount
-`04`, and conflicts `99`. Processing errors use 5xx so the provider can retry.
+VNPAY uses HMAC-SHA512, a fixed sandbox host and VND amounts multiplied by 100. Server-side validation checks the merchant, attempt, amount and provider transaction number. The browser result reads the status and review flag by opaque checkout attempt ID; it receives no guest details or ledger amounts. The exact original checkout request can be replayed without a second hold or payment attempt.
 
-Signed late successes and success after cancellation/insufficient current balance
-are retained with `requiresReview`; they are not discarded because the local
-attempt expired. Conflicting callbacks cannot overwrite a successful result.
-Automatic query/reconciliation and provider refund APIs remain further work.
-
-**Sandbox results never create actual collection records.** They appear in a
-separate sandbox total/attempt list. A sandbox success does not settle real money,
-change booking/stay status or release/allocate inventory. Actual refund controls
-apply only to funds recorded at the hotel, not provider sandbox transactions.
-
-Verified guests see only financial totals and minimal sandbox attempt status;
-staff notes, transfer references and actor IDs are omitted. Their existing
-booking-scoped management capability is checked inside the payment transaction.
-A booking reference/chat capability alone cannot authorize checkout or reads.
-
-From the verified guest page, the sandbox action prepares checkout and opens it
-in another tab to preserve the memory-only booking session. If the browser blocks
-the tab, use the checkout link shown on the page. The guest page refreshes a pending
-attempt when it regains focus. Manual refresh remains available while waiting for
-the callback. The provider return
-route redirects to `/payment-result` and includes an attempt UUID fragment only when the return signature validates. The result tab queries the original authorized tab using a same-origin channel for that attempt. The original tab reads the existing payment API and shares only status and the review flag. A URL cannot establish payment success. The result tab can close and return the guest to the open booking. If that booking tab was closed or access expired, verification is required to read payment history. Configuration can be disabled while balances/history remain readable.
+Sandbox results remain separate from actual funds. Staff can record money received at the hotel and see the test payment history for reconciliation. Legacy sandbox start endpoints remain available to existing API clients during migration. Current guest and staff screens use the checkout flow and historical summaries.
 
 ## Local setup and provider configuration
 
@@ -129,7 +90,7 @@ route redirects to `/payment-result` and includes an attempt UUID fragment only 
 2. Register your own merchant at [VNPAY developer sandbox](https://sandbox.vnpayment.vn/devreg/)
    and obtain sandbox TmnCode/HashSecret by the provider's registration process.
    Do not paste credentials into chat, issues, Git or frontend environment files.
-3. In ignored `backend/.env`, configure:
+3. For Docker, configure these values in ignored `infra/compose/.env`. For a standalone backend, use ignored `backend/.env`:
 
     ```dotenv
     VNPAY_SANDBOX_ENABLED=true
@@ -144,12 +105,11 @@ route redirects to `/payment-result` and includes an attempt UUID fragment only 
    The public provider needs a reachable HTTPS endpoint; localhost is not reachable
    from VNPAY. Public deployment/tunneling requires its own explicit task. Existing
    Render deployment does not establish that these new routes are deployed.
-5. Verified guest management is required for guest checkout. Staff can prepare a
-   checkout from the Payments tab with their existing authenticated session.
+5. At guest checkout, choose **Pay online with VNPAY (sandbox)**. Use a fictional guest and a disposable stay.
    Use only provider test payment details, never production credentials/cards.
 
 Default is disabled: the UI says sandbox is unconfigured and creation returns
-503 `VNPAY_NOT_CONFIGURED`. No fabricated/shared demo credentials are installed.
+409 `PAYMENT_UNAVAILABLE` at guest checkout. No fabricated/shared demo credentials are installed.
 Sandbox test payment URLs are not logged. No new package, Redis, RabbitMQ or
 background worker is required for this implementation.
 

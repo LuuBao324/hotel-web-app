@@ -18,7 +18,14 @@ export const staffBookingsQuerySchema = z
         arrivalFrom: z.iso.date(),
         arrivalTo: z.iso.date(),
         status: z
-            .enum(['CONFIRMED', 'CANCELLED', 'CHECKED_IN', 'CHECKED_OUT', 'NO_SHOW'])
+            .enum([
+                'PENDING_PAYMENT',
+                'CONFIRMED',
+                'CANCELLED',
+                'CHECKED_IN',
+                'CHECKED_OUT',
+                'NO_SHOW',
+            ])
             .optional(),
         reference: z
             .string()

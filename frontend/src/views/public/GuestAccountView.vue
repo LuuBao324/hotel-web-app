@@ -62,7 +62,7 @@ onMounted(load);
         v-if="session && route.name === 'booking'"
         :key="session.guest?.id ?? 'anonymous'"
         :profile="session.guest"
-        :online-enabled="session.onlineEnabled && !!session.guest"
+        :online-enabled="session.onlineEnabled"
     />
     <ManageBookingView
         v-else-if="session?.guest && route.name === 'owned-reservation'"

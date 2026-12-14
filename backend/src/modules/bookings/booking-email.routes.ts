@@ -215,7 +215,10 @@ export function createBookingEmailRouter() {
     router.post('/reservations', origin, async (req, res) => {
         const recovery = await verifiedEmail(req.body?.accessToken || recoveryToken(req));
         const rows = await prisma.booking.findMany({
-            where: { guestEmail: { equals: recovery.email, mode: 'insensitive' } },
+            where: {
+                guestEmail: { equals: recovery.email, mode: 'insensitive' },
+                status: { not: 'PENDING_PAYMENT' },
+            },
             select: stayFields,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         });

@@ -5,6 +5,7 @@ import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import { agreementSnapshotSchema, ensureCurrentAgreement } from './booking-agreements.js';
 import { changeReceiptSchema, type BookingChange } from './booking-changes.schemas.js';
+import { activeBookingNights } from './booking-inventory.js';
 import { bookingPolicy } from './booking-policy.js';
 
 function conflict(code: string, message: string): never {
@@ -72,7 +73,7 @@ async function evaluate(
         where: {
             roomTypeId: type.id,
             stayDate: range,
-            releasedAt: null,
+            ...activeBookingNights(clock.now),
             bookingId: { not: booking.id },
         },
         _count: { _all: true },

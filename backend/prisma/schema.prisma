@@ -70,6 +70,7 @@ model RoomDailyRate {
 }
 
 enum BookingStatus {
+  PENDING_PAYMENT
   CONFIRMED
   CANCELLED
   CHECKED_IN
@@ -135,6 +136,7 @@ model BookingEmailChallenge {
 }
 
 model Booking {
+  holdExpiresAt DateTime? @map("hold_expires_at") @db.Timestamptz(3)
   viewLink BookingViewLink?
   ownerId String? @map("owner_id") @db.Uuid
   owner GuestAccount? @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -365,6 +367,7 @@ enum PaymentAttemptStatus {
 }
 
 model PaymentAttempt {
+  isCheckout Boolean @default(false) @map("is_checkout")
   id                    String               @id @db.Uuid
   bookingId             String               @map("booking_id") @db.Uuid
   operationId           String               @unique @map("operation_id") @db.Uuid

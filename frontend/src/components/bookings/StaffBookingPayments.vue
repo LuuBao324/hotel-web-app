@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
-import { servePaymentResult } from '../../services/payment-result-channel';
+import { computed, onMounted, onScopeDispose, ref } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
 import { StaffBookingApiError } from '../../services/staff-bookings';
 import {
@@ -9,7 +8,6 @@ import {
     type PaymentBalance,
     type PaymentIntent,
 } from '../../services/payments';
-import type { OnlineInput, OnlineReceipt } from '../../services/payments';
 
 const props = defineProps<{ bookingId: string; disabled?: boolean }>();
 const emit = defineEmits<{ busy: [value: boolean]; changed: [] }>();
@@ -38,40 +36,6 @@ function openForm(action: 'COLLECTION' | 'REFUND') {
     note.value = '';
     acknowledged.value = false;
     success.value = '';
-}
-const onlineReceipt = ref<OnlineReceipt | null>(null);
-const onlinePending = ref<OnlineInput | null>(null);
-async function startOnline() {
-    if (!permitted() || busy.value || props.disabled || pending.value || !balance.value) return;
-    setBusy(true);
-    error.value = '';
-    onlinePending.value ??= {
-        operationId: crypto.randomUUID(),
-        expectedVersion: balance.value.bookingVersion,
-        acknowledged: true,
-    };
-    try {
-        const input = onlinePending.value;
-        onlineReceipt.value = await session.authorized((token) =>
-            paymentsApi.startOnline(token, props.bookingId, input),
-        );
-        onlinePending.value = null;
-        await load();
-    } catch (failure) {
-        if (permitted())
-            error.value =
-                failure instanceof Error
-                    ? failure.message
-                    : 'The sandbox request could not be confirmed.';
-        if (
-            failure instanceof StaffBookingApiError &&
-            failure.status >= 400 &&
-            failure.status < 500
-        )
-            onlinePending.value = null;
-    } finally {
-        if (alive) setBusy(false);
-    }
 }
 let alive = true;
 let store: ReturnType<typeof paymentIntentStore> | undefined;
@@ -107,17 +71,7 @@ async function refresh() {
         if (alive) setBusy(false);
     }
 }
-watch(
-    () => onlineReceipt.value?.attemptId,
-    (attemptId, _previous, onCleanup) => {
-        if (!attemptId) return;
-        const stop = servePaymentResult(attemptId, async () => {
-            const latest = await refresh();
-            return latest?.attempts.find(({ id }) => id === attemptId);
-        });
-        if (stop) onCleanup(stop);
-    },
-);
+
 async function submit() {
     if (
         !permitted() ||
@@ -410,38 +364,8 @@ onScopeDispose(() => {
                     </details>
                 </li>
             </ol>
-            <details
-                v-if="balance.onlineAvailable || balance.attempts.length"
-                class="manage-detail sandbox-checkout"
-            >
-                <summary>VNPAY Sandbox · Test payment</summary>
-                <p>
-                    Test transactions are separate from actual funds received. Sandbox success does
-                    not settle the real balance above.
-                </p>
-                <p>Sandbox payments confirmed: {{ money(balance.sandboxPaidVnd) }} VND</p>
-                <p v-if="!balance.onlineAvailable">
-                    VNPAY Sandbox is not configured on this server.
-                </p>
-                <button
-                    v-else
-                    class="button button-dark"
-                    type="button"
-                    :disabled="busy || disabled || Boolean(pending)"
-                    @click="startOnline"
-                >
-                    {{ onlinePending ? 'Retry sandbox request' : 'Create sandbox payment link' }}
-                </button>
-                <p v-if="onlineReceipt">
-                    <a
-                        v-if="onlineReceipt.status === 'PENDING'"
-                        :href="onlineReceipt.paymentUrl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="text-link"
-                        >Open VNPAY Sandbox · {{ money(onlineReceipt.amountVnd) }} VND ↗</a
-                    ><span v-else>Request status: {{ onlineReceipt.status }}</span>
-                </p>
+            <details v-if="balance.attempts.length" class="manage-detail">
+                <summary>Online test payment history</summary>
                 <ul>
                     <li v-for="attempt in balance.attempts" :key="attempt.id">
                         {{ attempt.status }} · {{ money(attempt.amountVnd) }} VND<span
