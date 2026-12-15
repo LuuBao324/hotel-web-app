@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Guest discovery — implemented.** The homepage has a manual room carousel and photo-led amenities. Rooms and the hotel guide have separate pages in the guest navigation. Browser checks verified six catalogue entries, working carousel movement at 390px and both destinations at 1440px. Frontend build, tests and the screen contract passed.
+
 **Adult and child occupancy — implemented.** Guests select adults and children ages 0–11. Both count toward capacity, and each room needs one adult. The nullable child-count migration preserves older reservations. A browser booking confirmed two adults and two children across two rooms. The PostgreSQL suite passed, including per-room persistence, rejection of a child-only room and replay of the unchanged request.
 
 **PMS navigation and room operations — implemented.** The desktop sidebar opens from 960px. Group reservations show every room in compact rows and open one operations panel at a time. A browser check on an authenticated four-room reservation confirmed all four rows, one visible panel and the left navigation at 1100px.

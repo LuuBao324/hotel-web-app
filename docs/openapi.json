@@ -262,7 +262,7 @@
                         }
                     }
                 ],
-                "x-ui-features": ["home:discovery"]
+                "x-ui-features": ["home:discovery", "rooms:catalogue"]
             }
         },
         "/room-types/{id}": {
@@ -9208,7 +9208,7 @@
             "features": [
                 {
                     "id": "discovery",
-                    "label": "Hotel content and room cards",
+                    "label": "Hotel content and room carousel",
                     "operationIds": ["listPublishedRoomTypes"],
                     "userStories": ["US-01"]
                 },
@@ -9225,6 +9225,36 @@
                     "userStories": ["US-01"],
                     "localOnly": true,
                     "localBehavior": "Static content, public images and Vue navigation; no independent API."
+                }
+            ]
+        },
+        {
+            "id": "rooms",
+            "route": "/rooms",
+            "source": "frontend/src/views/public/RoomsView.vue",
+            "kind": "screen",
+            "features": [
+                {
+                    "id": "catalogue",
+                    "label": "Browse the full room collection",
+                    "operationIds": ["listPublishedRoomTypes"],
+                    "userStories": ["US-01"]
+                }
+            ]
+        },
+        {
+            "id": "hotel-guide",
+            "route": "/hotel-guide",
+            "source": "frontend/src/views/public/HotelGuideView.vue",
+            "kind": "screen",
+            "features": [
+                {
+                    "id": "guide",
+                    "label": "Hotel gallery and stay information",
+                    "operationIds": [],
+                    "userStories": ["US-01"],
+                    "localOnly": true,
+                    "localBehavior": "Illustrative photos, local guide content and links to the catalogue and reservations."
                 }
             ]
         },

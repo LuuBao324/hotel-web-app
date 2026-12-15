@@ -25,8 +25,8 @@ onMounted(() => {
                     :to="{ name: 'manage-booking' }"
                     >Manage your stay</RouterLink
                 >
-                <RouterLink :to="{ name: 'home', hash: '#rooms' }">Rooms &amp; suites</RouterLink>
-                <RouterLink :to="{ name: 'home', hash: '#our-story' }">Our story</RouterLink>
+                <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
+                <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
                 <RouterLink :to="{ name: 'home', hash: '#plan-stay' }">Plan a stay</RouterLink>
                 <RouterLink :to="{ name: 'staff-login' }">Staff sign in</RouterLink>
             </nav>

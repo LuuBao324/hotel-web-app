@@ -28,13 +28,9 @@ watch(
                 <span class="wordmark-location">SAIGON</span>
             </RouterLink>
             <nav class="desktop-nav" aria-label="Main navigation">
+                <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
+                <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
                 <RouterLink to="/my-reservations">My reservations</RouterLink>
-                <RouterLink to="/booking-access">Find booking</RouterLink>
-                <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
-                <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
-                <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"
-                    >A little Saigon</RouterLink
-                >
             </nav>
             <div class="header-actions">
                 <RouterLink
@@ -63,14 +59,17 @@ watch(
             aria-label="Mobile navigation"
             @click="menuOpen = false"
         >
+            <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
+            <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
             <RouterLink to="/my-reservations">My reservations</RouterLink>
-            <RouterLink to="/booking-access">Find booking</RouterLink>
-            <RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink>
-            <RouterLink :to="{ name: 'home', hash: '#our-story' }">The Serein way</RouterLink>
-            <RouterLink :to="{ name: 'home', hash: '#the-neighbourhood' }"
-                >A little Saigon</RouterLink
-            >
             <RouterLink :to="{ name: 'home', hash: '#plan-stay' }">Find your stay</RouterLink>
         </nav>
     </header>
 </template>
+
+<style scoped>
+:is(.desktop-nav, .mobile-nav) a[aria-current='page'] {
+    text-decoration: underline;
+    text-underline-offset: 0.4em;
+}
+</style>

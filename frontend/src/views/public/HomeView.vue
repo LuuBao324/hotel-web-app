@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import RoomCard from '../../components/rooms/RoomCard.vue';
 import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
 import { useRoomTypes } from '../../composables/useRoomTypes';
@@ -14,7 +14,7 @@ import {
     stayFromQuery,
     stayQueryParams,
 } from '../../utils/stay';
-import { courtyardImage } from '../../content/hotel';
+import { courtyardImage, roomImage } from '../../content/hotel';
 
 const route = useRoute();
 const router = useRouter();
@@ -23,6 +23,38 @@ const { result, isSearching, searchError, hasSearched, search, clear } = useAvai
 const initialStay = computed(() => stayFromQuery(route.query) ?? defaultStay());
 const busy = computed(() => (hasSearched.value ? isSearching.value : isLoading.value));
 const error = computed(() => (hasSearched.value ? searchError.value : errorMessage.value));
+const carousel = ref<HTMLElement | null>(null);
+const canScrollBack = ref(false);
+const canScrollForward = ref(false);
+const deluxeImage = roomImage('Deluxe');
+function updateCarousel() {
+    const track = carousel.value;
+    canScrollBack.value = Boolean(track && track.scrollLeft > 1);
+    canScrollForward.value = Boolean(
+        track && track.scrollWidth - track.clientWidth - track.scrollLeft > 1,
+    );
+}
+function scrollRooms(direction: -1 | 1) {
+    const track = carousel.value;
+    const card = track?.firstElementChild;
+    if (!track || !card) return;
+    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({
+        left: direction * (card.getBoundingClientRect().width + gap),
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+}
+watch(
+    carousel,
+    (track, _previous, onCleanup) => {
+        if (!track) return;
+        const observer = new ResizeObserver(updateCarousel);
+        observer.observe(track);
+        updateCarousel();
+        onCleanup(() => observer.disconnect());
+    },
+    { flush: 'post' },
+);
 const visibleRooms = computed(() => {
     if (!hasSearched.value)
         return rooms.value.map((room) => ({ room, total: undefined, available: undefined }));
@@ -111,7 +143,31 @@ watch(
                             {{ hasSearched ? 'Rooms for your dates' : 'Find your room' }}
                         </h2>
                     </div>
-                    <p class="section-heading-copy">Compare occupancy and rates for your stay.</p>
+                    <div class="room-carousel-tools">
+                        <RouterLink class="text-link" :to="{ name: 'rooms' }"
+                            >All rooms &amp; suites</RouterLink
+                        >
+                        <template v-if="canScrollBack || canScrollForward">
+                            <button
+                                type="button"
+                                class="button button-outline carousel-arrow"
+                                aria-label="Previous rooms"
+                                :disabled="!canScrollBack"
+                                @click="scrollRooms(-1)"
+                            >
+                                ←
+                            </button>
+                            <button
+                                type="button"
+                                class="button button-outline carousel-arrow"
+                                aria-label="Next rooms"
+                                :disabled="!canScrollForward"
+                                @click="scrollRooms(1)"
+                            >
+                                →
+                            </button>
+                        </template>
+                    </div>
                 </div>
                 <div v-if="hasSearched" class="results-bar">
                     <p v-if="result">
@@ -162,7 +218,15 @@ watch(
                         </button>
                     </template>
                 </div>
-                <div v-else class="room-grid">
+                <div
+                    v-else
+                    ref="carousel"
+                    class="room-carousel"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Room carousel"
+                    @scroll.passive="updateCarousel"
+                >
                     <RoomCard
                         v-for="entry in visibleRooms"
                         :key="entry.room.id"
@@ -178,69 +242,111 @@ watch(
             </div>
         </section>
 
-        <section id="our-story" class="intro-section page-width" aria-labelledby="intro-title">
-            <div class="intro-side">
-                <span class="eyebrow">THE SEREIN WAY</span
-                ><svg class="botanical-mark" viewBox="0 0 150 175" fill="none" aria-hidden="true">
-                    <g stroke="currentColor" stroke-width="1.1">
-                        <path
-                            d="M76 166C75 120 84 73 108 13M80 120C45 120 29 104 23 87C49 84 70 99 80 120ZM86 89C58 84 47 66 46 49C70 51 84 68 86 89ZM97 57C79 45 77 26 82 12C99 23 103 40 97 57ZM83 110C113 108 129 93 136 75C111 77 93 90 83 110ZM92 77C119 69 129 52 130 37C111 41 97 57 92 77ZM108 29C106 17 115 7 125 3C126 16 120 25 108 29Z"
-                        />
-                        <path d="M75 145C43 148 25 138 15 124C39 118 62 125 75 145Z" />
-                    </g>
-                </svg>
+        <section id="our-story" class="home-amenities page-width" aria-labelledby="amenities-title">
+            <header class="section-heading">
+                <h2 id="amenities-title">At the hotel</h2>
+                <RouterLink class="text-link" :to="{ name: 'hotel-guide' }"
+                    >Explore the hotel guide</RouterLink
+                >
+            </header>
+            <div id="the-neighbourhood" class="amenities-grid">
+                <article>
+                    <img
+                        :src="courtyardImage.src"
+                        :srcset="courtyardImage.srcset"
+                        sizes="(max-width: 640px) 100vw, 50vw"
+                        alt="Pool terrace shaded by courtyard palms"
+                        width="1536"
+                        :height="courtyardImage.height"
+                        loading="lazy"
+                        decoding="async"
+                    />
+                    <h3>Courtyard &amp; pool</h3>
+                    <p>A palm-lined terrace for a break between outings.</p>
+                </article>
+                <article>
+                    <img
+                        :src="deluxeImage.src"
+                        :srcset="deluxeImage.srcset"
+                        sizes="(max-width: 640px) 100vw, 50vw"
+                        alt="Warm wood and soft lighting in a Serein guest room"
+                        width="1536"
+                        :height="deluxeImage.height"
+                        loading="lazy"
+                        decoding="async"
+                    />
+                    <h3>Room comforts</h3>
+                    <p>Compare beds, room sizes and seating across the collection.</p>
+                    <RouterLink class="text-link" :to="{ name: 'rooms' }"
+                        >Compare room features</RouterLink
+                    >
+                </article>
             </div>
-            <div class="intro-main">
-                <h2 id="intro-title">
-                    Some places ask you to do more.<br /><em>We invite you to just be.</em>
-                </h2>
-                <div class="intro-copy">
-                    <p>
-                        Beyond the hum of Saigon, there is a softer rhythm. Morning light through
-                        the trees. A familiar welcome. A room that feels like it was waiting for
-                        you.
-                    </p>
-                    <p>
-                        Serein is our idea of a city retreat: thoughtful spaces, a little greenery,
-                        and the simple pleasure of taking your time.
-                    </p>
-                </div>
-                <a class="text-link" href="#rooms">Find your quiet corner</a>
-            </div>
-        </section>
-
-        <section id="the-neighbourhood" class="slow-section" aria-labelledby="slow-title">
-            <div class="slow-image">
-                <img
-                    :src="courtyardImage.src"
-                    :srcset="courtyardImage.srcset"
-                    sizes="(max-width: 540px) 100vw, 50vw"
-                    alt="A quiet pool terrace framed by palms and warm stone"
-                    width="1536"
-                    height="1024"
-                    loading="lazy"
-                    decoding="async"
-                /><span>THE SIMPLE PLEASURE OF STAYING A WHILE</span>
-            </div>
-            <div class="slow-content">
-                <p class="eyebrow">A LITTLE SAIGON, A LITTLE STILLNESS</p>
-                <h2 id="slow-title">Out into the city.<br /><em>Back to yourself.</em></h2>
-                <p>
-                    Wander without an itinerary. Find a new favourite coffee. Let an afternoon turn
-                    into an evening. Then come back to somewhere that feels entirely your own.
-                </p>
-                <div class="slow-details">
-                    <span>Slow mornings</span><span>City wanderings</span><span>Quiet returns</span>
-                </div>
-                <a class="text-link text-link-light" href="#plan-stay">Make time for a stay</a>
-            </div>
-        </section>
-
-        <section class="closing-section page-width">
-            <span class="eyebrow">STAY A LITTLE DIFFERENTLY</span>
-            <h2>Less rush.<br /><em>More room for you.</em></h2>
-            <a class="button button-dark" href="#plan-stay">Find your stay</a>
-            <p>We’ll keep a quiet corner for you.</p>
         </section>
     </main>
 </template>
+
+<style scoped>
+.room-carousel-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+.carousel-arrow {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.4rem;
+    font-size: 1.2rem;
+}
+.room-carousel {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 2rem) / 3);
+    gap: 1rem;
+    overflow-x: auto;
+    padding-block: 0.25rem 0.75rem;
+    scroll-snap-type: x mandatory;
+}
+.room-carousel > * {
+    min-width: 0;
+    scroll-snap-align: start;
+}
+.home-amenities {
+    padding-block: clamp(2.25rem, 6vw, 5rem);
+}
+.amenities-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(1rem, 3vw, 2rem);
+}
+.amenities-grid img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+}
+.amenities-grid h3 {
+    margin-top: 0.85rem;
+    font-size: 1.75rem;
+}
+.amenities-grid a {
+    display: inline-block;
+    margin-top: 0.65rem;
+}
+@media (max-width: 950px) {
+    .room-carousel {
+        grid-auto-columns: calc((100% - 1rem) / 2);
+    }
+}
+@media (max-width: 640px) {
+    .room-carousel {
+        grid-auto-columns: 88%;
+    }
+    .amenities-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .room-carousel-tools {
+        margin-top: 0.75rem;
+    }
+}
+</style>

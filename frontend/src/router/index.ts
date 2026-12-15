@@ -95,6 +95,16 @@ export const router = createRouter({
             component: HomeView,
         },
         {
+            path: '/rooms',
+            name: 'rooms',
+            component: () => import('../views/public/RoomsView.vue'),
+        },
+        {
+            path: '/hotel-guide',
+            name: 'hotel-guide',
+            component: () => import('../views/public/HotelGuideView.vue'),
+        },
+        {
             path: '/rooms/:id',
             name: 'room-detail',
             component: RoomDetailView,

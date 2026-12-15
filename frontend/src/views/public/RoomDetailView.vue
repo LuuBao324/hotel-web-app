@@ -102,7 +102,7 @@ async function checkStay(query: StayQuery): Promise<void> {
     <main id="main-content" class="detail-page page-width">
         <nav class="breadcrumbs" aria-label="Breadcrumb">
             <RouterLink :to="{ name: 'home' }">Home</RouterLink><span aria-hidden="true">/</span
-            ><RouterLink :to="{ name: 'home', hash: '#rooms' }">Our rooms</RouterLink
+            ><RouterLink :to="{ name: 'rooms' }">Our rooms</RouterLink
             ><span v-if="room" aria-hidden="true">/</span
             ><span v-if="room" aria-current="page">{{ room.name }}</span>
         </nav>

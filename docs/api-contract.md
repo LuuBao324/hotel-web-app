@@ -48,9 +48,17 @@ Route: `/`. Source: [HomeView.vue](../frontend/src/views/public/HomeView.vue).
 
 | Feature                                | Stories | Backend operations or local behavior                                  |
 | -------------------------------------- | ------- | --------------------------------------------------------------------- |
-| Hotel content and room cards           | US-01   | `listPublishedRoomTypes`                                              |
+| Hotel content and room carousel        | US-01   | `listPublishedRoomTypes`                                              |
 | Stay search and results                | US-02   | `searchAvailability`                                                  |
 | Hotel sections, gallery and room links | US-01   | Static content, public images and Vue navigation; no independent API. |
+
+### rooms
+
+Route: `/rooms`. The [room catalogue](../frontend/src/views/public/RoomsView.vue) lists published room types using `listPublishedRoomTypes` (US-01).
+
+### hotel-guide
+
+Route: `/hotel-guide`. The [hotel guide](../frontend/src/views/public/HotelGuideView.vue) uses local content and approved images (US-01).
 
 ### room-detail
 
