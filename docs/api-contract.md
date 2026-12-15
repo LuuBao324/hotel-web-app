@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The audited baseline has **45 HTTP operations on 38 paths**, **65 reusable schemas**, **11 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **73 HTTP operations on 64 paths**, **75 reusable schemas**, **17 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -46,11 +46,11 @@ Each feature row below is included in the OpenAPI extension. All authenticated s
 
 Route: `/`. Source: [HomeView.vue](../frontend/src/views/public/HomeView.vue).
 
-| Feature                                | Stories | Backend operations or local behavior                                  |
-| -------------------------------------- | ------- | --------------------------------------------------------------------- |
-| Hotel content and room carousel        | US-01   | `listPublishedRoomTypes`                                              |
-| Stay search and results                | US-02   | `searchAvailability`                                                  |
-| Hotel sections, gallery and room links | US-01   | Static content, public images and Vue navigation; no independent API. |
+| Feature                           | Stories | Backend operations or local behavior                       |
+| --------------------------------- | ------- | ---------------------------------------------------------- |
+| Hotel content and room carousel   | US-01   | `listPublishedRoomTypes`                                   |
+| Stay search and results           | US-02   | `searchAvailability`                                       |
+| Room titles and hotel guide links | US-01   | Local carousel controls, public images and Vue navigation. |
 
 Home search opens the first room-selection result with dates and party in the URL. Results reuse `searchAvailability` and `getBookingPolicy`, sort and filter the returned options locally, and keep the existing room cart. Room detail links can return to the same search and slot. The account shortcut links to the existing sign-in, reservation list and verification routes.
 
@@ -60,7 +60,7 @@ Route: `/rooms`. The [room catalogue](../frontend/src/views/public/RoomsView.vue
 
 ### hotel-guide
 
-Route: `/hotel-guide`. The [hotel guide](../frontend/src/views/public/HotelGuideView.vue) uses local content and approved images (US-01).
+Route: `/hotel-guide`. The [hotel guide](../frontend/src/views/public/HotelGuideView.vue) uses local content and approved images (US-01). Home links directly to the courtyard, arrival checklist and neighbourhood sections. The checklist links to existing reservation and email-verification screens.
 
 ### room-detail
 

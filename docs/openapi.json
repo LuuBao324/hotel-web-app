@@ -9419,11 +9419,11 @@
                 },
                 {
                     "id": "navigation",
-                    "label": "Hotel sections, gallery and room links",
+                    "label": "Room titles and hotel guide links",
                     "operationIds": [],
                     "userStories": ["US-01"],
                     "localOnly": true,
-                    "localBehavior": "Static content, public images and Vue navigation; no independent API."
+                    "localBehavior": "Room carousel playback and arrows, room detail links, and links to the hotel guide sections."
                 }
             ]
         },
@@ -9449,11 +9449,11 @@
             "features": [
                 {
                     "id": "guide",
-                    "label": "Hotel gallery and stay information",
+                    "label": "Courtyard, arrival and neighbourhood guide",
                     "operationIds": [],
                     "userStories": ["US-01"],
                     "localOnly": true,
-                    "localBehavior": "Illustrative photos, local guide content and links to the catalogue and reservations."
+                    "localBehavior": "Illustrative courtyard photo, section navigation, arrival checklist and links to reservations, email verification and stay search."
                 }
             ]
         },
