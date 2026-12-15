@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BookingView from './BookingView.vue';
 const ManageBookingView = defineAsyncComponent(() => import('./ManageBookingView.vue'));
@@ -8,10 +8,18 @@ import {
     googleSignIn,
     guestLogout,
     reservations,
+    resumeGuestCheckout,
     takeReturnPath,
+    type Reservation,
 } from '../../services/guest-account';
 import { bookingStatusLabel } from '../../services/booking-status';
-import { formatDate, formatVnd, hotelToday } from '../../utils/stay';
+import {
+    formatDate,
+    formatVnd,
+    hotelToday,
+    stayFromQuery,
+    staySearchParams,
+} from '../../utils/stay';
 import { groupGuestReservations } from '../../utils/guest-reservations';
 import { guestReturnPath } from '../../utils/guest-return-path';
 import { courtyardImage } from '../../content/hotel';
@@ -28,6 +36,66 @@ const sections = computed(() => {
 });
 const error = ref(''),
     working = ref(false);
+const paying = ref<string>();
+const paymentError = ref<{ id: string; message: string }>();
+const checkoutLabels = {
+    READY: 'Awaiting payment',
+    EXPIRED: 'Payment expired',
+    FAILED: 'Payment unsuccessful',
+    REVIEW: 'Hotel review required',
+    UNAVAILABLE: 'Payment unavailable',
+};
+const hotelClock = new Intl.DateTimeFormat('en-GB', {
+    timeStyle: 'short',
+    timeZone: 'Asia/Ho_Chi_Minh',
+});
+let alive = true;
+onScopeDispose(() => {
+    alive = false;
+});
+watch(rows, (list, _previous, onCleanup) => {
+    const next = Math.min(
+        ...list.flatMap(({ checkout }) =>
+            checkout?.state === 'READY' ? [checkout.expiresInMs] : [],
+        ),
+    );
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(async () => {
+        const updated = await reservations().catch(() => null);
+        if (alive && updated && rows.value === list) rows.value = updated;
+    }, next + 250);
+    onCleanup(() => window.clearTimeout(timer));
+});
+
+function searchForStay(row: Reservation) {
+    const query = staySearchParams(row, row.roomCount);
+    return { name: 'stay-search', query: stayFromQuery(query) ? query : {} };
+}
+async function continuePayment(row: Reservation) {
+    if (paying.value) return;
+    paying.value = row.id;
+    paymentError.value = undefined;
+    try {
+        const next = await resumeGuestCheckout(row.id);
+        if (!alive) return;
+        if (next.state === 'READY' && 'paymentUrl' in next) {
+            window.location.assign(next.paymentUrl);
+            return;
+        }
+        if (next.state === 'RESERVATION') {
+            await router.push({ name: 'owned-reservation', params: { id: row.id } });
+            return;
+        }
+        rows.value = await reservations();
+    } catch (failure) {
+        paymentError.value = {
+            id: row.id,
+            message: failure instanceof Error ? failure.message : 'Could not reopen this payment.',
+        };
+    } finally {
+        paying.value = undefined;
+    }
+}
 async function load() {
     working.value = true;
     error.value = '';
@@ -208,7 +276,22 @@ onMounted(load);
                         <article v-for="row in section.rows" :key="row.id" class="account-stay">
                             <div>
                                 <p class="stay-status" :data-status="row.status">
-                                    {{ bookingStatusLabel(row.status) }}
+                                    {{
+                                        row.checkout
+                                            ? checkoutLabels[row.checkout.state]
+                                            : bookingStatusLabel(row.status)
+                                    }}
+                                </p>
+                                <p v-if="row.checkout?.state === 'REVIEW'">
+                                    The hotel needs to review this payment.
+                                </p>
+                                <p v-if="row.checkout?.state === 'READY'">
+                                    Rooms held until
+                                    {{ hotelClock.format(new Date(row.checkout.expiresAt)) }} hotel
+                                    time.
+                                </p>
+                                <p v-if="paymentError?.id === row.id" role="alert">
+                                    {{ paymentError.message }}
                                 </p>
                                 <h3>{{ row.roomNameSnapshot }}</h3>
                                 <p>
@@ -225,6 +308,25 @@ onMounted(load);
                                 }}</span>
                             </div>
                             <RouterLink
+                                v-if="
+                                    row.checkout?.state === 'EXPIRED' ||
+                                    row.checkout?.state === 'FAILED'
+                                "
+                                class="button button-outline"
+                                :to="searchForStay(row)"
+                                >Find rooms again</RouterLink
+                            >
+                            <button
+                                v-else-if="row.checkout?.state === 'READY'"
+                                type="button"
+                                class="button button-dark"
+                                :disabled="Boolean(paying)"
+                                @click="continuePayment(row)"
+                            >
+                                {{ paying === row.id ? 'Checking payment…' : 'Continue payment' }}
+                            </button>
+                            <RouterLink
+                                v-else-if="row.status !== 'PENDING_PAYMENT'"
                                 class="button button-outline"
                                 :aria-label="`View reservation for ${row.roomNameSnapshot}, ${formatDate(row.checkIn)}`"
                                 :to="{ name: 'owned-reservation', params: { id: row.id } }"

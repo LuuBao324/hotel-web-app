@@ -9,6 +9,8 @@ import { env, vnpayConfig } from '../../config/env.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { createPostgresRateLimiter } from '../../shared/postgres-rate-limit.js';
 import { requireWebOrigin } from '../identity/identity.middleware.js';
+import { inventoryTime } from '../bookings/booking-inventory.js';
+import { checkoutResumeState } from '../payments/checkout-resume.js';
 
 const sessionCookie = 'serein_guest';
 const cookieOptions = {
@@ -68,7 +70,7 @@ const profileSchema = contactSchema
     })
     .strict();
 
-export function createGuestAccountRouter() {
+export function createGuestAccountRouter(provider = vnpayConfig) {
     const router = Router();
     const origin = requireWebOrigin(env.WEB_ORIGIN);
     const limit = createPostgresRateLimiter(prisma, env.STAFF_JWT_SECRET, 'guest-account');
@@ -202,30 +204,105 @@ export function createGuestAccountRouter() {
     });
     router.get('/reservations', async (req, res) => {
         const guest = await requireGuest(req);
-        const rows = await prisma.booking.findMany({
-            where: { ownerId: guest.id, status: { not: 'PENDING_PAYMENT' } },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            select: {
-                id: true,
-                reference: true,
-                status: true,
-                roomNameSnapshot: true,
-                checkIn: true,
-                checkOut: true,
-                totalVnd: true,
-                paymentChoice: true,
-                _count: { select: { rooms: true } },
+        const [rows, now] = await prisma.$transaction(
+            async (tx) => {
+                const rows = await tx.booking.findMany({
+                    where: { ownerId: guest.id },
+                    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                    select: {
+                        id: true,
+                        reference: true,
+                        status: true,
+                        roomNameSnapshot: true,
+                        checkIn: true,
+                        checkOut: true,
+                        guests: true,
+                        totalVnd: true,
+                        paymentChoice: true,
+                        holdExpiresAt: true,
+                        rooms: { select: { childCount: true } },
+                        paymentAttempts: {
+                            where: { isCheckout: true },
+                            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                            take: 1,
+                            select: {
+                                status: true,
+                                expiresAt: true,
+                                requiresReview: true,
+                                merchantCode: true,
+                            },
+                        },
+                    },
+                });
+                return [rows, await inventoryTime(tx)] as const;
             },
-        });
+            { isolationLevel: 'RepeatableRead' },
+        );
         res.json({
-            data: rows.map(({ _count, ...row }) => ({
+            data: rows.map(({ rooms, paymentAttempts: [attempt], holdExpiresAt, ...row }) => ({
                 ...row,
-                roomNameSnapshot: _count.rooms > 1 ? `${_count.rooms} rooms` : row.roomNameSnapshot,
+                roomNameSnapshot: rooms.length > 1 ? `${rooms.length} rooms` : row.roomNameSnapshot,
+                roomCount: Math.max(1, rooms.length),
+                ...(rooms.some(({ childCount }) => childCount !== null)
+                    ? { children: rooms.reduce((sum, room) => sum + (room.childCount ?? 0), 0) }
+                    : {}),
+                checkout:
+                    row.status === 'PENDING_PAYMENT'
+                        ? checkoutResumeState(
+                              holdExpiresAt,
+                              attempt,
+                              now,
+                              Boolean(provider && attempt?.merchantCode === provider.merchantCode),
+                          )
+                        : null,
                 totalVnd: String(row.totalVnd),
                 checkIn: row.checkIn.toISOString().slice(0, 10),
                 checkOut: row.checkOut.toISOString().slice(0, 10),
             })),
         });
+    });
+    router.post('/reservations/:id/checkout/resume', origin, async (req, res) => {
+        const guest = await requireGuest(req);
+        await limit('resume', guest.id, 40);
+        const id = z.uuid().safeParse(req.params.id);
+        if (!id.success) throw new HttpError(404, 'NOT_FOUND', 'Reservation not found.');
+        const data = await prisma.$transaction(
+            async (tx) => {
+                const booking = await tx.booking.findFirst({
+                    where: { id: id.data, ownerId: guest.id },
+                    select: {
+                        status: true,
+                        holdExpiresAt: true,
+                        paymentAttempts: {
+                            where: { isCheckout: true },
+                            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                            take: 1,
+                            select: {
+                                status: true,
+                                expiresAt: true,
+                                requiresReview: true,
+                                merchantCode: true,
+                                paymentUrl: true,
+                            },
+                        },
+                    },
+                });
+                if (!booking) throw new HttpError(404, 'NOT_FOUND', 'Reservation not found.');
+                if (booking.status !== 'PENDING_PAYMENT') return { state: 'RESERVATION' as const };
+                const [attempt] = booking.paymentAttempts;
+                const status = checkoutResumeState(
+                    booking.holdExpiresAt,
+                    attempt,
+                    await inventoryTime(tx),
+                    Boolean(provider && attempt?.merchantCode === provider.merchantCode),
+                );
+                return status.state === 'READY' && attempt
+                    ? { state: status.state, paymentUrl: attempt.paymentUrl }
+                    : status;
+            },
+            { isolationLevel: 'RepeatableRead' },
+        );
+        res.json({ data });
     });
     router.post('/reservations/:id/access', origin, async (req, res) => {
         const guest = await requireGuest(req);

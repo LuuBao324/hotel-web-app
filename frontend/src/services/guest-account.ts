@@ -1,4 +1,4 @@
-import { isRecord } from './bookings';
+import { isRecord, isVnpayPaymentUrl } from './bookings';
 import { guestReturnPath } from '../utils/guest-return-path';
 import type { GuestAccess } from './guest-booking-api';
 import { isBookingStatus, type BookingStatus } from './booking-status';
@@ -18,6 +18,30 @@ export interface Reservation {
     checkOut: string;
     totalVnd: string;
     paymentChoice: string;
+    guests: number;
+    children?: number;
+    roomCount: number;
+    checkout: CheckoutState | null;
+}
+const blockedCheckoutStates = ['EXPIRED', 'FAILED', 'REVIEW', 'UNAVAILABLE'] as const;
+type BlockedCheckoutState = (typeof blockedCheckoutStates)[number];
+type CheckoutState =
+    { state: 'READY'; expiresAt: string; expiresInMs: number } | { state: BlockedCheckoutState };
+
+function isBlockedCheckoutState(value: unknown): value is BlockedCheckoutState {
+    return blockedCheckoutStates.some((state) => state === value);
+}
+function isCheckoutState(value: unknown): value is CheckoutState {
+    return (
+        isRecord(value) &&
+        (isBlockedCheckoutState(value.state) ||
+            (value.state === 'READY' &&
+                typeof value.expiresAt === 'string' &&
+                Number.isFinite(Date.parse(value.expiresAt)) &&
+                typeof value.expiresInMs === 'number' &&
+                Number.isSafeInteger(value.expiresInMs) &&
+                value.expiresInMs > 0))
+    );
 }
 async function request(
     path: string,
@@ -104,7 +128,21 @@ function isReservation(row: unknown): row is Reservation {
         typeof row.checkOut === 'string' &&
         typeof row.totalVnd === 'string' &&
         /^\d+$/.test(row.totalVnd) &&
-        typeof row.paymentChoice === 'string'
+        typeof row.paymentChoice === 'string' &&
+        typeof row.guests === 'number' &&
+        Number.isInteger(row.guests) &&
+        row.guests >= 1 &&
+        row.guests <= 20 &&
+        (row.children === undefined ||
+            (typeof row.children === 'number' &&
+                Number.isInteger(row.children) &&
+                row.children >= 0 &&
+                row.children < row.guests)) &&
+        typeof row.roomCount === 'number' &&
+        Number.isInteger(row.roomCount) &&
+        row.roomCount >= 1 &&
+        row.roomCount <= 4 &&
+        (row.checkout === null || isCheckoutState(row.checkout))
     );
 }
 export async function reservations() {
@@ -112,6 +150,19 @@ export async function reservations() {
     if (!Array.isArray(rows) || !rows.every(isReservation))
         throw new Error('Unable to read reservations.');
     return rows;
+}
+export async function resumeGuestCheckout(id: string) {
+    const data = await request(
+        '/reservations/' + encodeURIComponent(id) + '/checkout/resume',
+        'POST',
+    );
+    if (isRecord(data)) {
+        if (data.state === 'READY' && isVnpayPaymentUrl(data.paymentUrl))
+            return { state: data.state, paymentUrl: data.paymentUrl } as const;
+        if (data.state === 'RESERVATION' || isBlockedCheckoutState(data.state))
+            return { state: data.state } as const;
+    }
+    throw new Error('Unable to read checkout status.');
 }
 export async function ownedAccess(id: string): Promise<GuestAccess> {
     const row = await request('/reservations/' + encodeURIComponent(id) + '/access', 'POST');

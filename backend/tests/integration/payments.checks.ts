@@ -242,6 +242,131 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
         },
     );
     await context.test(
+        'guest account resumes only its own active checkout and lists expired holds',
+        async (test) => {
+            const { createGuestAccountRouter } =
+                await import('../../src/modules/guest-accounts/guest-account.routes.js');
+            const app = express();
+            app.use('/guest', createGuestAccountRouter(config));
+            app.use(errorHandler);
+            const server = createServer(app);
+            await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+            test.after(
+                () =>
+                    new Promise<void>((resolve, reject) =>
+                        server.close((error) => (error ? reject(error) : resolve())),
+                    ),
+            );
+            const address = server.address();
+            assert.ok(address && typeof address !== 'string');
+            const url = `http://127.0.0.1:${address.port}/guest/reservations`;
+            async function profile() {
+                const token = randomBytes(32).toString('base64url');
+                const guest = await db.guestAccount.create({
+                    data: {
+                        googleSubject: randomUUID(),
+                        email: `checkout-${randomUUID()}@example.test`,
+                        name: 'Fictional Guest',
+                        sessions: {
+                            create: {
+                                tokenHash: createHash('sha256').update(token).digest('hex'),
+                                expiresAt: new Date(Date.now() + 600000),
+                            },
+                        },
+                    },
+                });
+                return { guest, token };
+            }
+            const owner = await profile();
+            const other = await profile();
+            const checkIn = addCalendarDays(getPropertyDate(), 31);
+            const stayDate = toCalendarDate(checkIn);
+            await db.roomInventoryDay.create({
+                data: { roomTypeId: type.id, stayDate, allotment: 2 },
+            });
+            await db.roomDailyRate.create({
+                data: { roomTypeId: type.id, stayDate, pricePerNight: 1000000 },
+            });
+            const held = await createBookingService(
+                db,
+                bookingPolicy,
+                'LOCAL',
+                secret,
+                config,
+            ).createBooking(
+                {
+                    rooms: [{ roomTypeId: type.id, quantity: 1, guests: 2, children: 1 }],
+                    checkIn,
+                    checkOut: addCalendarDays(checkIn, 1),
+                    guests: 2,
+                    children: 1,
+                    guest: {
+                        name: 'Fictional Guest',
+                        email: owner.guest.email,
+                        phone: '+84000000000',
+                    },
+                    reviewedTotalVnd: '1000000',
+                    reviewedPolicyVersion: bookingPolicy.version,
+                    paymentChoice: 'ONLINE_SANDBOX',
+                },
+                randomUUID(),
+                owner.guest.id,
+            );
+            if (held.status !== 'PENDING_PAYMENT') assert.fail('Expected checkout receipt');
+            const ownerCookie = { Cookie: 'serein_guest=' + owner.token };
+            const list = () => fetch(url, { headers: ownerCookie });
+            const resume = (token?: string, origin = 'http://127.0.0.1:5173') =>
+                fetch(url + '/' + held.bookingId + '/checkout/resume', {
+                    method: 'POST',
+                    headers: {
+                        Origin: origin,
+                        'Content-Type': 'application/json',
+                        ...(token ? { Cookie: 'serein_guest=' + token } : {}),
+                    },
+                    body: '{}',
+                });
+            assert.equal((await resume()).status, 401);
+            assert.equal((await resume(other.token)).status, 404);
+            assert.equal((await resume(owner.token, 'https://example.test')).status, 403);
+            assert.deepEqual(
+                await (
+                    await fetch(url, { headers: { Cookie: 'serein_guest=' + other.token } })
+                ).json(),
+                { data: [] },
+            );
+            const active = await list();
+            assert.equal(active.headers.get('cache-control'), 'no-store');
+            const [row] = (await active.json()).data;
+            assert.equal(row.id, held.bookingId);
+            assert.equal(row.checkout.state, 'READY');
+            assert.equal(row.children, 1);
+            assert.equal(row.roomCount, 1);
+            assert.equal('paymentUrl' in row.checkout, false);
+            assert.deepEqual(await (await resume(owner.token)).json(), {
+                data: { state: 'READY', paymentUrl: held.paymentUrl },
+            });
+            assert.equal(
+                await db.paymentAttempt.count({ where: { bookingId: held.bookingId } }),
+                1,
+            );
+            await db.booking.update({
+                where: { id: held.bookingId },
+                data: { holdExpiresAt: new Date(0) },
+            });
+            assert.deepEqual(await (await resume(owner.token)).json(), {
+                data: { state: 'EXPIRED' },
+            });
+            assert.equal((await (await list()).json()).data[0].checkout.state, 'EXPIRED');
+            await db.paymentAttempt.update({
+                where: { id: held.attemptId },
+                data: { requiresReview: true },
+            });
+            assert.deepEqual(await (await resume(owner.token)).json(), {
+                data: { state: 'REVIEW' },
+            });
+        },
+    );
+    await context.test(
         'staff collection, partial balances, replay and immutable ledger',
         async () => {
             const { booking } = await fixture();

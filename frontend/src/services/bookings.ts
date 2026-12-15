@@ -49,8 +49,13 @@ export function isCheckoutReceipt(value: unknown): value is CheckoutReceipt {
         typeof value.paymentUrl !== 'string'
     )
         return false;
+    return isVnpayPaymentUrl(value.paymentUrl);
+}
+
+export function isVnpayPaymentUrl(value: unknown): value is string {
+    if (typeof value !== 'string') return false;
     try {
-        const url = new URL(value.paymentUrl);
+        const url = new URL(value);
         return (
             url.origin === 'https://sandbox.vnpayment.vn' &&
             url.pathname === '/paymentv2/vpcpay.html' &&

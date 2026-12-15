@@ -5661,6 +5661,55 @@
                                                     },
                                                     "paymentChoice": {
                                                         "enum": ["HOTEL", "ONLINE_SANDBOX"]
+                                                    },
+                                                    "guests": {
+                                                        "type": "integer",
+                                                        "minimum": 1,
+                                                        "maximum": 20
+                                                    },
+                                                    "children": { "type": "integer", "minimum": 0 },
+                                                    "roomCount": {
+                                                        "type": "integer",
+                                                        "minimum": 1,
+                                                        "maximum": 4
+                                                    },
+                                                    "checkout": {
+                                                        "oneOf": [
+                                                            { "type": "null" },
+                                                            {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "state",
+                                                                    "expiresAt",
+                                                                    "expiresInMs"
+                                                                ],
+                                                                "properties": {
+                                                                    "state": { "const": "READY" },
+                                                                    "expiresAt": {
+                                                                        "type": "string",
+                                                                        "format": "date-time"
+                                                                    },
+                                                                    "expiresInMs": {
+                                                                        "type": "integer",
+                                                                        "minimum": 1
+                                                                    }
+                                                                }
+                                                            },
+                                                            {
+                                                                "type": "object",
+                                                                "required": ["state"],
+                                                                "properties": {
+                                                                    "state": {
+                                                                        "enum": [
+                                                                            "EXPIRED",
+                                                                            "FAILED",
+                                                                            "REVIEW",
+                                                                            "UNAVAILABLE"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
@@ -5671,7 +5720,10 @@
                                                     "checkIn",
                                                     "checkOut",
                                                     "totalVnd",
-                                                    "paymentChoice"
+                                                    "paymentChoice",
+                                                    "guests",
+                                                    "roomCount",
+                                                    "checkout"
                                                 ]
                                             }
                                         }
@@ -5687,6 +5739,83 @@
                 },
                 "x-user-stories": ["US-23"],
                 "x-ui-features": ["account:guest-account"]
+            }
+        },
+        "/guest/reservations/{id}/checkout/resume": {
+            "post": {
+                "operationId": "resumeGuestCheckout",
+                "summary": "Open the original active checkout for an owned reservation",
+                "security": [{ "GuestSessionCookie": [] }],
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-22", "US-23"],
+                "x-ui-features": ["account:resume-payment"],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "type": "object" },
+                            "example": {}
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": { "type": "string", "format": "uuid" }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The existing signed sandbox URL when the hold is active, or the current checkout state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "oneOf": [
+                                                {
+                                                    "type": "object",
+                                                    "required": ["state", "paymentUrl"],
+                                                    "properties": {
+                                                        "state": { "const": "READY" },
+                                                        "paymentUrl": {
+                                                            "type": "string",
+                                                            "format": "uri"
+                                                        }
+                                                    }
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "required": ["state"],
+                                                    "properties": {
+                                                        "state": {
+                                                            "enum": [
+                                                                "RESERVATION",
+                                                                "EXPIRED",
+                                                                "FAILED",
+                                                                "REVIEW",
+                                                                "UNAVAILABLE"
+                                                            ]
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": { "description": "Guest session required" },
+                    "403": { "description": "Untrusted origin" },
+                    "404": { "description": "Reservation unavailable to this session" },
+                    "415": { "description": "The request must use JSON" },
+                    "429": { "description": "Too many checkout resume requests" }
+                }
             }
         },
         "/guest/reservations/{id}/access": {
@@ -10104,6 +10233,12 @@
                     "userStories": ["US-23"],
                     "localOnly": true,
                     "localBehavior": "Current stays appear first, and history retains the server's actual status and links to the owned reservation route."
+                },
+                {
+                    "id": "resume-payment",
+                    "label": "Continue an active payment or search again after a hold expires",
+                    "operationIds": ["resumeGuestCheckout"],
+                    "userStories": ["US-22", "US-23"]
                 }
             ]
         },

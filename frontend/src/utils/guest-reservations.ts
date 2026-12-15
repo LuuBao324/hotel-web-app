@@ -6,7 +6,10 @@ export function groupGuestReservations(rows: Reservation[], today: string) {
     for (const row of rows) {
         const isCurrent =
             row.status === 'CHECKED_IN' ||
-            ((row.status === 'CONFIRMED' || row.status === 'PENDING_PAYMENT') &&
+            ((row.status === 'CONFIRMED' ||
+                (row.status === 'PENDING_PAYMENT' &&
+                    row.checkout?.state !== 'EXPIRED' &&
+                    row.checkout?.state !== 'FAILED')) &&
                 row.checkOut > today);
         (isCurrent ? current : past).push(row);
     }
