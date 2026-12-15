@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Room comparison — implemented and verified locally.** Guests can compare two or three published room types from the catalogue. The browser check covered keyboard selection, the three-room limit, restoring the selection after reload, the scrollable table at 375px and opening the chosen room detail. Frontend build, tests and the screen contract passed.
+
 **Cart page and add-room flow — implemented and verified locally.** Navigation opens the cart with room cards, dated prices, totals and guest contact fields. Add room checks the new room's own party while keeping prior selections. Browser checks covered adding two rooms, changing the shared stay dates, rejecting a party that exceeded capacity, returning through the navigation cart and retaining in-memory contact details through the add-room flow.
 
 **Resume pending checkout from My reservations — implemented and verified locally.** Owner-only HTTP tests covered reopening the original sandbox attempt, expired holds, provider review, untrusted origins and other accounts. A mobile browser fixture covered a hold expiring when clicked and a new search with the original dates, room count and party. No migration or live payment is required to verify this increment.

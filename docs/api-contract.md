@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The current contract has **75 HTTP operations on 66 paths**, **75 reusable schemas**, **22 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **75 HTTP operations on 66 paths**, **75 reusable schemas**, **23 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -69,6 +69,10 @@ Route: `/stay`. Validates stay dates, room count and guest mix with the shared s
 ### rooms
 
 Route: `/rooms`. The [room catalogue](../frontend/src/views/public/RoomsView.vue) lists published room types using `listPublishedRoomTypes` (US-01).
+
+### compare-rooms
+
+Route: `/rooms/compare?compare=1,2`. Guests choose two or three room types from the catalogue. The comparison reads `listPublishedRoomTypes` (US-01), shows published features and starting rates, and links to room detail and dated search. Unpublished room types are excluded when reopening a comparison link.
 
 ### hotel-guide
 

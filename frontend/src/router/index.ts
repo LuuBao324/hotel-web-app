@@ -9,8 +9,9 @@ import { captureVerificationLocation } from '../services/guest-verification-link
 
 export const router = createRouter({
     history: createWebHistory(),
-    async scrollBehavior(to, _from, savedPosition) {
+    async scrollBehavior(to, from, savedPosition) {
         if (savedPosition) return savedPosition;
+        if (to.name === 'rooms' && from.name === 'rooms' && to.hash === from.hash) return false;
         await nextTick();
         if (
             to.name === 'owned-reservation' ||
@@ -115,6 +116,11 @@ export const router = createRouter({
             path: '/rooms',
             name: 'rooms',
             component: () => import('../views/public/RoomsView.vue'),
+        },
+        {
+            path: '/rooms/compare',
+            name: 'compare-rooms',
+            component: () => import('../views/public/RoomCompareView.vue'),
         },
         {
             path: '/hotel-guide',

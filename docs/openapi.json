@@ -262,7 +262,7 @@
                         }
                     }
                 ],
-                "x-ui-features": ["home:discovery", "rooms:catalogue"]
+                "x-ui-features": ["home:discovery", "rooms:catalogue", "compare-rooms:compare"]
             }
         },
         "/room-types/{id}": {
@@ -9688,6 +9688,20 @@
                 {
                     "id": "catalogue",
                     "label": "Browse the full room collection",
+                    "operationIds": ["listPublishedRoomTypes"],
+                    "userStories": ["US-01"]
+                }
+            ]
+        },
+        {
+            "id": "compare-rooms",
+            "kind": "screen",
+            "route": "/rooms/compare",
+            "source": "frontend/src/views/public/RoomCompareView.vue",
+            "features": [
+                {
+                    "id": "compare",
+                    "label": "Compare published room capacity, features and starting rates",
                     "operationIds": ["listPublishedRoomTypes"],
                     "userStories": ["US-01"]
                 }

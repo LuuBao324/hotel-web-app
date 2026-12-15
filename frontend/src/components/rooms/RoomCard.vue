@@ -5,6 +5,7 @@ import type { RoomType } from '../../types/room';
 import type { StayDetails } from '../../types/availability';
 import { formatVnd, stayQueryParams } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
+import { publishedRoomFacts } from '../../utils/room-comparison';
 
 const props = defineProps<{
     room: RoomType;
@@ -14,18 +15,18 @@ const props = defineProps<{
     compact?: boolean;
 }>();
 const features = computed(() => {
-    const details = /^(\d+\s*m²)\s*·\s*([^·]+)\s*·/u.exec(props.room.description);
+    const { size, beds } = publishedRoomFacts(props.room.description);
     const items = [
         {
             label: `${props.room.maxGuests} ${props.room.maxGuests === 1 ? 'guest' : 'guests'}`,
             path: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-6-7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-4a4 4 0 0 1 0 8',
         },
     ];
-    if (details?.[1] && details[2]) {
+    if (size && beds) {
         items.push(
-            { label: details[1], path: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6' },
+            { label: size, path: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6' },
             {
-                label: details[2].trim(),
+                label: beds,
                 path: 'M3 18v-7m18 7v-7M3 15h18M5 15V7h14v8M5 11h14m-7-4v4',
             },
         );
@@ -91,6 +92,7 @@ const detailRoute = computed(() => ({
                 }}</span>
             </p>
         </div>
+        <slot />
     </article>
 </template>
 
