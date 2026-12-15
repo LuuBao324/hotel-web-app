@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue';
 import DatePicker from '../ui/DatePicker.vue';
 import { fetchAvailability } from '../../services/availability';
 import { fetchBookingPolicy, type BookingInput, type BookingPolicy } from '../../services/bookings';
@@ -10,10 +10,17 @@ import {
 } from '../../services/staff-bookings';
 import { useStaffSession } from '../../stores/staff-session';
 import type { AvailableRoom } from '../../types/availability';
-import { formatVnd } from '../../utils/stay';
+import { formatDate, formatVnd } from '../../utils/stay';
 
 const { today } = defineProps<{ today: string }>();
 const emit = defineEmits<{ created: [id: string, reference: string]; close: [] }>();
+const dialog = ref<HTMLDialogElement | null>(null);
+const heading = ref<HTMLHeadingElement | null>(null);
+const review = ref<HTMLLegendElement | null>(null);
+onMounted(() => {
+    dialog.value?.showModal();
+    heading.value?.focus();
+});
 const session = useStaffSession();
 const lifetime = new AbortController();
 onScopeDispose(() => lifetime.abort());
@@ -32,6 +39,9 @@ const accepted = ref(false);
 const busy = ref(false);
 const error = ref('');
 const pending = ref<{ key: string; booking: BookingInput; source: DeskBookingSource } | null>(null);
+function close() {
+    if (!busy.value && !pending.value) emit('close');
+}
 const total = computed(() => {
     if (!policy.value) return null;
     const used = new Map<number, number>();
@@ -62,6 +72,12 @@ function clearQuote() {
     error.value = '';
 }
 
+async function editStay() {
+    clearQuote();
+    await nextTick();
+    heading.value?.focus();
+}
+
 async function search() {
     if (busy.value || pending.value) return;
     clearQuote();
@@ -82,6 +98,8 @@ async function search() {
         rooms.value = availability.data;
         slots.value = Array.from({ length: count.value }, () => ({ roomTypeId: 0, guests: 1 }));
         policy.value = terms;
+        await nextTick();
+        review.value?.focus();
     } catch (failure) {
         if (!lifetime.signal.aborted)
             error.value =
@@ -140,136 +158,215 @@ async function save() {
 </script>
 
 <template>
-    <section class="desk-booking" aria-labelledby="desk-booking-title">
-        <h2 id="desk-booking-title">Create reservation</h2>
-        <form class="desk-fields" @submit.prevent="search">
-            <DatePicker
-                v-model:start="checkIn"
-                v-model:end="checkOut"
-                label="Stay dates"
-                start-label="Check-in"
-                end-label="Check-out"
-                :min-date="today"
-                :max-days="30"
-                :disabled="busy || !!pending"
-                @update:start="clearQuote"
-                @update:end="clearQuote"
-            />
-            <label>
-                Rooms
-                <select v-model.number="count" :disabled="busy || !!pending" @change="clearQuote">
-                    <option v-for="n in 4" :key="n" :value="n">{{ n }}</option>
-                </select>
-            </label>
-            <button class="button button-outline" :disabled="busy || !!pending || !checkOut">
-                Check availability
-            </button>
-        </form>
-        <form v-if="policy" @submit.prevent="save">
-            <fieldset :disabled="busy || !!pending">
-                <legend>Rooms and guests</legend>
-                <div
-                    v-for="(slot, index) in slots"
-                    :key="index"
-                    class="desk-fields"
-                    @change="accepted = false"
-                >
-                    <label>
-                        Room {{ index + 1 }}
-                        <select v-model.number="slot.roomTypeId" required>
-                            <option disabled :value="0">Choose a room type</option>
-                            <option
-                                v-for="room in rooms"
-                                :key="room.roomType.id"
-                                :value="room.roomType.id"
-                            >
-                                {{ room.roomType.name }} · {{ formatVnd(room.roomSubtotal) }} VND
-                                per stay · {{ room.roomType.maxGuests }} guests max ·
-                                {{ room.availableRooms }} left
-                            </option>
-                        </select>
-                    </label>
-                    <label
-                        >Guests
-                        <input v-model.number="slot.guests" type="number" min="1" max="20" required
-                    /></label>
-                </div>
-                <p
-                    v-if="slots.every((slot) => slot.roomTypeId) && (total === null || guests > 20)"
-                    class="form-error"
-                >
-                    Check each room's guest limit, the room stock and the 20-guest limit per
-                    reservation.
-                </p>
-                <div class="desk-fields">
-                    <label
-                        >Guest name
-                        <input v-model.trim="name" autocomplete="off" required maxlength="120"
-                    /></label>
-                    <label
-                        >Email
-                        <input
-                            v-model.trim="email"
-                            type="email"
-                            autocomplete="off"
-                            required
-                            maxlength="254"
-                    /></label>
-                    <label
-                        >Phone
-                        <input
-                            v-model.trim="phone"
-                            type="tel"
-                            autocomplete="off"
-                            required
-                            minlength="7"
-                            maxlength="32"
-                    /></label>
-                    <label>
-                        Booking source
-                        <select v-model="source">
-                            <option value="WALK_IN">Walk-in</option>
-                            <option value="PHONE">Phone</option>
-                        </select>
-                    </label>
-                </div>
-                <p v-if="total !== null">
-                    <strong>{{ formatVnd(BigInt(total)) }} VND</strong> due at the hotel
-                </p>
-                <p>{{ policy.terms }}</p>
-                <label
-                    ><input v-model="accepted" type="checkbox" required /> The guest accepted this
-                    price and the booking terms.</label
-                >
-            </fieldset>
+    <dialog
+        ref="dialog"
+        class="desk-booking"
+        aria-labelledby="desk-booking-title"
+        @cancel.self.prevent="close"
+    >
+        <header class="desk-header">
+            <div>
+                <h2 id="desk-booking-title" ref="heading" tabindex="-1">Create reservation</h2>
+                <p>{{ policy ? 'Rooms, guest and payment' : 'Stay dates and room count' }}</p>
+            </div>
             <button
-                class="button button-dark"
-                :disabled="busy || (!pending && (total === null || guests > 20 || !accepted))"
+                type="button"
+                class="button button-outline"
+                :disabled="busy || !!pending"
+                @click="close"
             >
-                {{ pending ? 'Retry confirmation' : 'Confirm reservation' }}
+                Close
             </button>
-        </form>
-        <p v-if="busy" role="status">Working…</p>
-        <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-        <button
-            type="button"
-            class="text-link"
-            :disabled="busy || !!pending"
-            @click="emit('close')"
-        >
-            Close form
-        </button>
-    </section>
+        </header>
+        <div class="desk-content">
+            <form v-if="!policy" class="desk-fields" @submit.prevent="search">
+                <DatePicker
+                    v-model:start="checkIn"
+                    v-model:end="checkOut"
+                    label="Stay dates"
+                    start-label="Check-in"
+                    end-label="Check-out"
+                    :min-date="today"
+                    :max-days="30"
+                    :disabled="busy || !!pending"
+                    @update:start="clearQuote"
+                    @update:end="clearQuote"
+                />
+                <label>
+                    Rooms
+                    <select
+                        v-model.number="count"
+                        :disabled="busy || !!pending"
+                        @change="clearQuote"
+                    >
+                        <option v-for="n in 4" :key="n" :value="n">{{ n }}</option>
+                    </select>
+                </label>
+                <button class="button button-outline" :disabled="busy || !!pending || !checkOut">
+                    Check availability
+                </button>
+            </form>
+            <form v-if="policy" @submit.prevent="save">
+                <div class="desk-stay">
+                    <strong>{{ formatDate(checkIn) }} → {{ formatDate(checkOut) }}</strong>
+                    <button
+                        type="button"
+                        class="text-link"
+                        :disabled="busy || !!pending"
+                        @click="editStay"
+                    >
+                        Edit dates or room count
+                    </button>
+                </div>
+                <fieldset :disabled="busy || !!pending">
+                    <legend ref="review" tabindex="-1">Room selection</legend>
+                    <div
+                        v-for="(slot, index) in slots"
+                        :key="index"
+                        class="desk-fields"
+                        @change="accepted = false"
+                    >
+                        <label>
+                            Room {{ index + 1 }}
+                            <select v-model.number="slot.roomTypeId" required>
+                                <option disabled :value="0">Choose a room type</option>
+                                <option
+                                    v-for="room in rooms"
+                                    :key="room.roomType.id"
+                                    :value="room.roomType.id"
+                                >
+                                    {{ room.roomType.name }} ·
+                                    {{ formatVnd(room.roomSubtotal) }} VND per stay ·
+                                    {{ room.roomType.maxGuests }} guests max ·
+                                    {{ room.availableRooms }} left
+                                </option>
+                            </select>
+                        </label>
+                        <label
+                            >Guests
+                            <input
+                                v-model.number="slot.guests"
+                                type="number"
+                                min="1"
+                                max="20"
+                                required
+                        /></label>
+                    </div>
+                    <p
+                        v-if="
+                            slots.every((slot) => slot.roomTypeId) &&
+                            (total === null || guests > 20)
+                        "
+                        class="form-error"
+                    >
+                        Check each room's guest limit, the room stock and the 20-guest limit per
+                        reservation.
+                    </p>
+                </fieldset>
+                <fieldset :disabled="busy || !!pending">
+                    <legend>Guest details</legend>
+                    <div class="desk-fields">
+                        <label
+                            >Guest name
+                            <input v-model.trim="name" autocomplete="off" required maxlength="120"
+                        /></label>
+                        <label
+                            >Email
+                            <input
+                                v-model.trim="email"
+                                type="email"
+                                autocomplete="off"
+                                required
+                                maxlength="254"
+                        /></label>
+                        <label
+                            >Phone
+                            <input
+                                v-model.trim="phone"
+                                type="tel"
+                                autocomplete="off"
+                                required
+                                minlength="7"
+                                maxlength="32"
+                        /></label>
+                        <label>
+                            Booking source
+                            <select v-model="source">
+                                <option value="WALK_IN">Walk-in</option>
+                                <option value="PHONE">Phone</option>
+                            </select>
+                        </label>
+                    </div>
+                </fieldset>
+                <fieldset class="desk-payment" :disabled="busy || !!pending">
+                    <legend>Pay at hotel</legend>
+                    <p v-if="total !== null">
+                        <strong>{{ formatVnd(BigInt(total)) }} VND</strong> due at the hotel
+                    </p>
+                    <p>{{ policy.terms }}</p>
+                    <label
+                        ><input v-model="accepted" type="checkbox" required /> The guest accepted
+                        this price and the booking terms.</label
+                    >
+                </fieldset>
+                <button
+                    class="button button-dark"
+                    :disabled="busy || (!pending && (total === null || guests > 20 || !accepted))"
+                >
+                    {{ pending ? 'Retry confirmation' : 'Confirm reservation' }}
+                </button>
+            </form>
+            <p v-if="busy" role="status">Working…</p>
+            <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+        </div>
+    </dialog>
 </template>
 
 <style scoped>
 .desk-booking {
-    display: grid;
-    gap: 1rem;
-    border: 1px solid currentColor;
+    width: min(calc(100% - 2rem), 46rem);
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
     border-radius: 0.75rem;
-    padding: clamp(1rem, 3vw, 2rem);
+}
+.desk-booking::backdrop {
+    background: rgb(22 37 31 / 55%);
+}
+.desk-header,
+.desk-stay {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+.desk-header,
+.desk-content {
+    padding: clamp(1rem, 3vw, 1.5rem);
+}
+.desk-header {
+    border-bottom: 1px solid var(--line);
+}
+.desk-header h2 {
+    font-size: 1.5rem;
+}
+.desk-header p {
+    color: var(--muted);
+}
+.desk-booking fieldset {
+    padding: 0;
     margin-block: 1rem;
+}
+.desk-booking legend {
+    font-weight: 600;
+}
+.desk-payment p {
+    margin-block: 0.5rem;
 }
 .desk-fields {
     display: grid;
@@ -286,11 +383,11 @@ async function save() {
 .desk-fields :is(input, select) {
     width: 100%;
     padding: 0.55rem;
-    border: 1px solid currentColor;
+    min-height: 2.75rem;
+    border: 1px solid var(--line);
     border-radius: 0.4rem;
 }
-.desk-booking form > button,
-.desk-booking > button {
+.desk-booking form > button {
     justify-self: start;
     margin-top: 0.75rem;
 }

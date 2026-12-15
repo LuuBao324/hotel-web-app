@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**PMS reservations layout — implemented and verified locally.** The reservations page uses compact rows and one filter bar. New reservations open in a two-step dialog. Browser checks covered 13 fixture reservations, exact-reference search and detail at 1440px, Escape focus restoration, and successful creation without horizontal overflow at 390px. The frontend build, 105 frontend tests and API documentation gate passed.
+
 **PMS desk reservations — implemented and verified locally.** Reception can create walk-in or phone reservations for up to four rooms from the staff workspace. Checkout reuses public pricing and atomic allocation. The creation event records the staff actor and source, and the same request can be retried safely. An authenticated browser confirmed a mixed two-room phone reservation and opened its detail. PostgreSQL integration covered authorization, quote rejection, the audit event and duplicate submission. The room timeline remains the next PMS increment.
 
 **Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.

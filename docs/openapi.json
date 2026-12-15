@@ -9494,7 +9494,7 @@
                 },
                 {
                     "id": "create",
-                    "label": "Create a walk-in or phone reservation",
+                    "label": "Create a walk-in or phone reservation in the two-step dialog",
                     "operationIds": [
                         "searchAvailability",
                         "getBookingPolicy",

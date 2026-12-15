@@ -152,7 +152,7 @@ Route: `/staff/bookings`. Source: [StaffBookingsView.vue](../frontend/src/views/
 
 | Feature                                                                  | Stories      | Backend operations or local behavior                                                                   |
 | ------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------ |
-| Create a walk-in or phone reservation                                    | US-24        | `searchAvailability`, `getBookingPolicy`, `createStaffBooking`, `listStaffBookings`, `getStaffBooking` |
+| Create a walk-in or phone reservation in the two-step dialog             | US-24        | `searchAvailability`, `getBookingPolicy`, `createStaffBooking`, `listStaffBookings`, `getStaffBooking` |
 | Arrival/status/reference filters, paging and Overview                    | US-08        | `listStaffBookings`, `getStaffBooking`                                                                 |
 | Readable activity and accepted agreements                                | US-20        | `getStaffBooking`                                                                                      |
 | Eligible room cards, assign/move/remove                                  | US-09        | `listEligiblePhysicalRooms`, `applyStayOperation`                                                      |

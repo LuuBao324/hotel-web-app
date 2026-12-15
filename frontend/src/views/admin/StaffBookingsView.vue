@@ -20,7 +20,7 @@ import {
     type BookingEvent,
 } from '../../services/staff-bookings';
 import type { BookingAction } from '../../services/booking-operations';
-import { formatVnd } from '../../utils/stay';
+import { formatDate, formatVnd } from '../../utils/stay';
 
 const session = useStaffSession();
 const router = useRouter();
@@ -53,6 +53,7 @@ const applied = ref<BookingFilters | null>(null);
 const bookings = ref<StaffBooking[]>([]);
 const selected = ref<StaffBookingDetail | null>(null);
 const creating = ref(false);
+const createTrigger = ref<HTMLButtonElement | null>(null);
 const detailTab = ref<'overview' | 'operations' | 'payments' | 'history'>('overview');
 const detailTabs = [
     { id: 'overview', label: 'Overview' },
@@ -256,6 +257,12 @@ async function afterCreate(id: string, reference: string): Promise<void> {
     await open(id);
     if (alive && permitted.value) cancellationSuccess.value = `Reservation ${reference} confirmed.`;
 }
+
+async function closeCreate(): Promise<void> {
+    creating.value = false;
+    await nextTick();
+    createTrigger.value?.focus();
+}
 function amount(value: string): string {
     return new Intl.NumberFormat('en-US').format(BigInt(value));
 }
@@ -285,27 +292,24 @@ void load();
     <StaffShell>
         <main id="main-content" class="page-width staff-bookings">
             <RouterLink class="text-link" :to="{ name: 'staff-home' }">← Workspace</RouterLink>
-            <header class="catalogue-heading">
-                <div>
-                    <p class="eyebrow">BEHIND EVERY STAY</p>
-                    <h1>Reservations.</h1>
-                    <p>Find a booking, review its agreement and manage the stay.</p>
-                </div>
+            <header class="reservations-heading">
+                <h1>Reservations</h1>
+                <button
+                    v-if="permitted"
+                    ref="createTrigger"
+                    class="button button-dark"
+                    type="button"
+                    :disabled="busy || cancelling || session.busy"
+                    @click="creating = true"
+                >
+                    New reservation
+                </button>
             </header>
-            <button
-                v-if="permitted && !creating"
-                class="button button-dark"
-                type="button"
-                :disabled="busy || cancelling || session.busy"
-                @click="creating = true"
-            >
-                Create reservation
-            </button>
             <StaffBookingCreate
                 v-if="creating && permitted"
                 :today="today"
                 @created="afterCreate"
-                @close="creating = false"
+                @close="closeCreate"
             />
             <div v-if="error" ref="errorBanner" class="form-error" role="alert" tabindex="-1">
                 {{ error }}
@@ -314,9 +318,13 @@ void load();
                 {{ cancellationSuccess }}
             </p>
             <template v-if="permitted && !session.busy">
-                <form class="calendar-range" @submit.prevent="load(false)">
+                <form class="reservations-filter" @submit.prevent="load(false)">
                     <fieldset :disabled="busy || cancelling">
-                        <div class="guest-fields">
+                        <div class="reservation-filter-fields">
+                            <label>
+                                Booking reference
+                                <input v-model="form.reference" maxlength="26" placeholder="H-…" />
+                            </label>
                             <DatePicker
                                 class="staff-date-range"
                                 v-model:start="form.arrivalFrom"
@@ -337,27 +345,23 @@ void load();
                                     <option value="PENDING_PAYMENT">Awaiting payment</option>
                                 </select></label
                             >
-                            <label
-                                >Exact booking reference (optional)<input
-                                    v-model="form.reference"
-                                    maxlength="26"
-                                    placeholder="H-…"
-                            /></label>
+                            <button class="button button-outline" type="submit">
+                                {{ busy ? 'Searching…' : 'Search' }}
+                            </button>
                         </div>
                         <p class="checkout-note">
-                            Search by arrival date, up to 93 days. A reference search also uses this
-                            date range. Contact details appear only when you open a booking.
+                            Reference search uses the selected arrival range.
                         </p>
-                        <button class="button button-dark" type="submit">
-                            {{ busy ? 'Loading…' : 'Search bookings' }}
-                        </button>
                     </fieldset>
                 </form>
                 <p v-if="applied" class="checkout-note">
                     Showing arrivals from {{ applied.arrivalFrom }} to before
-                    {{ applied.arrivalTo }} · {{ applied.status || 'All statuses'
-                    }}{{ applied.reference ? ` · ${applied.reference}` : '' }}. Edit filters and
-                    search to apply a new range.
+                    {{ applied.arrivalTo }} ·
+                    {{
+                        isBookingStatus(applied.status)
+                            ? bookingStatusLabel(applied.status)
+                            : 'All statuses'
+                    }}{{ applied.reference ? ` · ${applied.reference}` : '' }}
                 </p>
                 <div class="staff-bookings-layout">
                     <section aria-label="Bookings" class="booking-list" :aria-busy="busy">
@@ -377,39 +381,41 @@ void load();
                         >
                             No bookings match these filters.
                         </p>
-                        <article
+                        <button
                             v-for="booking in bookings"
                             :key="booking.id"
-                            class="catalogue-row"
+                            type="button"
+                            class="reservation-row"
                             :class="{ 'is-selected': selected?.id === booking.id }"
+                            :disabled="busy || cancelling"
+                            :aria-current="selected?.id === booking.id ? 'true' : undefined"
+                            @click="showBooking(booking.id, $event)"
                         >
-                            <div class="catalogue-row-top">
-                                <div>
-                                    <p class="booking-reference">{{ booking.reference }}</p>
-                                    <h2>{{ booking.guestName }}</h2>
-                                </div>
+                            <span class="reservation-identity">
+                                <strong>{{ booking.guestName }}</strong>
+                                <small>{{ booking.reference }}</small>
+                            </span>
+                            <span class="reservation-stay">
                                 <span
-                                    class="booking-state"
-                                    :class="`booking-state-${booking.status.toLowerCase()}`"
-                                    >{{ bookingStatusLabel(booking.status) }}</span
+                                    >{{ formatDate(booking.checkIn) }} →
+                                    {{ formatDate(booking.checkOut) }}</span
                                 >
-                            </div>
-                            <p class="catalogue-description">
-                                {{ booking.roomNameSnapshot }} · {{ booking.guests }} guest(s)
-                            </p>
-                            <p>{{ booking.checkIn }} → {{ booking.checkOut }}</p>
-                            <div class="catalogue-row-bottom">
-                                <strong>{{ amount(booking.totalVnd) }} VND</strong
-                                ><button
-                                    class="text-link"
-                                    :disabled="busy || cancelling"
-                                    :aria-label="`View booking ${booking.reference}`"
-                                    @click="showBooking(booking.id, $event)"
+                                <small
+                                    >{{ booking.roomNameSnapshot }} ·
+                                    {{ booking.guests }} guest(s)</small
                                 >
-                                    View details
-                                </button>
-                            </div>
-                        </article>
+                            </span>
+                            <span
+                                class="booking-state"
+                                :class="`booking-state-${booking.status.toLowerCase()}`"
+                            >
+                                {{ bookingStatusLabel(booking.status) }}
+                            </span>
+                            <span class="reservation-total"
+                                >{{ amount(booking.totalVnd) }} VND
+                                <span aria-hidden="true">↗</span></span
+                            >
+                        </button>
                         <button
                             v-if="nextCursor"
                             class="button button-dark catalogue-more"
@@ -738,3 +744,97 @@ void load();
         </main>
     </StaffShell>
 </template>
+
+<style scoped>
+.reservations-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 0.75rem 0 1.25rem;
+}
+.reservations-heading h1 {
+    font-size: clamp(1.9rem, 4vw, 3rem);
+    line-height: 1.1;
+}
+.reservations-filter {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+}
+.reservation-filter-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 0.9fr) auto;
+    align-items: end;
+    gap: 0.75rem;
+}
+.reservation-filter-fields label {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+}
+.reservation-filter-fields :is(input, select) {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    padding: 0.45rem;
+}
+.reservation-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 0.8fr) auto;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    width: 100%;
+    padding: 0.7rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    text-align: start;
+    cursor: pointer;
+}
+.reservation-row:hover,
+.reservation-row.is-selected {
+    background: #f0f2e9;
+}
+.reservation-row small {
+    display: block;
+    color: var(--muted);
+}
+.reservation-identity,
+.reservation-stay {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.reservation-total {
+    justify-self: end;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: end;
+}
+.reservation-total span {
+    margin-inline-start: 0.25rem;
+}
+.reservation-row .booking-state {
+    justify-self: start;
+    max-inline-size: 100%;
+    white-space: normal;
+}
+.staff-bookings-layout:has(.booking-detail) .reservation-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+    .reservation-row,
+    .reservation-filter-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 480px) {
+    .reservation-filter-fields .staff-date-range {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+    .reservation-filter-fields > label:first-child {
+        grid-column: 1 / -1;
+    }
+}
+</style>
