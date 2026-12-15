@@ -5,16 +5,23 @@ import { RouterLink, useRoute } from 'vue-router';
 
 const menuOpen = ref(false);
 const menuToggle = ref<HTMLButtonElement | null>(null);
+const accountMenu = ref<HTMLDetailsElement | null>(null);
 async function closeMenu(): Promise<void> {
     menuOpen.value = false;
     await nextTick();
     menuToggle.value?.focus();
+}
+function closeAccount(): void {
+    if (!accountMenu.value?.open) return;
+    accountMenu.value.open = false;
+    accountMenu.value.querySelector('summary')?.focus();
 }
 const route = useRoute();
 watch(
     () => route.fullPath,
     () => {
         menuOpen.value = false;
+        if (accountMenu.value) accountMenu.value.open = false;
     },
 );
 </script>
@@ -30,9 +37,35 @@ watch(
             <nav class="desktop-nav" aria-label="Main navigation">
                 <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
                 <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
-                <RouterLink to="/my-reservations">My reservations</RouterLink>
             </nav>
             <div class="header-actions">
+                <details
+                    ref="accountMenu"
+                    class="guest-account-menu"
+                    @keydown.esc.stop="closeAccount"
+                >
+                    <summary aria-label="Account">
+                        <svg
+                            viewBox="0 0 24 24"
+                            width="21"
+                            height="21"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            aria-hidden="true"
+                        >
+                            <circle cx="12" cy="8" r="3.25" />
+                            <path
+                                d="M5.5 20v-1.25a4.5 4.5 0 0 1 4.5-4.5h4a4.5 4.5 0 0 1 4.5 4.5V20"
+                                stroke-linecap="round"
+                            />
+                        </svg>
+                    </summary>
+                    <div class="guest-account-links">
+                        <RouterLink to="/my-reservations">Sign in / My reservations</RouterLink>
+                        <RouterLink to="/booking-access">Find a booking</RouterLink>
+                    </div>
+                </details>
                 <RouterLink
                     :to="{ name: 'home', hash: '#plan-stay' }"
                     class="button button-dark header-book"
@@ -61,13 +94,53 @@ watch(
         >
             <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
             <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
-            <RouterLink to="/my-reservations">My reservations</RouterLink>
             <RouterLink :to="{ name: 'home', hash: '#plan-stay' }">Find your stay</RouterLink>
         </nav>
     </header>
 </template>
 
 <style scoped>
+.guest-account-menu {
+    position: relative;
+}
+.guest-account-menu summary {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    cursor: pointer;
+    list-style: none;
+}
+.guest-account-menu summary::-webkit-details-marker {
+    display: none;
+}
+.guest-account-menu[open] summary {
+    background: #ecf0e8;
+}
+.guest-account-links {
+    position: absolute;
+    z-index: 5;
+    inset-inline-end: 0;
+    top: calc(100% + 0.45rem);
+    display: grid;
+    width: max-content;
+    max-width: min(16rem, calc(100vw - 2rem));
+    padding: 0.35rem;
+    border: 1px solid var(--line);
+    border-radius: 0.55rem;
+    background: var(--paper);
+    box-shadow: 0 0.4rem 1.3rem rgb(36 59 49 / 12%);
+}
+.guest-account-links a {
+    display: block;
+    padding: 0.7rem;
+    border-radius: 0.3rem;
+}
+.guest-account-links a:is(:hover, :focus-visible) {
+    background: #ecf0e8;
+}
 :is(.desktop-nav, .mobile-nav) a[aria-current='page'] {
     text-decoration: underline;
     text-underline-offset: 0.4em;

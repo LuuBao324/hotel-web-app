@@ -1,10 +1,12 @@
 # Delivery Roadmap
 
+**Guest room discovery refresh — implemented and verified locally.** Home searches open dated results with editable search criteria, price filtering, sorting and stay totals. Room detail includes a photo switcher and live cancellation terms. Browser checks covered filtering, returning to the original search, selecting two different room types into one cart, reaching the reserve action from the home carousel, and opening mobile filters and the account menu. The public API contract, frontend build and tests passed.
+
 **Staff email password reset — implemented locally.** Staff verify their work mailbox while signed in and can then request a one-time reset code at staff sign-in. A local mailbox smoke test covered verification, reset, code replay, rejection of the old password and sign-in with the new one. Real Resend delivery and production activation remain unverified.
 
 **Admin and hotel operations plan.** The [Admin/PMS plan](admin-pms-plan.md) covers employee onboarding, self-service password reset by work-email code, permission groups, customer-linked reservations, room assignment, statuses, languages, hotel services, finance, reporting and CMS. The guest plan adds recovery and language switching. These increments are planned.
 
-**Guest experience plan.** Public navigation, account sign-in and profile, reservation management, and dynamic storefront delivery are specified in the [guest experience plan](guest-experience-plan.md). Implementation remains planned.
+**Guest experience plan.** The public navigation includes an account menu for existing sign-in and reservation access. The [guest experience plan](guest-experience-plan.md) tracks the dedicated profile, language and other storefront work.
 
 **Guest discovery — implemented.** The homepage has a manual room carousel and photo-led amenities. Rooms and the hotel guide have separate pages in the guest navigation. Browser checks verified six catalogue entries, working carousel movement at 390px and both destinations at 1440px. Frontend build, tests and the screen contract passed.
 

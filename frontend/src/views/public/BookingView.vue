@@ -43,6 +43,7 @@ const paymentChoice = ref<'HOTEL' | 'ONLINE_SANDBOX'>('HOTEL');
 
 const route = useRoute();
 const router = useRouter();
+const stay = computed(() => stayFromQuery(route.query));
 const guest = reactive({
     name: props.profile?.name ?? '',
     email: props.profile?.email ?? '',
@@ -67,6 +68,9 @@ const editingSlot = computed(() => {
 });
 const checkout = computed(() => route.query.view === 'checkout' && groupReady.value);
 const roomGuestCount = ref(1);
+const sortRooms = ref<'recommended' | 'price' | 'capacity'>('recommended');
+const priceLimit = ref('');
+const showSearchFilters = window.matchMedia('(min-width: 900px)').matches;
 const selectedRooms = computed(() => {
     let remainingChildren = stay.value?.children;
     return chosen.value.flatMap((selection) => {
@@ -105,6 +109,18 @@ const slotOptions = computed(() =>
     editingSlot.value < 0
         ? []
         : optionsForSlot(chosen.value.slice(0, editingSlot.value), roomGuestCount.value),
+);
+const filteredRooms = computed(() => {
+    const cap = Number(priceLimit.value);
+    const options = slotOptions.value.filter((entry) => !cap || entry.roomSubtotal <= cap);
+    if (sortRooms.value === 'price')
+        options.sort((left, right) => left.roomSubtotal - right.roomSubtotal);
+    if (sortRooms.value === 'capacity')
+        options.sort((left, right) => right.roomType.maxGuests - left.roomType.maxGuests);
+    return options;
+});
+const roomBudgetOptions = computed(() =>
+    [...new Set(slotOptions.value.map((entry) => entry.roomSubtotal))].sort((a, b) => a - b),
 );
 
 function guestCountForSlot(previous: ChosenRoom[]): number {
@@ -146,11 +162,16 @@ function setView(view?: string) {
         query: { ...query, ...(view ? { view } : {}) },
     });
 }
-watch(editingSlot, (index) => {
-    if (index >= 0)
-        roomGuestCount.value =
-            chosen.value[index]?.guests ?? guestCountForSlot(chosen.value.slice(0, index));
-});
+watch(
+    editingSlot,
+    (index) => {
+        priceLimit.value = '';
+        if (index >= 0)
+            roomGuestCount.value =
+                chosen.value[index]?.guests ?? guestCountForSlot(chosen.value.slice(0, index));
+    },
+    { immediate: true },
+);
 async function chooseRoom(id: number): Promise<void> {
     if (!slotOptions.value.some((entry) => entry.roomType.id === id)) return;
     const index = editingSlot.value;
@@ -162,9 +183,11 @@ async function chooseRoom(id: number): Promise<void> {
     ]);
     saveRoomCart(cartKey.value, chosen.value);
     accepted.value = false;
-    await setView();
+    const next = chosen.value.length;
+    await setView(next === index + 1 && next < roomCount.value ? `room-${next + 1}` : undefined);
 }
 async function updateStay(query: StayQuery, count: number): Promise<void> {
+    priceLimit.value = '';
     const current = stay.value;
     if (
         current?.checkIn === query.checkIn &&
@@ -182,6 +205,7 @@ async function updateStay(query: StayQuery, count: number): Promise<void> {
         query: {
             ...stayQueryParams(query),
             rooms: String(count),
+            view: 'room-1',
         },
     });
 }
@@ -189,7 +213,6 @@ const policy = ref<BookingPolicy | null>(null);
 const pending = ref<BookingAttempt | null>(null);
 const receipt = ref<BookingReceipt | CheckoutReceipt | null>(null);
 const confirmedStay = ref<BookingSummary | null>(null);
-const stay = computed(() => stayFromQuery(route.query));
 const cartKey = computed(() =>
     JSON.stringify([stay.value, roomCount.value, preferredRoomId.value]),
 );
@@ -325,6 +348,12 @@ async function loadReview(): Promise<void> {
                     });
             }
             chosen.value = validSelection(proposed);
+            if (editingSlot.value >= 0) {
+                const position = editingSlot.value;
+                roomGuestCount.value =
+                    chosen.value[position]?.guests ??
+                    guestCountForSlot(chosen.value.slice(0, position));
+            }
             saveRoomCart(cartKey.value, chosen.value);
         }
         room.value = availability.data.find((entry) => entry.roomType.id === id) ?? null;
@@ -560,23 +589,23 @@ function startAnotherStay(): void {
         </section>
         <template v-else>
             <nav class="breadcrumbs" aria-label="Breadcrumb">
-                <RouterLink :to="{ name: 'home', query: route.query, hash: '#rooms' }"
-                    >Rooms</RouterLink
-                >
+                <RouterLink :to="{ name: 'rooms' }">Rooms</RouterLink>
                 <span aria-hidden="true">/</span>
                 <template v-if="roomId && !pending">
                     <RouterLink :to="detailLink">Room details</RouterLink>
                     <span aria-hidden="true">/</span>
                 </template>
-                <span aria-current="page">Review and reserve</span>
+                <span aria-current="page">{{
+                    editingSlot >= 0 ? 'Room results' : 'Review and reserve'
+                }}</span>
             </nav>
-            <header class="checkout-heading">
+            <header class="checkout-heading" :class="{ 'room-results-heading': editingSlot >= 0 }">
                 <h1>
                     {{
                         group && !pending && !checkout
                             ? editingSlot < 0
                                 ? 'Your room cart'
-                                : 'Choose room ' + (editingSlot + 1)
+                                : 'Available rooms'
                             : 'Review your stay'
                     }}
                 </h1>
@@ -592,7 +621,7 @@ function startAnotherStay(): void {
                 >
             </div>
             <StaySearchForm
-                v-if="group && !pending"
+                v-if="group && !pending && (editingSlot < 0 || !stay || !groupOptions.length)"
                 class="checkout-stay-search"
                 :initial="stay ?? defaultStay()"
                 :initial-room-count="roomCount"
@@ -634,64 +663,141 @@ function startAnotherStay(): void {
             </div>
             <section v-else-if="group && !pending && stay && !checkout" class="room-shopping">
                 <template v-if="editingSlot >= 0">
-                    <button type="button" class="text-link" @click="setView()">
-                        Back to your cart
-                    </button>
-                    <label class="slot-guests"
-                        >Guests in room {{ editingSlot + 1 }}
-                        <select v-model.number="roomGuestCount">
-                            <option v-for="count in stay.guests" :key="count" :value="count">
-                                {{ count }} {{ count === 1 ? 'guest' : 'guests' }}
-                            </option>
-                        </select>
-                    </label>
-                    <p v-if="!slotOptions.length" class="empty-state" role="status">
-                        No rooms fit this guest count and the rooms still to choose. Try a different
-                        number of guests in this room.
-                    </p>
-                    <ul v-else class="room-picker-options">
-                        <li
-                            v-for="entry in slotOptions"
-                            :key="entry.roomType.id"
-                            class="room-rate-card"
-                        >
-                            <img
-                                :src="roomImage(entry.roomType.name).src"
-                                alt=""
-                                loading="lazy"
-                                width="440"
-                                height="300"
+                    <div class="room-results">
+                        <details :open="showSearchFilters" class="room-search-rail">
+                            <summary>Your stay &amp; filters</summary>
+                            <StaySearchForm
+                                :initial="stay"
+                                :initial-room-count="roomCount"
+                                :loading="loading"
+                                compact
+                                @search="updateStay"
                             />
-                            <div>
-                                <h2>{{ entry.roomType.name }}</h2>
-                                <p>Up to {{ entry.roomType.maxGuests }} guests</p>
-                                <details open>
-                                    <summary>Room features and amenities</summary>
-                                    <p>{{ entry.roomType.description }}</p>
-                                </details>
-                                <details>
-                                    <summary>Price by night</summary>
-                                    <dl class="nightly-breakdown">
-                                        <div v-for="night in entry.nightlyRates" :key="night.date">
-                                            <dt>{{ formatDate(night.date) }}</dt>
-                                            <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
-                                        </div>
-                                    </dl>
-                                </details>
-                                <p class="room-card-price">
-                                    <strong>{{ formatVnd(entry.roomSubtotal) }} VND</strong> for
-                                    this room and stay
-                                </p>
-                                <button
-                                    type="button"
-                                    class="button button-dark"
-                                    @click="chooseRoom(entry.roomType.id)"
-                                >
-                                    Select {{ entry.roomType.name }}
+                            <label class="results-filter">
+                                Guests in room {{ editingSlot + 1 }}
+                                <select v-model.number="roomGuestCount">
+                                    <option
+                                        v-for="count in stay.guests"
+                                        :key="count"
+                                        :value="count"
+                                    >
+                                        {{ count }} {{ count === 1 ? 'guest' : 'guests' }}
+                                    </option>
+                                </select>
+                            </label>
+                            <label v-if="roomBudgetOptions.length > 1" class="results-filter">
+                                Maximum price for this room
+                                <select v-model="priceLimit">
+                                    <option value="">Any price</option>
+                                    <option
+                                        v-for="price in roomBudgetOptions"
+                                        :key="price"
+                                        :value="String(price)"
+                                    >
+                                        {{ formatVnd(price) }} VND
+                                    </option>
+                                </select>
+                            </label>
+                        </details>
+                        <div class="room-result-list">
+                            <header class="results-toolbar">
+                                <div>
+                                    <p class="results-stay">
+                                        {{ formatDate(stay.checkIn) }} –
+                                        {{ formatDate(stay.checkOut) }} ·
+                                        {{ partyLabel(stay.guests, stay.children) }}
+                                    </p>
+                                    <h2>Room {{ editingSlot + 1 }} of {{ roomCount }}</h2>
+                                    <p role="status">
+                                        {{ filteredRooms.length }}
+                                        {{ filteredRooms.length === 1 ? 'option' : 'options' }}
+                                    </p>
+                                </div>
+                                <label class="results-filter">
+                                    Sort rooms
+                                    <select v-model="sortRooms">
+                                        <option value="recommended">Recommended</option>
+                                        <option value="price">Lowest stay price</option>
+                                        <option value="capacity">Highest capacity</option>
+                                    </select>
+                                </label>
+                                <button type="button" class="text-link" @click="setView()">
+                                    View cart ({{ selectedCount }})
                                 </button>
-                            </div>
-                        </li>
-                    </ul>
+                            </header>
+                            <p v-if="!filteredRooms.length" class="empty-state" role="status">
+                                No rooms match these filters. Change the price limit or the guests
+                                assigned to this room.
+                            </p>
+                            <ul v-else class="room-picker-options">
+                                <li
+                                    v-for="entry in filteredRooms"
+                                    :key="entry.roomType.id"
+                                    class="room-rate-card"
+                                >
+                                    <img
+                                        :src="roomImage(entry.roomType.name).src"
+                                        :alt="`Illustrative interior of ${entry.roomType.name}`"
+                                        loading="lazy"
+                                        width="440"
+                                        height="300"
+                                    />
+                                    <div>
+                                        <h2>{{ entry.roomType.name }}</h2>
+                                        <p class="result-capacity">
+                                            Up to {{ entry.roomType.maxGuests }} guests ·
+                                            {{ entry.availableRooms }} available
+                                        </p>
+                                        <p class="result-description">
+                                            {{ entry.roomType.description }}
+                                        </p>
+                                        <details>
+                                            <summary>Price by night</summary>
+                                            <dl class="nightly-breakdown">
+                                                <div
+                                                    v-for="night in entry.nightlyRates"
+                                                    :key="night.date"
+                                                >
+                                                    <dt>{{ formatDate(night.date) }}</dt>
+                                                    <dd>
+                                                        {{ formatVnd(night.pricePerNight) }} VND
+                                                    </dd>
+                                                </div>
+                                            </dl>
+                                        </details>
+                                        <p class="room-card-price">
+                                            <strong>{{ formatVnd(entry.roomSubtotal) }} VND</strong>
+                                            for this room and stay
+                                        </p>
+                                        <div class="result-room-actions">
+                                            <RouterLink
+                                                class="text-link"
+                                                :to="{
+                                                    name: 'room-detail',
+                                                    params: { id: entry.roomType.id },
+                                                    query: {
+                                                        ...stayQueryParams(stay),
+                                                        rooms: String(roomCount),
+                                                        view: 'room-' + (editingSlot + 1),
+                                                        from: 'results',
+                                                        preferredRoom: route.query.preferredRoom,
+                                                    },
+                                                }"
+                                                >View room</RouterLink
+                                            >
+                                            <button
+                                                type="button"
+                                                class="button button-dark"
+                                                @click="chooseRoom(entry.roomType.id)"
+                                            >
+                                                Select {{ entry.roomType.name }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
                 </template>
                 <template v-else>
                     <p>
@@ -945,20 +1051,83 @@ function startAnotherStay(): void {
 .checkout-stay-search {
     margin-bottom: 1.5rem;
 }
+.room-results-heading {
+    padding-block: 1.25rem 2rem;
+}
+.room-results-heading h1 {
+    font-size: clamp(2.5rem, 5vw, 4rem);
+    margin: 0;
+}
 .room-shopping {
     max-width: 56rem;
     margin-inline: auto;
 }
-.slot-guests {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-block: 1rem;
+.room-shopping:has(.room-results) {
+    max-width: none;
 }
-.slot-guests select {
+.room-results {
+    display: grid;
+    grid-template-columns: minmax(13rem, 0.75fr) minmax(0, 2.4fr);
+    align-items: start;
+    gap: clamp(1rem, 3vw, 2rem);
+}
+.room-search-rail {
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: #f1f3eb;
+}
+.room-search-rail summary {
+    cursor: pointer;
+    font-weight: 600;
+    padding-block: 0.4rem 0.75rem;
+}
+.room-search-rail :deep(.stay-search-fields) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+}
+.room-search-rail :deep(.date-trigger-field) {
+    padding-inline: 0.65rem;
+}
+.room-search-rail :deep(.date-trigger-field:last-child small) {
+    padding-right: 0;
+}
+.room-search-rail :deep(.date-picker-trigger strong) {
+    font-size: 0.875rem;
+}
+.room-search-rail :deep(.calendar-icon) {
+    display: none;
+}
+.results-toolbar,
+.result-room-actions {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    justify-content: space-between;
+}
+.results-toolbar h2 {
+    font-size: 1.75rem;
+}
+.results-stay,
+.result-capacity {
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+.results-filter {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.88rem;
+}
+.room-search-rail .results-filter {
+    margin-top: 1rem;
+}
+.results-filter select {
     min-height: 44px;
     border: 1px solid var(--line);
-    padding: 0.25rem 0.65rem;
+    border-radius: 0.35rem;
+    background: white;
+    padding: 0.3rem 0.65rem;
 }
 .room-picker-options,
 .room-cart {
@@ -976,8 +1145,19 @@ function startAnotherStay(): void {
 }
 .room-rate-card {
     display: grid;
-    grid-template-columns: minmax(140px, 1fr) minmax(0, 1.7fr);
+    grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.7fr);
+    align-items: start;
     gap: 1.25rem;
+    background: white;
+}
+.room-rate-card h2 {
+    font-size: 1.7rem;
+}
+.result-description {
+    margin-block: 0.45rem;
+}
+.result-room-actions {
+    align-items: center;
 }
 .room-rate-card img {
     width: 100%;
@@ -999,6 +1179,11 @@ function startAnotherStay(): void {
     justify-content: space-between;
     align-items: center;
     gap: 1rem;
+}
+@media (max-width: 899px) {
+    .room-results {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 @media (max-width: 560px) {
     .room-rate-card {

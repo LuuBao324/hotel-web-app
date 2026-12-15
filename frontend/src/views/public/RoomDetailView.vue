@@ -4,25 +4,46 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useRoomType } from '../../composables/useRoomType';
 import { useAvailability } from '../../composables/useAvailability';
 import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
-import { roomImage, roomMood } from '../../content/hotel';
+import { courtyardImage, roomImage } from '../../content/hotel';
 import {
     defaultStay,
     formatDate,
     formatVnd,
+    partyLabel,
     roomCountFromQuery,
     roomTypeIdFromQuery,
     stayFromQuery,
     stayQueryParams,
 } from '../../utils/stay';
 import type { StayQuery } from '../../types/availability';
+import { fetchBookingPolicy, type BookingPolicy } from '../../services/bookings';
 
 const route = useRoute();
 const router = useRouter();
 const roomId = computed(() => roomTypeIdFromQuery(route.params.id));
 const roomCount = ref(roomCountFromQuery(route.query.rooms, 1));
+const galleryIndex = ref(0);
+const policy = ref<BookingPolicy | null>(null);
 const { room, isLoading, isNotFound, errorMessage, loadRoom } = useRoomType();
 const { result, isSearching, searchError, hasSearched, search, clear } = useAvailability();
 const initialStay = computed(() => stayFromQuery(route.query) ?? defaultStay());
+const gallery = computed(() => [
+    { ...roomImage(room.value?.name ?? ''), label: 'Room interior' },
+    { ...courtyardImage, label: 'Hotel courtyard' },
+]);
+const selectedPhoto = computed(() => gallery.value[galleryIndex.value]);
+const resultsLink = computed(() =>
+    route.query.from === 'results' && stayFromQuery(route.query)
+        ? {
+              ...groupLink.value,
+              query: {
+                  ...groupLink.value.query,
+                  view: typeof route.query.view === 'string' ? route.query.view : 'room-1',
+                  preferredRoom: route.query.preferredRoom,
+              },
+          }
+        : null,
+);
 const selectedAvailability = computed(() =>
     result.value?.data.find((entry) => entry.roomType.id === roomId.value),
 );
@@ -31,6 +52,7 @@ const canReserve = computed(() => {
     return (
         !!option &&
         !!result.value &&
+        result.value.stay.guests - (result.value.stay.children ?? 0) >= roomCount.value &&
         option.availableRooms >= roomCount.value &&
         option.roomType.maxGuests * roomCount.value >= result.value.stay.guests
     );
@@ -51,15 +73,35 @@ const reserveLink = computed(() =>
           }
         : { name: 'booking', params: { id: String(roomId.value) }, query: groupLink.value.query },
 );
-const compareLink = computed(() => ({
-    name: 'home',
-    hash: '#rooms',
-    query: result.value ? stayQueryParams(result.value.stay) : {},
-}));
+const compareLink = computed(
+    () =>
+        resultsLink.value ??
+        (result.value
+            ? { ...groupLink.value, query: { ...groupLink.value.query, view: 'room-1' } }
+            : { name: 'rooms' }),
+);
+
+watch(
+    () => result.value?.stay.checkIn,
+    (checkIn, _previous, onCleanup) => {
+        policy.value = null;
+        if (!checkIn) return;
+        const controller = new AbortController();
+        onCleanup(() => controller.abort());
+        void fetchBookingPolicy(checkIn, controller.signal)
+            .then((current) => {
+                if (!controller.signal.aborted) policy.value = current;
+            })
+            .catch(() => {
+                // Checkout loads the authoritative policy again before confirming.
+            });
+    },
+);
 
 watch(
     roomId,
     (id) => {
+        galleryIndex.value = 0;
         clear();
         void loadRoom(id);
     },
@@ -93,7 +135,7 @@ async function checkStay(query: StayQuery): Promise<void> {
     await router.replace({
         name: 'room-detail',
         params: { id: route.params.id },
-        query: stayQueryParams(query),
+        query: { ...route.query, ...stayQueryParams(query) },
     });
 }
 </script>
@@ -106,6 +148,9 @@ async function checkStay(query: StayQuery): Promise<void> {
             ><span v-if="room" aria-hidden="true">/</span
             ><span v-if="room" aria-current="page">{{ room.name }}</span>
         </nav>
+        <RouterLink v-if="resultsLink" class="text-link back-to-results" :to="resultsLink">
+            ← Back to room results
+        </RouterLink>
         <div v-if="roomId === null" class="empty-state" role="alert">
             <span class="eyebrow">LET’S FIND YOUR ROOM</span>
             <h1>Something is out of place.</h1>
@@ -136,9 +181,7 @@ async function checkStay(query: StayQuery): Promise<void> {
         <template v-else-if="room">
             <header class="detail-heading">
                 <div>
-                    <p class="eyebrow">YOUR OWN LITTLE SEREIN</p>
                     <h1>{{ room.name }}</h1>
-                    <p>{{ roomMood(room.name) }}</p>
                 </div>
                 <span class="detail-capacity"
                     >A quiet stay for up to<br /><strong
@@ -149,42 +192,63 @@ async function checkStay(query: StayQuery): Promise<void> {
             </header>
             <div class="detail-layout">
                 <div class="detail-editorial">
-                    <figure class="detail-gallery">
+                    <figure class="detail-gallery room-visual">
                         <img
-                            :src="roomImage(room.name).src"
-                            :srcset="roomImage(room.name).srcset"
+                            :src="selectedPhoto.src"
+                            :srcset="selectedPhoto.srcset"
                             sizes="(max-width: 540px) calc(100vw - 40px), (max-width: 800px) calc(100vw - 64px), (max-width: 1100px) calc((100vw - 92px) * 0.6), (max-width: 1392px) calc((100vw - 157px) * 0.6), 741px"
-                            :alt="`Illustrative ${room.name} with warm materials and natural light`"
+                            :alt="
+                                galleryIndex === 0
+                                    ? `Illustrative interior of ${room.name}`
+                                    : 'Illustrative Serein courtyard and pool'
+                            "
                             width="1536"
-                            :height="roomImage(room.name).height"
+                            :height="selectedPhoto.height"
                             fetchpriority="high"
                         />
-                        <figcaption>
-                            A feeling of home, a little further from everyday. Room imagery is
-                            illustrative.
-                        </figcaption>
+                        <figcaption>{{ selectedPhoto.label }} · Illustrative images</figcaption>
                     </figure>
+                    <div class="room-gallery-controls" role="group" aria-label="Room gallery">
+                        <button
+                            v-for="(photo, index) in gallery"
+                            :key="photo.label"
+                            type="button"
+                            :aria-pressed="galleryIndex === index"
+                            @click="galleryIndex = index"
+                        >
+                            <img :src="photo.src" alt="" width="100" height="68" loading="lazy" />
+                            {{ photo.label }}
+                        </button>
+                    </div>
                     <section class="detail-description">
                         <h2>About this room</h2>
                         <p>{{ room.description }}</p>
-                        <p>
-                            A space to set down your bags and settle into a different rhythm. Stay
-                            in a little longer, head out a little later, and make the city your own.
-                        </p>
                         <dl class="room-facts">
                             <div>
-                                <dt>Your company</dt>
+                                <dt>Occupancy</dt>
                                 <dd>Up to {{ room.maxGuests }} guests</dd>
                             </div>
                             <div>
-                                <dt>Payment</dt>
-                                <dd>At the hotel</dd>
+                                <dt>Location</dt>
+                                <dd>Ho Chi Minh City</dd>
                             </div>
                             <div>
                                 <dt>Your stay</dt>
                                 <dd>1–4 rooms, 1–30 nights</dd>
                             </div>
                         </dl>
+                        <RouterLink class="text-link" :to="{ name: 'hotel-guide' }"
+                            >Explore hotel amenities</RouterLink
+                        >
+                        <details class="detail-terms">
+                            <summary>Cancellation terms</summary>
+                            <p>
+                                {{
+                                    policy?.terms ??
+                                    'The current cancellation terms will be shown before you confirm.'
+                                }}
+                            </p>
+                        </details>
                     </section>
                 </div>
                 <aside class="stay-panel" aria-labelledby="stay-panel-title">
@@ -231,7 +295,8 @@ async function checkStay(query: StayQuery): Promise<void> {
                         </p>
                         <p class="stay-result-dates">
                             {{ formatDate(result.stay.checkIn) }} —
-                            {{ formatDate(result.stay.checkOut) }} · {{ result.stay.guests }} guests
+                            {{ formatDate(result.stay.checkOut) }} ·
+                            {{ partyLabel(result.stay.guests, result.stay.children) }}
                         </p>
                         <p v-if="roomCount > 1" class="stay-result-note">Nightly price per room</p>
                         <dl class="nightly-breakdown">
@@ -259,7 +324,14 @@ async function checkStay(query: StayQuery): Promise<void> {
                             available for these dates. Availability may change before confirmation.
                         </p>
                         <RouterLink
-                            v-if="canReserve"
+                            v-if="resultsLink"
+                            class="button button-dark checkout-submit"
+                            :to="resultsLink"
+                        >
+                            Continue room selection
+                        </RouterLink>
+                        <RouterLink
+                            v-else-if="canReserve"
                             class="button button-dark checkout-submit"
                             :to="reserveLink"
                         >
@@ -301,6 +373,52 @@ async function checkStay(query: StayQuery): Promise<void> {
 </template>
 
 <style scoped>
+.back-to-results {
+    display: inline-block;
+    margin-top: 0.5rem;
+}
+.room-visual img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+}
+.room-gallery-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-block: 0.8rem 1.5rem;
+}
+.room-gallery-controls button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 0.65rem 0.35rem 0.35rem;
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    font-size: 0.84rem;
+}
+.room-gallery-controls button[aria-pressed='true'] {
+    background: #eef1e8;
+    border-color: var(--olive);
+}
+.room-gallery-controls img {
+    width: 3.3rem;
+    height: 2.4rem;
+    object-fit: cover;
+    border-radius: 0.25rem;
+}
+.detail-terms {
+    margin-top: 1rem;
+    padding-block: 0.8rem;
+    border-top: 1px solid var(--line);
+}
+.detail-terms summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.detail-terms p {
+    margin-top: 0.5rem;
+}
 .room-detail-quantity {
     display: flex;
     align-items: center;

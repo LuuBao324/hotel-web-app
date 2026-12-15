@@ -27,6 +27,17 @@ const carousel = ref<HTMLElement | null>(null);
 const canScrollBack = ref(false);
 const canScrollForward = ref(false);
 const deluxeImage = roomImage('Deluxe');
+const interiorPhotos = computed(() => {
+    const unique = new Map<
+        string,
+        { image: ReturnType<typeof roomImage>; label: string; id: number }
+    >();
+    for (const room of rooms.value) {
+        const image = roomImage(room.name);
+        if (!unique.has(image.src)) unique.set(image.src, { image, label: room.name, id: room.id });
+    }
+    return [...unique.values()].slice(0, 3);
+});
 function updateCarousel() {
     const track = carousel.value;
     canScrollBack.value = Boolean(track && track.scrollLeft > 1);
@@ -72,6 +83,7 @@ async function searchStay(query: StayQuery, roomCount: number): Promise<void> {
         query: {
             ...stayQueryParams(query),
             rooms: String(roomCount),
+            view: 'room-1',
         },
     });
 }
@@ -242,6 +254,36 @@ watch(
             </div>
         </section>
 
+        <section
+            v-if="interiorPhotos.length"
+            class="home-gallery page-width"
+            aria-labelledby="inside-title"
+        >
+            <header class="section-heading">
+                <h2 id="inside-title">Inside Serein</h2>
+                <RouterLink class="text-link" :to="{ name: 'rooms' }">Find your room</RouterLink>
+            </header>
+            <div class="interior-tiles">
+                <RouterLink
+                    v-for="{ image, label, id } in interiorPhotos"
+                    :key="id"
+                    :to="{ name: 'room-detail', params: { id } }"
+                >
+                    <img
+                        :src="image.src"
+                        :srcset="image.srcset"
+                        sizes="(max-width: 640px) 48vw, 33vw"
+                        :alt="`Illustrative interior of ${label}`"
+                        width="1536"
+                        :height="image.height"
+                        loading="lazy"
+                        decoding="async"
+                    />
+                    <span>{{ label }}</span>
+                </RouterLink>
+            </div>
+        </section>
+
         <section id="our-story" class="home-amenities page-width" aria-labelledby="amenities-title">
             <header class="section-heading">
                 <h2 id="amenities-title">At the hotel</h2>
@@ -313,7 +355,34 @@ watch(
     scroll-snap-align: start;
 }
 .home-amenities {
-    padding-block: clamp(2.25rem, 6vw, 5rem);
+    padding-block: clamp(1.75rem, 4vw, 4rem);
+}
+.home-gallery {
+    padding-top: clamp(2.25rem, 6vw, 5rem);
+}
+.interior-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(0.65rem, 2vw, 1.25rem);
+}
+.interior-tiles a {
+    display: block;
+    min-width: 0;
+}
+.interior-tiles img {
+    aspect-ratio: 4 / 3;
+    width: 100%;
+    object-fit: cover;
+    border-radius: 0.5rem;
+}
+.interior-tiles span {
+    display: block;
+    margin-top: 0.55rem;
+}
+.interior-tiles a:hover span,
+.interior-tiles a:focus-visible span {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
 }
 .amenities-grid {
     display: grid;
@@ -344,6 +413,9 @@ watch(
     }
     .amenities-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+    .interior-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .room-carousel-tools {
         margin-top: 0.75rem;

@@ -486,7 +486,7 @@
                         }
                     }
                 ],
-                "x-ui-features": ["checkout:review", "staff-bookings:create"]
+                "x-ui-features": ["checkout:review", "staff-bookings:create", "room-detail:dates"]
             }
         },
         "/bookings": {
@@ -9472,8 +9472,8 @@
                 },
                 {
                     "id": "dates",
-                    "label": "Search dates and continue to checkout",
-                    "operationIds": ["searchAvailability"],
+                    "label": "Search dates, review the cancellation terms and continue to checkout",
+                    "operationIds": ["searchAvailability", "getBookingPolicy"],
                     "userStories": ["US-02"]
                 },
                 {

@@ -52,6 +52,8 @@ Route: `/`. Source: [HomeView.vue](../frontend/src/views/public/HomeView.vue).
 | Stay search and results                | US-02   | `searchAvailability`                                                  |
 | Hotel sections, gallery and room links | US-01   | Static content, public images and Vue navigation; no independent API. |
 
+Home search opens the first room-selection result with dates and party in the URL. Results reuse `searchAvailability` and `getBookingPolicy`, sort and filter the returned options locally, and keep the existing room cart. Room detail links can return to the same search and slot. The account shortcut links to the existing sign-in, reservation list and verification routes.
+
 ### rooms
 
 Route: `/rooms`. The [room catalogue](../frontend/src/views/public/RoomsView.vue) lists published room types using `listPublishedRoomTypes` (US-01).
@@ -64,11 +66,11 @@ Route: `/hotel-guide`. The [hotel guide](../frontend/src/views/public/HotelGuide
 
 Route: `/rooms/:id`. Source: [RoomDetailView.vue](../frontend/src/views/public/RoomDetailView.vue).
 
-| Feature                               | Stories | Backend operations or local behavior                                    |
-| ------------------------------------- | ------- | ----------------------------------------------------------------------- |
-| Published room detail                 | US-01   | `getPublishedRoomType`                                                  |
-| Search dates and continue to checkout | US-02   | `searchAvailability`                                                    |
-| Gallery and reserve navigation        | US-01   | Approved image content and Vue route parameters; no upload/gallery API. |
+| Feature                                | Stories | Backend operations or local behavior                                    |
+| -------------------------------------- | ------- | ----------------------------------------------------------------------- |
+| Published room detail                  | US-01   | `getPublishedRoomType`                                                  |
+| Search dates, review terms and reserve | US-02   | `searchAvailability`, `getBookingPolicy`                                |
+| Gallery and reserve navigation         | US-01   | Approved image content and Vue route parameters; no upload/gallery API. |
 
 ### checkout
 
