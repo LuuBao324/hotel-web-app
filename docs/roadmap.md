@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Guest profile — implemented and verified locally.** Guests can update their contact defaults from My reservations. The existing guest account fields require no migration. PostgreSQL integration tests covered authorized updates, validation, origin and session enforcement, and preservation of existing booking contacts. A browser fixture verified save, reload and prefilling checkout.
+
 **Standalone stay search — implemented and verified locally.** Public booking actions open `/stay`. A browser search for two rooms and one child restored dates and guest counts on Back, and Forward returned to room selection. The frontend build, tests and screen contract passed.
 
 **Guest sign-in page — implemented and verified locally.** Account opens the dedicated Google sign-in page. Booking lookup remains available through email verification. Google callback continuation accepts only known local reservation and checkout paths. Primary and secondary actions use visible button styles. Browser checks covered signed-out redirects, OAuth failure feedback, mobile layout and opening email lookup. Google credentials are not configured in the local preview, so actual OAuth completion was not exercised.

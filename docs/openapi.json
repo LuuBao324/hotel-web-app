@@ -5434,6 +5434,7 @@
                 "x-ui-features": [
                     "account:guest-account",
                     "guest-sign-in:google",
+                    "guest-profile:contact",
                     "checkout:guest-account",
                     "owned-stay:guest-account"
                 ]
@@ -5548,6 +5549,65 @@
                             "example": {}
                         }
                     }
+                }
+            }
+        },
+        "/guest/profile": {
+            "patch": {
+                "operationId": "updateGuestProfile",
+                "summary": "Update the signed-in guest's contact defaults",
+                "security": [{ "GuestSessionCookie": [] }],
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-23"],
+                "x-ui-features": ["guest-profile:contact"],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+                                    "phone": {
+                                        "type": "string",
+                                        "maxLength": 32,
+                                        "description": "A phone number with at least seven digits, or an empty string to clear it."
+                                    }
+                                },
+                                "required": ["name", "phone"],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved guest profile",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["id", "name", "email", "phone"],
+                                            "properties": {
+                                                "id": { "type": "string", "format": "uuid" },
+                                                "name": { "type": "string" },
+                                                "email": { "type": "string", "format": "email" },
+                                                "phone": { "type": "string" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": { "description": "Guest session missing or expired" },
+                    "403": { "description": "Untrusted origin" },
+                    "422": { "description": "Invalid contact information or extra fields" },
+                    "429": { "description": "Profile edit rate limit exceeded" }
                 }
             }
         },
@@ -10014,6 +10074,20 @@
                     "userStories": ["US-23"],
                     "localOnly": true,
                     "localBehavior": "Current stays appear first, and history retains the server's actual status and links to the owned reservation route."
+                }
+            ]
+        },
+        {
+            "id": "guest-profile",
+            "kind": "screen",
+            "route": "/account/profile",
+            "source": "frontend/src/views/public/GuestProfileView.vue",
+            "features": [
+                {
+                    "id": "contact",
+                    "label": "Read verified email and update booking contact defaults",
+                    "operationIds": ["guestSession", "updateGuestProfile"],
+                    "userStories": ["US-23"]
                 }
             ]
         },

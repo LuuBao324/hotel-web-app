@@ -172,7 +172,7 @@ Persisted create keys and request digests prevent duplicate bookings. Staff acti
 
 Staff JWTs use HS256 with issuer, audience, type and expiry checks. Browser access tokens remain in memory; rotating refresh tokens use a Secure/HttpOnly/SameSite=Strict cookie in production and hashed PostgreSQL records. Current staff role/status is checked on every protected request and again under a staff lock for writes. Logout/reuse revokes refresh access; already-issued access JWTs may remain valid until expiry for otherwise active staff.
 
-Guest management uses a single-use 15-minute email verification grant followed by a 15-minute booking-scoped `bm1_` credential. Guest chat uses a separate 24-hour `hc1_` capability. These are not staff JWTs and cannot substitute for each other. Request/reference identifiers alone do not authorize private reads or cancellation. Guest credentials stay in memory; refreshed pages may require verification again. Guest accounts and persistent guest sessions are pending UX work.
+Guest management uses a 15-minute booking-scoped `bm1_` credential kept in browser memory. Guest chat uses a separate 24-hour `hc1_` capability. Request and reference identifiers alone do not authorize private reads or cancellation. A signed-in guest account uses an opaque HttpOnly session cookie with its hash stored in PostgreSQL. The authenticated, same-origin profile endpoint updates only the account's contact defaults. Booking records retain their contact snapshot.
 
 An ADMIN can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
 

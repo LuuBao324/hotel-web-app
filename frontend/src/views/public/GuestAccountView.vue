@@ -175,9 +175,14 @@ onMounted(load);
             <template v-if="session?.guest">
                 <div class="account-toolbar">
                     <p>{{ session.guest.email }}</p>
-                    <button class="button button-outline" :disabled="working" @click="signOut">
-                        Sign out
-                    </button>
+                    <div class="account-toolbar-actions">
+                        <RouterLink class="button button-outline" :to="{ name: 'guest-profile' }"
+                            >Edit profile</RouterLink
+                        >
+                        <button class="button button-outline" :disabled="working" @click="signOut">
+                            Sign out
+                        </button>
+                    </div>
                 </div>
                 <template v-if="!working && !error">
                     <section
@@ -310,6 +315,11 @@ onMounted(load);
 }
 .account-toolbar p {
     overflow-wrap: anywhere;
+}
+.account-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
 }
 .account-stays {
     margin-top: 2rem;

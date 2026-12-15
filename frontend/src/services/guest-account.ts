@@ -19,15 +19,21 @@ export interface Reservation {
     totalVnd: string;
     paymentChoice: string;
 }
-async function request(path: string, method = 'GET'): Promise<unknown> {
+async function request(
+    path: string,
+    method: 'GET' | 'POST' | 'PATCH' = 'GET',
+    body: object = {},
+): Promise<unknown> {
     const response = await fetch('/api/v1/guest' + path, {
         method,
         cache: 'no-store',
         signal: AbortSignal.timeout(12000),
-        ...(method === 'POST'
-            ? { headers: { 'Content-Type': 'application/json' }, body: '{}' }
+        ...(method !== 'GET'
+            ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
             : {}),
     });
+    if (response.status === 422 && method === 'PATCH')
+        throw new Error('Enter a name and a valid phone number or leave the phone blank.');
     if (!response.ok)
         throw new Error(
             response.status === 401
@@ -81,6 +87,11 @@ export function takeReturnPath() {
 }
 export async function guestLogout() {
     await request('/logout', 'POST');
+}
+export async function saveGuestProfile(name: string, phone: string): Promise<GuestProfile> {
+    const data = await request('/profile', 'PATCH', { name, phone });
+    if (!isProfile(data)) throw new Error('Unable to read the updated profile.');
+    return data;
 }
 function isReservation(row: unknown): row is Reservation {
     return (

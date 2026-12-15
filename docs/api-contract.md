@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The current contract has **73 HTTP operations on 64 paths**, **75 reusable schemas**, **19 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **74 HTTP operations on 65 paths**, **75 reusable schemas**, **20 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -105,7 +105,11 @@ Route: `/account/sign-in`. Uses `guestSession`, `guestStart` and `guestCallback`
 
 ### account
 
-Route: `/my-reservations`. Uses `guestSession`, `guestCallback`, `guestLogout` and `guestReservations` (US-23). Signed-out visitors continue to the sign-in page. The browser groups owned reservations by the hotel's calendar date and the server's booking status. In-house stays remain current. Confirmed and awaiting-payment stays move to history on their checkout date. Cancelled and no-show bookings appear in history with their original labels. Details open through the existing ownership-checked route.
+Route: `/my-reservations`. Uses `guestSession`, `guestCallback`, `guestLogout` and `guestReservations` (US-23). Signed-out visitors continue to the sign-in page. The browser groups owned reservations by the hotel's calendar date and the server's booking status. In-house stays remain current and confirmed stays move to history on their checkout date. Cancelled and no-show bookings retain their original labels. The list endpoint excludes pending online payments, which use the payment flow. Details open through the existing ownership-checked route.
+
+### guest-profile
+
+Route: `/account/profile`. Read contact defaults through `guestSession` and save name and phone through `updateGuestProfile` (US-23). The same-origin PATCH takes `{ "name": "Example Guest", "phone": "" }`. An empty phone clears the default. The verified email is read-only. A guest session authorizes edits for its own account, and future checkout reads the updated values. Saved booking contacts remain the original snapshot.
 
 ### staff-login
 

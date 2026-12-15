@@ -93,6 +93,11 @@ export const router = createRouter({
             component: () => import('../views/public/StaySearchView.vue'),
         },
         { path: '/account/sign-in', name: 'guest-sign-in', component: GuestAccountView },
+        {
+            path: '/account/profile',
+            name: 'guest-profile',
+            component: () => import('../views/public/GuestProfileView.vue'),
+        },
         { path: '/my-reservations', name: 'my-reservations', component: GuestAccountView },
         { path: '/my-reservations/:id', name: 'owned-reservation', component: GuestAccountView },
         {

@@ -473,6 +473,57 @@ export async function runBookingTransactionChecks(
                 assert.ok(
                     (await list.json()).data.some((row: { id: string }) => row.id === saved.id),
                 );
+                const editProfile = (body: unknown, headers: Record<string, string>) =>
+                    fetch(baseUrl + '/api/v1/guest/profile', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json', ...headers },
+                        body: JSON.stringify(body),
+                    });
+                const edits = { name: ' Updated Guest ', phone: ' +84 912 345 678 ' };
+                assert.equal(
+                    (await editProfile(edits, { Origin: accountHeaders.Origin })).status,
+                    401,
+                );
+                assert.equal(
+                    (
+                        await editProfile(edits, {
+                            ...accountHeaders,
+                            Origin: 'https://example.test',
+                        })
+                    ).status,
+                    403,
+                );
+                assert.equal(
+                    (await editProfile({ ...edits, email: 'other@example.test' }, accountHeaders))
+                        .status,
+                    422,
+                );
+                assert.equal(
+                    (await editProfile({ ...edits, phone: '123' }, accountHeaders)).status,
+                    422,
+                );
+                const responseProfile = await editProfile(edits, accountHeaders);
+                assert.equal(responseProfile.status, 200);
+                assert.equal(responseProfile.headers.get('Cache-Control'), 'no-store');
+                const session = await fetch(baseUrl + '/api/v1/guest/session', {
+                    headers: accountHeaders,
+                });
+                assert.deepEqual((await session.json()).data.guest, {
+                    id: owner.id,
+                    email: owner.email,
+                    name: 'Updated Guest',
+                    phone: '+84 912 345 678',
+                });
+                const unchanged = await database.booking.findUniqueOrThrow({
+                    where: { id: saved.id },
+                });
+                assert.equal(unchanged.guestName, saved.guestName);
+                assert.equal(unchanged.guestPhone, saved.guestPhone);
+                assert.equal(
+                    (await editProfile({ name: 'Updated Guest', phone: ' ' }, accountHeaders))
+                        .status,
+                    200,
+                );
                 const other = await database.guestAccount.create({
                     data: { googleSubject: randomUUID(), name: 'Other guest', email: owner.email },
                 });

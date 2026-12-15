@@ -142,4 +142,4 @@ Future routes belong in a reviewed design increment. The current OpenAPI contain
 
 ### Account checkout
 
-US-23. A guest can reserve without an account or sign in with Google to link matching ownerless reservations. Own reservations, confirmation viewing links and email-code recovery provide distinct ways to return to a stay. See [guest booking flow and acceptance cases](guest-booking-flow.md).
+US-23. A guest can reserve without an account or sign in with Google to link matching ownerless reservations. Signed-in guests can save a name and optional phone number for future checkout and see their verified email. Existing bookings retain their contact snapshots. Own reservations, confirmation viewing links and email-code recovery provide distinct ways to return to a stay. See [guest booking flow and acceptance cases](guest-booking-flow.md).

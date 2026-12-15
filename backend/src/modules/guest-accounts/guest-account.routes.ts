@@ -59,6 +59,15 @@ export const contactSchema = z.object({
         .regex(/^\+?[\d ()-]+$/)
         .refine((v) => v.replace(/\D/g, '').length >= 7),
 });
+const profileSchema = contactSchema
+    .extend({
+        phone: z
+            .string()
+            .trim()
+            .pipe(contactSchema.shape.phone.or(z.literal(''))),
+    })
+    .strict();
+
 export function createGuestAccountRouter() {
     const router = Router();
     const origin = requireWebOrigin(env.WEB_ORIGIN);
@@ -173,6 +182,23 @@ export function createGuestAccountRouter() {
             where: { tokenHash: hash(cookie(req, sessionCookie) ?? '') },
         });
         res.clearCookie(sessionCookie, cookieOptions).sendStatus(204);
+    });
+    router.patch('/profile', origin, async (req, res) => {
+        const guest = await requireGuest(req);
+        await limit('profile', guest.id, 30);
+        const parsed = profileSchema.safeParse(req.body);
+        if (!parsed.success)
+            throw new HttpError(
+                422,
+                'VALIDATION_ERROR',
+                'Enter a name and a valid phone number or leave the phone blank.',
+            );
+        const data = await prisma.guestAccount.update({
+            where: { id: guest.id },
+            data: parsed.data,
+            select: { id: true, name: true, email: true, phone: true },
+        });
+        res.json({ data });
     });
     router.get('/reservations', async (req, res) => {
         const guest = await requireGuest(req);
