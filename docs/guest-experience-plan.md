@@ -47,6 +47,12 @@ The Account trigger uses an accessible person icon and a text name for assistive
 - Edit name and phone in Profile. Treat the verified email as read-only in the first increment. An email-change feature later needs verification of the new address and explicit rules for existing reservations.
 - Store contact defaults for future bookings. A profile edit never rewrites accepted reservation contact, price or terms. Optional preferences and marketing consent are separate fields and independent of checkout.
 
+### Forgot password and preferred language
+
+- Guests who sign in with Google or one-time email codes use **Trouble signing in?** to reach the supported sign-in or recovery method. Email-code booking lookup remains a separate booking-access flow.
+- If a guest opts into a password credential, place **Forgot password?** on the password sign-in form. Accept an email, respond generically, send a reset link only to the verified mailbox, and consume the expiring token once. Revoke existing account sessions on reset and return the guest to sign-in. [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+- Add a language selector in the public header and persist the choice in Account when signed in. Start with English and Vietnamese. Add Spanish and French once the equivalent screens, content, terms and transactional emails are ready. Switching language preserves the cart, dates and active route. [Admin language settings](admin-pms-plan.md#editable-statuses-and-languages)
+
 ### Manage a reservation
 
 - Signed-in guests open **Account → Reservations**. Upcoming confirmed stays appear first. In-house and awaiting-payment stays have distinct labels and actions. Expired or cancelled attempts appear in history with their actual status.
@@ -82,6 +88,9 @@ Each checked item is a separately reviewable increment on `main`, using the exis
 
 Checkpoint after G1–G3: keyboard navigation, route history and sign-in return. Checkpoint after G4–G5: private access, old links and reservation state fixtures. Checkpoint after G6–G8: full guest booking, account and mobile journeys. Build and focused frontend tests run per slice. Authentication and booking changes also get isolated PostgreSQL checks and the API/documentation gate.
 
+- [ ] **G9. Guest recovery.** Verify the supported recovery path for each sign-in method. If password sign-in is enabled, test generic acknowledgement, one-time reset and session revocation.
+- [ ] **G10. Public language switching.** Verify browsing, cart, checkout and reservation detail in each released language. Preserve the accepted policy locale.
+
 ### Dependencies on the admin plan
 
 | Guest feature                            | Admin delivery that supports it                                                           |
@@ -91,7 +100,7 @@ Checkpoint after G1–G3: keyboard navigation, route history and sign-in return.
 | Reservation history and guest assistance | Customer directory, support history, staff bookings and protected payment/refund records. |
 | Editable home, guide and offers          | Permission-gated content editor with preview, publication and approved imagery.           |
 
-Run the admin timeline and permissions work alongside the guest navigation plan when both increments are ready. The [PMS backlog](qloapps-booking-engine-pms-reference.md#9-admin-capability-backlog) covers the additional admin workflows and their acceptance criteria.
+The [Admin and hotel operations plan](admin-pms-plan.md) defines the staff, customer, inventory, finance and CMS increments. The [QloApps backlog](qloapps-booking-engine-pms-reference.md#9-admin-capability-backlog) retains the reference evidence.
 
 ## First delivery
 

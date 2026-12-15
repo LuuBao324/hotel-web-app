@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Admin and hotel operations plan.** The [Admin/PMS plan](admin-pms-plan.md) covers employee onboarding, permission groups, customer-linked reservations, room assignment, statuses, languages, hotel services, finance, reporting and CMS. The guest plan adds recovery and language switching. These increments are planned.
+
 **Guest experience plan.** Public navigation, account sign-in and profile, reservation management, and dynamic storefront delivery are specified in the [guest experience plan](guest-experience-plan.md). Implementation remains planned.
 
 **Guest discovery — implemented.** The homepage has a manual room carousel and photo-led amenities. Rooms and the hotel guide have separate pages in the guest navigation. Browser checks verified six catalogue entries, working carousel movement at 390px and both destinations at 1440px. Frontend build, tests and the screen contract passed.
