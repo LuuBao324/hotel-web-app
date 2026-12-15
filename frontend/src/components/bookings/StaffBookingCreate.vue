@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onScopeDispose, ref } from 'vue';
 import DatePicker from '../ui/DatePicker.vue';
+import StaffIcon from '../ui/StaffIcon.vue';
 import { fetchAvailability } from '../../services/availability';
 import { fetchBookingPolicy, type BookingInput, type BookingPolicy } from '../../services/bookings';
 import {
@@ -175,7 +176,7 @@ async function save() {
                 :disabled="busy || !!pending"
                 @click="close"
             >
-                Close
+                <StaffIcon name="close" /> Close
             </button>
         </header>
         <div class="desk-content">
@@ -203,7 +204,7 @@ async function save() {
                     </select>
                 </label>
                 <button class="button button-outline" :disabled="busy || !!pending || !checkOut">
-                    Check availability
+                    <StaffIcon name="search" /> Check availability
                 </button>
             </form>
             <form v-if="policy" @submit.prevent="save">
@@ -215,7 +216,7 @@ async function save() {
                         :disabled="busy || !!pending"
                         @click="editStay"
                     >
-                        Edit dates or room count
+                        <StaffIcon name="edit" /> Edit dates or room count
                     </button>
                 </div>
                 <fieldset :disabled="busy || !!pending">
@@ -313,6 +314,7 @@ async function save() {
                     class="button button-dark"
                     :disabled="busy || (!pending && (total === null || guests > 20 || !accepted))"
                 >
+                    <StaffIcon :name="pending ? 'retry' : 'check'" />
                     {{ pending ? 'Retry confirmation' : 'Confirm reservation' }}
                 </button>
             </form>

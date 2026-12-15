@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useStaffSession } from '../../stores/staff-session';
+import StaffIcon from '../ui/StaffIcon.vue';
 
 const session = useStaffSession();
 const router = useRouter();
@@ -36,9 +37,15 @@ async function signOut(): Promise<void> {
             </div>
         </header>
         <nav v-if="session.authenticated" class="staff-navigation" aria-label="Staff navigation">
-            <RouterLink :to="{ name: 'staff-home' }">Overview</RouterLink>
-            <RouterLink :to="{ name: 'staff-bookings' }">Reservations</RouterLink>
-            <RouterLink :to="{ name: 'staff-physical-rooms' }">Physical rooms</RouterLink>
+            <RouterLink :to="{ name: 'staff-home' }"
+                ><StaffIcon name="overview" /> Overview</RouterLink
+            >
+            <RouterLink :to="{ name: 'staff-bookings' }"
+                ><StaffIcon name="reservations" /> Reservations</RouterLink
+            >
+            <RouterLink :to="{ name: 'staff-physical-rooms' }"
+                ><StaffIcon name="rooms" /> Physical rooms</RouterLink
+            >
             <RouterLink
                 v-if="session.state.staff?.role === 'ADMIN'"
                 :to="{ name: 'staff-room-types' }"
@@ -50,9 +57,11 @@ async function signOut(): Promise<void> {
                           ? 'page'
                           : undefined
                 "
-                >Room types &amp; rates</RouterLink
+                ><StaffIcon name="rates" /> Room types &amp; rates</RouterLink
             >
-            <RouterLink :to="{ name: 'staff-conversations' }">Conversations</RouterLink>
+            <RouterLink :to="{ name: 'staff-conversations' }"
+                ><StaffIcon name="chat" /> Conversations</RouterLink
+            >
         </nav>
         <slot />
         <footer class="staff-footer">
@@ -60,3 +69,9 @@ async function signOut(): Promise<void> {
         </footer>
     </div>
 </template>
+
+<style scoped>
+.staff-navigation a {
+    gap: 0.45rem;
+}
+</style>

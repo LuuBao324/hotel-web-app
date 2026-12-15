@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DatePicker from '../../components/ui/DatePicker.vue';
+import StaffIcon from '../../components/ui/StaffIcon.vue';
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
@@ -302,7 +303,7 @@ void load();
                     :disabled="busy || cancelling || session.busy"
                     @click="creating = true"
                 >
-                    New reservation
+                    <StaffIcon name="add" /> New reservation
                 </button>
             </header>
             <StaffBookingCreate
@@ -346,6 +347,7 @@ void load();
                                 </select></label
                             >
                             <button class="button button-outline" type="submit">
+                                <StaffIcon name="search" />
                                 {{ busy ? 'Searching…' : 'Search' }}
                             </button>
                         </div>
@@ -412,9 +414,8 @@ void load();
                                 {{ bookingStatusLabel(booking.status) }}
                             </span>
                             <span class="reservation-total"
-                                >{{ amount(booking.totalVnd) }} VND
-                                <span aria-hidden="true">↗</span></span
-                            >
+                                >{{ amount(booking.totalVnd) }} VND <StaffIcon name="next"
+                            /></span>
                         </button>
                         <button
                             v-if="nextCursor"
@@ -422,7 +423,7 @@ void load();
                             :disabled="busy || cancelling"
                             @click="load(true)"
                         >
-                            Load more bookings
+                            Load more bookings <StaffIcon name="more" />
                         </button>
                     </section>
                     <section
@@ -451,7 +452,7 @@ void load();
                                 aria-label="Close booking details"
                                 @click="closeDetail"
                             >
-                                <span aria-hidden="true">×</span>
+                                <StaffIcon name="close" />
                             </button>
                         </header>
                         <div class="booking-detail-summary">
@@ -811,7 +812,7 @@ void load();
     font-weight: 600;
     text-align: end;
 }
-.reservation-total span {
+.reservation-total svg {
     margin-inline-start: 0.25rem;
 }
 .reservation-row .booking-state {
