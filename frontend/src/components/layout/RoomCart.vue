@@ -57,6 +57,19 @@ function closeCart(restoreFocus = true) {
     if (restoreFocus) trigger.value?.focus();
 }
 
+function wrapTab(event: KeyboardEvent) {
+    const controls = dialog.value?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), select:not([disabled]), a[href]',
+    );
+    const first = controls?.[0];
+    const last = controls?.[controls.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+    }
+}
+
 function choices(position: number) {
     const draft = cart.draft;
     const options = quote.value;
@@ -155,6 +168,7 @@ watch(
         class="cart-popover"
         aria-labelledby="room-cart-title"
         @cancel.prevent="closeCart()"
+        @keydown.tab="wrapTab"
         @click.self="closeCart()"
     >
         <div class="cart-content">
