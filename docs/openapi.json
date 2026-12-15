@@ -9425,6 +9425,22 @@
             ]
         },
         {
+            "id": "stay-search",
+            "kind": "screen",
+            "route": "/stay",
+            "source": "frontend/src/views/public/StaySearchView.vue",
+            "features": [
+                {
+                    "id": "stay-criteria",
+                    "label": "Edit dates, room count and guest mix before room selection",
+                    "operationIds": [],
+                    "localOnly": true,
+                    "localBehavior": "Store validated criteria in the URL and open room selection, where the booking screen requests availability.",
+                    "userStories": ["US-02"]
+                }
+            ]
+        },
+        {
             "id": "rooms",
             "route": "/rooms",
             "source": "frontend/src/views/public/RoomsView.vue",

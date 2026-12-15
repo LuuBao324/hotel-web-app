@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { RouterLink, useRoute } from 'vue-router';
+import { roomCountFromQuery, stayFromQuery, staySearchParams } from '../../utils/stay';
 
 const menuOpen = ref(false);
 const menuToggle = ref<HTMLButtonElement | null>(null);
@@ -17,6 +18,13 @@ function closeAccount(): void {
     accountMenu.value.querySelector('summary')?.focus();
 }
 const route = useRoute();
+const stayLink = computed(() => {
+    const stay = stayFromQuery(route.query);
+    return {
+        name: 'stay-search',
+        query: stay ? staySearchParams(stay, roomCountFromQuery(route.query.rooms, 1)) : {},
+    };
+});
 watch(
     () => route.fullPath,
     () => {
@@ -73,9 +81,7 @@ watch(
                         >
                     </div>
                 </details>
-                <RouterLink
-                    :to="{ name: 'home', hash: '#plan-stay' }"
-                    class="button button-dark header-book"
+                <RouterLink :to="stayLink" class="button button-dark header-book"
                     >Find your stay</RouterLink
                 >
                 <button
@@ -101,7 +107,7 @@ watch(
         >
             <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
             <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
-            <RouterLink :to="{ name: 'home', hash: '#plan-stay' }">Find your stay</RouterLink>
+            <RouterLink :to="stayLink">Find your stay</RouterLink>
         </nav>
     </header>
 </template>

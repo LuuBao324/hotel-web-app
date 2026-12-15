@@ -55,6 +55,18 @@ export function stayQueryParams(stay: StayQuery): Record<string, string> {
     };
 }
 
+export function staySearchParams(stay: StayQuery, roomCount: number) {
+    return { ...stayQueryParams(stay), rooms: String(roomCount) };
+}
+
+export function roomSelectionLocation(stay: StayQuery, roomCount: number) {
+    return {
+        name: 'booking',
+        params: { id: 'group' },
+        query: { ...staySearchParams(stay, roomCount), view: 'room-1' },
+    };
+}
+
 export function partyLabel(guests: number, children?: number): string {
     if (children === undefined) return `${guests} ${guests === 1 ? 'guest' : 'guests'}`;
     const adults = guests - children;

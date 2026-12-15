@@ -66,7 +66,7 @@ import { courtyardImage } from '../../content/hotel';
                 Browse Bến Thành Market in the morning, walk through the city centre and stop for a
                 Vietnamese coffee.
             </p>
-            <RouterLink class="button button-dark" :to="{ name: 'home', hash: '#plan-stay' }"
+            <RouterLink class="button button-dark" :to="{ name: 'stay-search' }"
                 >Find your stay</RouterLink
             >
         </section>

@@ -11,8 +11,8 @@ import {
     formatDate,
     partyLabel,
     roomCountFromQuery,
+    roomSelectionLocation,
     stayFromQuery,
-    stayQueryParams,
 } from '../../utils/stay';
 import { courtyardImage } from '../../content/hotel';
 
@@ -100,15 +100,7 @@ const visibleRooms = computed(() => {
 });
 
 async function searchStay(query: StayQuery, roomCount: number): Promise<void> {
-    await router.push({
-        name: 'booking',
-        params: { id: 'group' },
-        query: {
-            ...stayQueryParams(query),
-            rooms: String(roomCount),
-            view: 'room-1',
-        },
-    });
+    await router.push(roomSelectionLocation(query, roomCount));
 }
 
 function browseRooms(): void {

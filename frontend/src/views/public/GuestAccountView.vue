@@ -197,7 +197,7 @@ onMounted(load);
                         <RouterLink
                             v-if="section.id === 'current-stays' && !section.rows.length"
                             class="button button-dark find-room-action"
-                            to="/#plan-stay"
+                            :to="{ name: 'stay-search' }"
                             >Find a room</RouterLink
                         >
                         <article v-for="row in section.rows" :key="row.id" class="account-stay">

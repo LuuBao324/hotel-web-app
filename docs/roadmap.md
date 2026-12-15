@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Standalone stay search — implemented and verified locally.** Public booking actions open `/stay`. A browser search for two rooms and one child restored dates and guest counts on Back, and Forward returned to room selection. The frontend build, tests and screen contract passed.
+
 **Guest sign-in page — implemented and verified locally.** Account opens the dedicated Google sign-in page. Booking lookup remains available through email verification. Google callback continuation accepts only known local reservation and checkout paths. Primary and secondary actions use visible button styles. Browser checks covered signed-out redirects, OAuth failure feedback, mobile layout and opening email lookup. Google credentials are not configured in the local preview, so actual OAuth completion was not exercised.
 
 **Guest reservation history — implemented and verified with local fixtures.** Current stays appear above past and cancelled stays. Every row retains its server status and opens the existing ownership-checked detail route. Browser fixtures covered ordering, the mobile layout and removing the list on sign-out. Frontend build, tests and the screen contract passed.

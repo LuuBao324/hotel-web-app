@@ -16,7 +16,7 @@ onMounted(() => void loadRooms());
                     <h1>Rooms &amp; suites</h1>
                     <p>Compare room sizes, sleeping arrangements and rates before you choose.</p>
                 </div>
-                <RouterLink class="button button-dark" :to="{ name: 'home', hash: '#plan-stay' }">
+                <RouterLink class="button button-dark" :to="{ name: 'stay-search' }">
                     Check your dates
                 </RouterLink>
             </header>
