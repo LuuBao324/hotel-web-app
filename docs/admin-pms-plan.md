@@ -27,9 +27,15 @@ Show available screens for the employee's group. Counts on Today open the matchi
 1. The Super Admin opens **Employees → New employee**, enters the employee's name and email, and selects a permission group. Validate unique normalized email and create the record in **Pending activation**.
 2. Generate an **eight-character random activation code**. Show it once to the Super Admin for private handoff. The employee enters it and verifies the invited email when onboarding remotely. Store a hash, apply expiry and attempt limits, and invalidate the previous code on reissue.
 3. The code opens a setup step where the employee chooses a permanent password under the staff password policy. The employee then signs in using normal staff authentication. This preserves the requested eight-character handoff without using it as a reusable workspace password.
-4. **Change password** requires the signed-in employee's current password. An employee who has forgotten it requests a new one-use setup code from the Super Admin. Issuing that code requires Super Admin reauthentication. Revoke sessions after password recovery, deactivation or access reduction, and retain a separate infrastructure recovery path for the last Super Admin. [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+4. **Change password** requires the signed-in employee's current password. Deactivation and access reduction revoke staff sessions.
 
 Use the employee email as the login identifier. If changing it is enabled, verify the current password and the new mailbox before switching the identifier. Keep historical events linked to the stable employee ID.
+
+### Employee self-service password reset
+
+1. At staff sign-in, the employee chooses **Forgot password?** and enters their work email. Show a generic acknowledgement for every address. Send a one-time code to the verified work email of an eligible active staff account.
+2. The employee enters the code and sets a new password. Bind the code to the account and the staff-reset purpose, store only its hash, limit requests and attempts, expire it, and consume it atomically with the password update. A replacement code invalidates the previous one.
+3. After reset, revoke existing staff sessions and return the employee to normal sign-in. This self-service path applies to all eligible groups, including Super Admin. During rollout, allow existing employees to verify their mailbox while signed in before enabling self-service for their account. Infrastructure recovery covers accounts whose work mailbox is unavailable. [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
 
 | Permission group | Allowed examples                                                                                              | Denied examples                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -81,7 +87,7 @@ Select active units of the reserved type in a stable order, respecting dated mai
 ## Delivery sequence
 
 - [ ] **A1. Employee directory.** Verify role-scoped table, filters and account status.
-- [ ] **A2. Employee activation and recovery.** Test single-use onboarding, reissue, current-password change, reset and session revocation.
+- [ ] **A2. Employee activation and self-service recovery.** Test one-time onboarding, current-password change, code delivery to the verified mailbox, expiry, replay, disabled-account behavior and session revocation after a self-service reset.
 - [ ] **A3. Permission groups.** Verify UI visibility and direct API authorization for each sensitive action.
 - [ ] **A4. Customer-linked desk reservations.** Find or create a customer and confirm a stay using the shared booking flow.
 - [ ] **A5. Room calendar and assignment.** Deliver the calendar and unassigned queue first, then automatic and manual allocation as separate changes.
