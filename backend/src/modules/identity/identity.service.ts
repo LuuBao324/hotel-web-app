@@ -1,5 +1,5 @@
 import { createPostgresRateLimiter } from '../../shared/postgres-rate-limit.js';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { hash, verify, argon2id } from 'argon2';
 import type { PrismaClient, StaffRole } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
@@ -7,7 +7,9 @@ import {
     changePasswordSchema,
     issueRecoverySchema,
     loginSchema,
+    recoveryEmailSchema,
     redeemRecoverySchema,
+    verifyRecoveryEmailSchema,
 } from './identity.schemas.js';
 import { assertStaffPermissions } from './identity.permissions.js';
 import {
@@ -23,11 +25,66 @@ function denied(): never {
     throw new HttpError(401, 'INVALID_CREDENTIALS', 'The credentials or session are invalid.');
 }
 
-export function createIdentityService(database: PrismaClient, secret: string) {
+type EmailCodePurpose = 'verify' | 'reset';
+export type StaffRecoveryMail = (
+    email: string,
+    code: string,
+    purpose: EmailCodePurpose,
+) => Promise<void>;
+
+function invalidRecovery(): HttpError {
+    return new HttpError(
+        422,
+        'RECOVERY_INVALID',
+        'The recovery code is invalid, expired, or already used.',
+    );
+}
+
+export function createIdentityService(
+    database: PrismaClient,
+    secret: string,
+    deliverCode?: StaffRecoveryMail,
+) {
     const tokens = createAccessTokens(secret);
     const dummyHash = hash(refreshToken(), { type: argon2id });
 
     const rateLimit = createPostgresRateLimiter(database, secret);
+
+    function emailCodeHash(email: string, code: string, purpose: EmailCodePurpose) {
+        return createHmac('sha256', secret)
+            .update(JSON.stringify(['staff-recovery-email', purpose, email, code]))
+            .digest('hex');
+    }
+
+    async function issueEmailCode(email: string, purpose: EmailCodePurpose) {
+        if (!deliverCode) return;
+        const code = String(randomInt(1000000)).padStart(6, '0');
+        const changed = await database.$executeRaw`
+            UPDATE staff_users
+            SET password_reset_hash = ${emailCodeHash(email, code, purpose)},
+                password_reset_expires_at = clock_timestamp() + interval '10 minutes'
+            WHERE normalized_email = ${email} AND is_active
+              AND (recovery_email_verified_at IS NOT NULL) = ${purpose === 'reset'}`;
+        if (changed === 1) await deliverCode(email, code, purpose);
+    }
+
+    function queueEmailCode(email: string, purpose: EmailCodePurpose) {
+        // A retry requests a fresh code if this process stops before delivery.
+        setImmediate(() => {
+            void issueEmailCode(email, purpose).catch(() =>
+                console.error('Staff recovery email could not be delivered.'),
+            );
+        });
+    }
+
+    function requireEmailDelivery() {
+        if (!deliverCode)
+            throw new HttpError(
+                503,
+                'RECOVERY_EMAIL_UNAVAILABLE',
+                'Recovery email is unavailable.',
+            );
+    }
 
     async function currentStaff(staffId: string, allowedRoles: StaffRole[]) {
         const staff = await database.staffUser.findUnique({
@@ -52,6 +109,50 @@ export function createIdentityService(database: PrismaClient, secret: string) {
     }
 
     return {
+        async requestEmailReset(raw: unknown, ip: string) {
+            requireEmailDelivery();
+            await rateLimit('recovery-email-request-ip', ip, 20);
+            const parsed = recoveryEmailSchema.safeParse(raw);
+            if (!parsed.success)
+                throw new HttpError(422, 'VALIDATION_ERROR', 'Enter a valid work email.');
+            const { email } = parsed.data;
+            await rateLimit('recovery-email-request-account', email, 3);
+            queueEmailCode(email, 'reset');
+        },
+
+        async requestRecoveryEmailVerification(staffId: string, ip: string) {
+            requireEmailDelivery();
+            await rateLimit('recovery-email-verify-request-ip', ip, 20);
+            const staff = await currentStaff(staffId, []);
+            const record = await database.staffUser.findUniqueOrThrow({
+                where: { id: staffId },
+                select: { recoveryEmailVerifiedAt: true },
+            });
+            if (record.recoveryEmailVerifiedAt) return false;
+            await rateLimit('recovery-email-verify-request-account', staffId, 3);
+            queueEmailCode(staff.normalizedEmail, 'verify');
+            return true;
+        },
+
+        async verifyRecoveryEmail(staffId: string, raw: unknown, ip: string) {
+            requireEmailDelivery();
+            await rateLimit('recovery-email-verify-ip', ip, 20);
+            await rateLimit('recovery-email-verify-account', staffId, 5);
+            const parsed = verifyRecoveryEmailSchema.safeParse(raw);
+            if (!parsed.success) throw invalidRecovery();
+            const staff = await currentStaff(staffId, []);
+            const digest = emailCodeHash(staff.normalizedEmail, parsed.data.code, 'verify');
+            const changed = await database.$executeRaw`
+                UPDATE staff_users
+                SET recovery_email_verified_at = clock_timestamp(), password_reset_hash = NULL,
+                    password_reset_expires_at = NULL
+                WHERE id = ${staffId}::uuid AND normalized_email = ${staff.normalizedEmail}
+                    AND is_active AND recovery_email_verified_at IS NULL
+                    AND password_reset_hash = ${digest}
+                    AND password_reset_expires_at > clock_timestamp()`;
+            if (changed !== 1) throw invalidRecovery();
+        },
+
         async issueRecovery(staffId: string, raw: unknown, ip: string) {
             await rateLimit('recovery-issue-ip', ip, 30);
             await rateLimit('recovery-issue-admin', staffId, 10);
@@ -101,19 +202,31 @@ export function createIdentityService(database: PrismaClient, secret: string) {
         async redeemRecovery(raw: unknown, ip: string): Promise<void> {
             await rateLimit('recovery-redeem-ip', ip, 15);
             const parsed = redeemRecoverySchema.safeParse(raw);
-            const invalid = () =>
-                new HttpError(
-                    422,
-                    'RECOVERY_INVALID',
-                    'The recovery code is invalid, expired, or already used.',
-                );
-            if (!parsed.success) throw invalid();
-            const digest = tokenHash(parsed.data.code);
+            if (!parsed.success) throw invalidRecovery();
+            const input = parsed.data;
+            const email = 'email' in input ? input.email : undefined;
+            if (email) {
+                requireEmailDelivery();
+                await rateLimit('recovery-email-redeem-account', email, 5);
+            }
+            const digest = email
+                ? emailCodeHash(email, input.code, 'reset')
+                : tokenHash(input.code);
             const target = await database.staffUser.findUnique({
                 where: { passwordResetHash: digest },
-                select: { id: true, isActive: true, passwordHash: true },
+                select: {
+                    id: true,
+                    isActive: true,
+                    passwordHash: true,
+                    passwordResetExpiresAt: true,
+                },
             });
-            if (!target?.isActive) throw invalid();
+            if (
+                !target?.isActive ||
+                !target.passwordResetExpiresAt ||
+                target.passwordResetExpiresAt.getTime() <= Date.now()
+            )
+                throw invalidRecovery();
             if (await verify(target.passwordHash, parsed.data.newPassword))
                 throw new HttpError(422, 'VALIDATION_ERROR', 'Choose a different password.');
             const passwordHash = await hash(parsed.data.newPassword, { type: argon2id });
@@ -124,7 +237,7 @@ export function createIdentityService(database: PrismaClient, secret: string) {
                         password_reset_expires_at = NULL, updated_at = clock_timestamp()
                     WHERE id = ${target.id}::uuid AND is_active AND password_reset_hash = ${digest}
                         AND password_reset_expires_at > clock_timestamp()`;
-                if (changed !== 1) throw invalid();
+                if (changed !== 1) throw invalidRecovery();
                 await tx.$executeRaw`UPDATE refresh_sessions SET revoked_at = clock_timestamp()
                     WHERE staff_user_id = ${target.id}::uuid AND revoked_at IS NULL`;
             });

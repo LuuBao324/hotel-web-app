@@ -62,12 +62,12 @@ async function submit() {
             }
         "
     >
-        <summary>{{ issue ? 'Recover staff password' : 'Forgot password?' }}</summary>
+        <summary>{{ issue ? 'Recover staff password' : 'Use an existing recovery code' }}</summary>
         <p v-if="issue">
             Confirm your password and give the code directly to the staff member. It expires in 15
             minutes.
         </p>
-        <p v-else>Ask an administrator for a recovery code, then enter it here.</p>
+        <p v-else>Enter a recovery code previously issued by an administrator.</p>
         <form class="guest-fields" @submit.prevent="submit">
             <fieldset :disabled="busy" class="guest-fields">
                 <label v-if="issue"

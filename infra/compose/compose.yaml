@@ -18,6 +18,7 @@ x-local-backend-env: &local-backend-env
     OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     AVAILABILITY_REDIS_URL: redis://redis:6379
     WEB_ORIGIN: http://127.0.0.1:${APP_PORT:-8080}
+    STAFF_RECOVERY_EMAIL_ENABLED: ${STAFF_RECOVERY_EMAIL_ENABLED:-true}
     STAFF_JWT_SECRET: ${STAFF_JWT_SECRET:-}
     DATABASE_URL: postgresql://${POSTGRES_USER:?Set POSTGRES_USER in infra/compose/.env}:${POSTGRES_PASSWORD:?Set URL-safe POSTGRES_PASSWORD in infra/compose/.env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in infra/compose/.env}
 

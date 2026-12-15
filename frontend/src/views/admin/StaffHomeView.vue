@@ -5,6 +5,7 @@ import { RouterLink, useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffChangePassword from '../../components/layout/StaffChangePassword.vue';
 import StaffRecovery from '../../components/layout/StaffRecovery.vue';
+import StaffRecoveryEmail from '../../components/layout/StaffRecoveryEmail.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import { getStaffOverview, type StaffOverview } from '../../services/staff-overview';
 import { addDays, formatDate } from '../../utils/stay';
@@ -211,6 +212,7 @@ void load(true);
                 >
             </div>
             <StaffChangePassword v-if="session.state.staff?.role === 'ADMIN'" />
+            <StaffRecoveryEmail verify />
             <StaffRecovery v-if="session.state.staff?.role === 'ADMIN'" issue />
         </main>
     </StaffShell>

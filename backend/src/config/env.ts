@@ -24,6 +24,10 @@ const envSchema = z.object({
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(1).default(0),
     BOOKING_RATE_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
     NOTIFICATION_CHANNEL: z.enum(['LOCAL', 'RESEND']).default('LOCAL'),
+    STAFF_RECOVERY_EMAIL_ENABLED: z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
     HOTEL_AI_ENABLED: z
         .enum(['true', 'false'])
         .default('false')
@@ -77,6 +81,16 @@ export const env = envSchema.parse({
 });
 if (env.NODE_ENV === 'production' && !env.WEB_ORIGIN.startsWith('https://')) {
     throw new Error('Production WEB_ORIGIN must use HTTPS.');
+}
+if (
+    env.STAFF_RECOVERY_EMAIL_ENABLED &&
+    env.NOTIFICATION_CHANNEL === 'LOCAL' &&
+    (env.NODE_ENV === 'production' ||
+        !['localhost', '127.0.0.1', '[::1]', 'postgres'].includes(
+            new URL(env.DATABASE_URL).hostname,
+        ))
+) {
+    throw new Error('Staff recovery email requires RESEND outside local development.');
 }
 if (env.GUEST_VERIFICATION_ENABLED && !env.GUEST_VERIFICATION_SECRET) {
     throw new Error('Guest verification requires GUEST_VERIFICATION_SECRET.');

@@ -49,6 +49,24 @@ export function createIdentityController(service: IdentityService, secure: boole
     }
 
     return {
+        async requestEmailReset(req: Request, res: Response): Promise<void> {
+            await service.requestEmailReset(req.body, req.ip ?? 'unknown');
+            res.status(202).end();
+        },
+        async requestRecoveryEmailVerification(req: Request, res: Response): Promise<void> {
+            if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+            validateSessionAction(req.body);
+            const queued = await service.requestRecoveryEmailVerification(
+                req.staff.id,
+                req.ip ?? 'unknown',
+            );
+            res.status(queued ? 202 : 204).end();
+        },
+        async verifyRecoveryEmail(req: Request, res: Response): Promise<void> {
+            if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+            await service.verifyRecoveryEmail(req.staff.id, req.body, req.ip ?? 'unknown');
+            res.status(204).end();
+        },
         async issueRecovery(req: Request, res: Response): Promise<void> {
             if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
             const data = await service.issueRecovery(req.staff.id, req.body, req.ip ?? 'unknown');

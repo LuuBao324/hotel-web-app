@@ -74,6 +74,7 @@ async function request(
                     : 'Please check your email and password.',
             409: 'Your password may have changed. Sign in again before retrying.',
             429: 'Too many attempts. Wait 15 minutes before trying again.',
+            503: 'Staff recovery email is currently unavailable.',
         };
         throw new StaffApiError(
             response.status,
@@ -88,6 +89,7 @@ async function request(
         );
     }
     if (response.status === 204) return null;
+    if (response.status === 202) return 'accepted';
     try {
         const body: unknown = await response.json();
         if (record(body) && 'data' in body) return body.data;
@@ -156,6 +158,22 @@ export async function issueStaffRecovery(token: string, email: string, currentPa
 
 export async function redeemStaffRecovery(code: string, newPassword: string) {
     await request('password-resets', 'POST', { code, newPassword });
+}
+
+export async function requestStaffEmailReset(email: string) {
+    await request('password-reset-requests', 'POST', { email });
+}
+
+export async function resetStaffPasswordByEmail(email: string, code: string, newPassword: string) {
+    await request('password-resets', 'POST', { email, code, newPassword });
+}
+
+export async function requestStaffRecoveryEmailVerification(token: string): Promise<boolean> {
+    return (await request('recovery-email/requests', 'POST', {}, token)) === 'accepted';
+}
+
+export async function verifyStaffRecoveryEmail(token: string, code: string) {
+    await request('recovery-email/verification', 'POST', { code }, token);
 }
 
 export async function changeStaffPassword(

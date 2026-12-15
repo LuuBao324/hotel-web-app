@@ -1,6 +1,6 @@
 # Serein Saigon admin and hotel operations plan
 
-**15 December 2026 · Proposed implementation**
+**15 December 2026 · Implementation plan**
 
 Serein manages one hotel's work from reservation through departure and reconciliation. This plan covers reception, staff, guests, room operations, services, finance, reporting and the public site. Build one verifiable workflow at a time. [QloApps reference and backlog](qloapps-booking-engine-pms-reference.md#9-admin-capability-backlog) · [Guest experience plan](guest-experience-plan.md)
 
@@ -36,6 +36,8 @@ Use the employee email as the login identifier. If changing it is enabled, verif
 1. At staff sign-in, the employee chooses **Forgot password?** and enters their work email. Show a generic acknowledgement for every address. Send a one-time code to the verified work email of an eligible active staff account.
 2. The employee enters the code and sets a new password. Bind the code to the account and the staff-reset purpose, store only its hash, limit requests and attempts, expire it, and consume it atomically with the password update. A replacement code invalidates the previous one.
 3. After reset, revoke existing staff sessions and return the employee to normal sign-in. This self-service path applies to all eligible groups, including Super Admin. During rollout, allow existing employees to verify their mailbox while signed in before enabling self-service for their account. Infrastructure recovery covers accounts whose work mailbox is unavailable. [OWASP password recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
+
+The email-reset increment is implemented locally and uses `STAFF_RECOVERY_EMAIL_ENABLED`. Local Compose uses the file mailbox under `.local/staff-recovery-mailbox` inside the backend container. Standalone local runs can enable the flag against local PostgreSQL, then read `backend/.local/staff-recovery-mailbox/`. Production requires the RESEND notification channel and a configured sender. Email delivery is scheduled in the web process for this increment. If delivery fails or the process stops, the employee can request a fresh code. Existing access tokens can remain valid until their five-minute expiry after refresh sessions are revoked. A future employee-email editor must clear recovery verification on address changes.
 
 | Permission group | Allowed examples                                                                                              | Denied examples                                                        |
 | ---------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |

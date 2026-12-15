@@ -20,6 +20,7 @@ import { createHotelAssistant } from './modules/assistant/hotel-assistant.servic
 import { searchAvailability } from './modules/availability/availability.service.js';
 import { availabilityCache } from './modules/availability/availability.controller.js';
 import { createIdentityService } from './modules/identity/identity.service.js';
+import { createStaffRecoveryMail } from './modules/identity/identity-recovery-mail.js';
 import { createIdentityRouter } from './modules/identity/identity.routes.js';
 import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
 import { createPhysicalRoomsRouter } from './modules/physical-rooms/physical-rooms.routes.js';
@@ -51,7 +52,13 @@ const bookingRouter = createBookingRoute(
     bookingController,
     createBookingThrottle(prisma, env.STAFF_JWT_SECRET, env.BOOKING_RATE_LIMIT),
 );
-const identityService = createIdentityService(prisma, env.STAFF_JWT_SECRET);
+const identityService = createIdentityService(
+    prisma,
+    env.STAFF_JWT_SECRET,
+    env.STAFF_RECOVERY_EMAIL_ENABLED
+        ? createStaffRecoveryMail(env.NOTIFICATION_CHANNEL)
+        : undefined,
+);
 
 app.disable('x-powered-by');
 app.set('trust proxy', env.TRUST_PROXY_HOPS);

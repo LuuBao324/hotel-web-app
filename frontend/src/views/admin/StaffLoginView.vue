@@ -3,6 +3,7 @@ import { reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffRecovery from '../../components/layout/StaffRecovery.vue';
+import StaffRecoveryEmail from '../../components/layout/StaffRecoveryEmail.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import { courtyardImage } from '../../content/hotel';
 
@@ -127,6 +128,7 @@ async function signIn(): Promise<void> {
                         }}
                     </button>
                 </form>
+                <StaffRecoveryEmail v-if="!session.state.pendingLogout" />
                 <StaffRecovery v-if="!session.state.pendingLogout" />
                 <p class="staff-login-help">Accounts are provided by the hotel administrator.</p>
             </section>

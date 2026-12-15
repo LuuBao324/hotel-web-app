@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Staff email password reset — implemented locally.** Staff verify their work mailbox while signed in and can then request a one-time reset code at staff sign-in. A local mailbox smoke test covered verification, reset, code replay, rejection of the old password and sign-in with the new one. Real Resend delivery and production activation remain unverified.
+
 **Admin and hotel operations plan.** The [Admin/PMS plan](admin-pms-plan.md) covers employee onboarding, self-service password reset by work-email code, permission groups, customer-linked reservations, room assignment, statuses, languages, hotel services, finance, reporting and CMS. The guest plan adds recovery and language switching. These increments are planned.
 
 **Guest experience plan.** Public navigation, account sign-in and profile, reservation management, and dynamic storefront delivery are specified in the [guest experience plan](guest-experience-plan.md). Implementation remains planned.

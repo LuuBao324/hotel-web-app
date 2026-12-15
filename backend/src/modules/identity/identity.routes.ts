@@ -21,6 +21,19 @@ export function createIdentityRouter(service: IdentityService, origin: string, s
         controller.issueRecovery,
     );
     router.post('/password-resets', webOrigin, controller.redeemRecovery);
+    router.post('/password-reset-requests', webOrigin, controller.requestEmailReset);
+    router.post(
+        '/recovery-email/requests',
+        webOrigin,
+        requireStaff(service),
+        controller.requestRecoveryEmailVerification,
+    );
+    router.post(
+        '/recovery-email/verification',
+        webOrigin,
+        requireStaff(service),
+        controller.verifyRecoveryEmail,
+    );
     router.post(
         '/change-password',
         webOrigin,

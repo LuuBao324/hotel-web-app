@@ -12,12 +12,19 @@ export const issueRecoverySchema = z
     })
     .strict();
 
-export const redeemRecoverySchema = z
-    .object({
-        code: z.string().regex(/^sr1_[A-Za-z0-9_-]{43}$/),
-        newPassword: z.string().min(12).max(128),
-    })
-    .strict();
+const email = z
+    .email()
+    .max(254)
+    .transform((value) => value.toLowerCase());
+const emailCode = z.string().regex(/^\d{6}$/);
+const newPassword = z.string().min(12).max(128);
+
+export const recoveryEmailSchema = z.strictObject({ email });
+export const verifyRecoveryEmailSchema = z.strictObject({ code: emailCode });
+export const redeemRecoverySchema = z.union([
+    z.strictObject({ code: z.string().regex(/^sr1_[A-Za-z0-9_-]{43}$/), newPassword }),
+    z.strictObject({ email, code: emailCode, newPassword }),
+]);
 
 export const changePasswordSchema = z
     .object({

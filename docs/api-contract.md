@@ -104,7 +104,7 @@ Route: `/staff/login`. Source: [StaffLoginView.vue](../frontend/src/views/admin/
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
-Staff sign-in can redeem a recovery code with `redeemStaffRecoveryCode`. An ADMIN can issue a code for another active staff member from Overview via `issueStaffRecoveryCode`.
+Staff verify their work mailbox once in Overview via `requestStaffRecoveryEmailVerification` and `verifyStaffRecoveryEmail`. At sign-in, `requestStaffEmailReset` gives the same acknowledgement for any well-formed email. An active account with a verified mailbox receives a ten-minute code. `redeemStaffRecoveryCode` accepts the email and code, or a previously issued administrator code, and revokes refresh sessions when the password changes.
 
 ### staff-overview
 

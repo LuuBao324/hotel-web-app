@@ -4988,7 +4988,7 @@
                 "operationId": "redeemStaffRecoveryCode",
                 "tags": ["Staff identity"],
                 "summary": "Reset a staff password with a one-time recovery code",
-                "description": "Reset a staff password with a one-time recovery code",
+                "description": "Reset a staff password with an emailed code and work email, or redeem a previously issued administrator code.",
                 "security": [],
                 "parameters": [
                     {
@@ -5008,11 +5008,26 @@
                                 "type": "object",
                                 "additionalProperties": false,
                                 "required": ["code", "newPassword"],
+                                "oneOf": [
+                                    {
+                                        "required": ["email"],
+                                        "properties": { "code": { "pattern": "^[0-9]{6}$" } }
+                                    },
+                                    {
+                                        "not": { "required": ["email"] },
+                                        "properties": {
+                                            "code": { "pattern": "^sr1_[A-Za-z0-9_-]{43}$" }
+                                        }
+                                    }
+                                ],
                                 "properties": {
-                                    "code": {
+                                    "email": {
                                         "type": "string",
-                                        "minLength": 47,
-                                        "maxLength": 47
+                                        "format": "email",
+                                        "maxLength": 254
+                                    },
+                                    "code": {
+                                        "type": "string"
                                     },
                                     "newPassword": {
                                         "type": "string",
@@ -5046,6 +5061,190 @@
                     }
                 },
                 "x-ui-features": ["staff-login:password-recovery"]
+            }
+        },
+        "/staff/auth/password-reset-requests": {
+            "post": {
+                "operationId": "requestStaffEmailReset",
+                "tags": ["Staff identity"],
+                "summary": "Request a staff reset code by email",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["email"],
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 254
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Accepted for any valid address. Eligible accounts receive a one-time code."
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Http429"
+                    },
+                    "503": {
+                        "description": "Recovery email is unavailable."
+                    }
+                },
+                "x-ui-features": ["staff-login:password-recovery"]
+            }
+        },
+        "/staff/auth/recovery-email/requests": {
+            "post": {
+                "operationId": "requestStaffRecoveryEmailVerification",
+                "tags": ["Staff identity"],
+                "summary": "Request verification of the signed-in employee's work email",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [],
+                                "properties": {}
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Verification email requested."
+                    },
+                    "204": {
+                        "description": "Work email already verified."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Http429"
+                    },
+                    "503": {
+                        "description": "Recovery email is unavailable."
+                    }
+                },
+                "x-ui-features": ["staff-overview:recovery-email"]
+            }
+        },
+        "/staff/auth/recovery-email/verification": {
+            "post": {
+                "operationId": "verifyStaffRecoveryEmail",
+                "tags": ["Staff identity"],
+                "summary": "Verify a staff recovery mailbox",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["code"],
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{6}$"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Mailbox verified."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Http429"
+                    },
+                    "503": {
+                        "description": "Recovery email is unavailable."
+                    }
+                },
+                "x-ui-features": ["staff-overview:recovery-email"]
             }
         },
         "/assistant/questions": {
@@ -9394,7 +9593,7 @@
                 {
                     "id": "password-recovery",
                     "label": "Reset a staff password with a one-time recovery code",
-                    "operationIds": ["redeemStaffRecoveryCode"],
+                    "operationIds": ["requestStaffEmailReset", "redeemStaffRecoveryCode"],
                     "userStories": ["US-06"]
                 }
             ]
@@ -9430,6 +9629,15 @@
                     "id": "password-recovery",
                     "label": "Issue a 15-minute one-time recovery code for another staff account",
                     "operationIds": ["issueStaffRecoveryCode"],
+                    "userStories": ["US-06"]
+                },
+                {
+                    "id": "recovery-email",
+                    "label": "Verify a work mailbox for staff password reset",
+                    "operationIds": [
+                        "requestStaffRecoveryEmailVerification",
+                        "verifyStaffRecoveryEmail"
+                    ],
                     "userStories": ["US-06"]
                 }
             ]

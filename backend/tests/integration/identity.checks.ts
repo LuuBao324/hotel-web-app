@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { TestContext } from 'node:test';
 import { hash, argon2id } from 'argon2';
 import { SignJWT } from 'jose';
@@ -81,6 +82,131 @@ export async function runIdentityChecks(
     }
 
     try {
+        await context.test(
+            'staff verify their mailbox and reset their own password through an emailed code',
+            async () => {
+                const target = await database.staffUser.create({
+                    data: {
+                        normalizedEmail: 'self-recovery@example.test',
+                        passwordHash: admin.passwordHash,
+                        role: 'RECEPTIONIST',
+                    },
+                });
+                const deliveries: { email: string; purpose: string; code: string }[] = [];
+                const recoveryService = createIdentityService(
+                    database,
+                    secret,
+                    async (email, code, purpose) => {
+                        deliveries.push({ email, code, purpose });
+                    },
+                );
+                const app = express();
+                app.use(express.json());
+                app.use('/auth', createIdentityRouter(recoveryService, origin, false));
+                app.use(errorHandler);
+                const server = app.listen(0, '127.0.0.1');
+                await new Promise<void>((resolve, reject) => {
+                    server.once('listening', resolve);
+                    server.once('error', reject);
+                });
+                try {
+                    const address = server.address();
+                    assert.ok(address && typeof address !== 'string');
+                    const staff = await recoveryService.login(
+                        { email: target.normalizedEmail, password },
+                        'self-recovery',
+                    );
+                    const send = (path: string, body: unknown, bearer?: string) =>
+                        fetch(`http://127.0.0.1:${address.port}/auth/${path}`, {
+                            method: 'POST',
+                            headers: {
+                                Origin: origin,
+                                'Content-Type': 'application/json',
+                                ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+                            },
+                            body: JSON.stringify(body),
+                        });
+                    async function codeFor(purpose: 'verify' | 'reset') {
+                        for (let attempt = 0; attempt < 100; attempt++) {
+                            const delivery = deliveries.find((item) => item.purpose === purpose);
+                            if (delivery) {
+                                assert.equal(delivery.email, target.normalizedEmail);
+                                assert.match(delivery.code, /^\d{6}$/);
+                                return delivery.code;
+                            }
+                            await sleep(10);
+                        }
+                        assert.fail(`No ${purpose} code was delivered`);
+                    }
+                    assert.equal((await send('recovery-email/requests', {})).status, 401);
+                    assert.equal(
+                        (await send('recovery-email/requests', {}, staff.accessToken)).status,
+                        202,
+                    );
+                    const verification = await codeFor('verify');
+                    const resetBody = {
+                        email: target.normalizedEmail,
+                        newPassword: 'Fictional-employee-new-password-2027',
+                    };
+                    assert.equal(
+                        (await send('password-resets', { ...resetBody, code: verification }))
+                            .status,
+                        422,
+                    );
+                    assert.equal(
+                        (
+                            await send(
+                                'recovery-email/verification',
+                                { code: verification },
+                                staff.accessToken,
+                            )
+                        ).status,
+                        204,
+                    );
+                    assert.equal(
+                        (await send('recovery-email/requests', {}, staff.accessToken)).status,
+                        204,
+                    );
+                    assert.equal(
+                        (
+                            await send('password-reset-requests', {
+                                email: 'missing-staff@example.test',
+                            })
+                        ).status,
+                        202,
+                    );
+                    assert.equal(
+                        (await send('password-reset-requests', { email: target.normalizedEmail }))
+                            .status,
+                        202,
+                    );
+                    const reset = await codeFor('reset');
+                    assert.equal(
+                        (await send('password-resets', { ...resetBody, code: reset })).status,
+                        204,
+                    );
+                    assert.equal(
+                        (await send('password-resets', { ...resetBody, code: reset })).status,
+                        422,
+                    );
+                    const sessions = await database.refreshSession.count({
+                        where: { staffUserId: target.id, revokedAt: null },
+                    });
+                    assert.equal(sessions, 0);
+                    assert.ok(
+                        await recoveryService.login(
+                            { email: target.normalizedEmail, password: resetBody.newPassword },
+                            'self-recovery-new',
+                        ),
+                    );
+                } finally {
+                    await new Promise<void>((resolve, reject) =>
+                        server.close((error) => (error ? reject(error) : resolve())),
+                    );
+                }
+            },
+        );
+
         await context.test('admin issues a one-time staff recovery code', async () => {
             const target = await database.staffUser.create({
                 data: {
