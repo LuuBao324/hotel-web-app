@@ -62,8 +62,15 @@ watch(
                         </svg>
                     </summary>
                     <div class="guest-account-links">
-                        <RouterLink to="/my-reservations">Sign in / My reservations</RouterLink>
-                        <RouterLink to="/booking-access">Find a booking</RouterLink>
+                        <RouterLink class="button button-dark" :to="{ name: 'guest-sign-in' }"
+                            >Sign in</RouterLink
+                        >
+                        <RouterLink class="button button-outline" :to="{ name: 'my-reservations' }"
+                            >My reservations</RouterLink
+                        >
+                        <RouterLink class="button button-outline" :to="{ name: 'booking-email' }"
+                            >Find a booking</RouterLink
+                        >
                     </div>
                 </details>
                 <RouterLink
@@ -125,21 +132,18 @@ watch(
     inset-inline-end: 0;
     top: calc(100% + 0.45rem);
     display: grid;
+    gap: 0.35rem;
     width: max-content;
     max-width: min(16rem, calc(100vw - 2rem));
-    padding: 0.35rem;
+    padding: 0.55rem;
     border: 1px solid var(--line);
     border-radius: 0.55rem;
     background: var(--paper);
     box-shadow: 0 0.4rem 1.3rem rgb(36 59 49 / 12%);
 }
 .guest-account-links a {
-    display: block;
-    padding: 0.7rem;
-    border-radius: 0.3rem;
-}
-.guest-account-links a:is(:hover, :focus-visible) {
-    background: #ecf0e8;
+    min-height: 44px;
+    padding: 0.55rem 0.8rem;
 }
 :is(.desktop-nav, .mobile-nav) a[aria-current='page'] {
     text-decoration: underline;

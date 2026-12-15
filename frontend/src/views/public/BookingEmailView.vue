@@ -130,7 +130,12 @@ onMounted(() => {
                         {{ row.reference }} · {{ formatDate(row.checkIn) }} –
                         {{ formatDate(row.checkOut) }}
                     </p>
-                    <button type="button" class="text-link" :disabled="busy" @click="open(row.id)">
+                    <button
+                        type="button"
+                        class="button button-outline"
+                        :disabled="busy"
+                        @click="open(row.id)"
+                    >
                         Manage reservation
                     </button>
                 </article>
@@ -158,23 +163,33 @@ onMounted(() => {
                     Verify code
                 </button>
             </form>
-            <button
-                v-if="challenge || verified"
-                class="text-link"
-                type="button"
-                :disabled="busy"
-                @click="restart"
-            >
-                Start again
-            </button>
-            <RouterLink v-if="!stay" class="text-link" to="/manage-booking"
-                >Use an earlier verification link</RouterLink
-            >
+            <div class="email-booking-actions">
+                <button
+                    v-if="challenge || verified"
+                    class="button button-outline"
+                    type="button"
+                    :disabled="busy"
+                    @click="restart"
+                >
+                    Start again
+                </button>
+                <RouterLink v-if="!stay" class="button button-outline" to="/manage-booking"
+                    >Use an earlier verification link</RouterLink
+                >
+            </div>
         </section>
     </main>
 </template>
 
 <style scoped>
+.email-booking-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+}
+.email-booking-actions:not(:empty) {
+    margin-top: 0.8rem;
+}
 .email-code-form {
     display: grid;
     gap: 1.25rem;

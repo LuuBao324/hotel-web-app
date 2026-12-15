@@ -19,6 +19,7 @@ void useRouter()
         <RouterView
             :key="
                 route.name === 'my-reservations' ||
+                route.name === 'guest-sign-in' ||
                 route.name === 'owned-reservation' ||
                 route.name === 'booking'
                     ? route.path

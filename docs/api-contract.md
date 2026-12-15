@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The current contract has **73 HTTP operations on 64 paths**, **75 reusable schemas**, **17 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **73 HTTP operations on 64 paths**, **75 reusable schemas**, **18 routed Vue screens**, one cross-page guest chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -95,9 +95,13 @@ Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/
 | Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                                             |
 | Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API.                    |
 
+### guest-sign-in
+
+Route: `/account/sign-in`. Uses `guestSession`, `guestStart` and `guestCallback` (US-23). The OAuth callback still returns to `/my-reservations`, and the browser resumes an allowed local checkout or reservation path. The email button opens the existing booking lookup (US-04). That verification grants booking access only.
+
 ### account
 
-Route: `/my-reservations`. Uses `guestSession`, `guestStart`, `guestCallback`, `guestLogout` and `guestReservations` (US-23). The browser groups owned reservations by the hotel's calendar date and the server's booking status. In-house stays remain current. Confirmed and awaiting-payment stays move to history on their checkout date. Cancelled and no-show bookings appear in history with their original labels. Details open through the existing ownership-checked route.
+Route: `/my-reservations`. Uses `guestSession`, `guestCallback`, `guestLogout` and `guestReservations` (US-23). Signed-out visitors continue to the sign-in page. The browser groups owned reservations by the hotel's calendar date and the server's booking status. In-house stays remain current. Confirmed and awaiting-payment stays move to history on their checkout date. Cancelled and no-show bookings appear in history with their original labels. Details open through the existing ownership-checked route.
 
 ### staff-login
 

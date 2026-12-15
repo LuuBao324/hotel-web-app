@@ -40,21 +40,21 @@ import { courtyardImage } from '../../content/hotel';
                         Use your confirmation email or open your reservations to review your dates
                         and payment choice.
                     </p>
-                    <RouterLink class="text-link" :to="{ name: 'my-reservations' }"
+                    <RouterLink class="button button-outline" :to="{ name: 'my-reservations' }"
                         >My reservations</RouterLink
                     >
                 </details>
                 <details>
                     <summary>What if I cannot find the confirmation email?</summary>
                     <p>Request a verification code using the email address from your booking.</p>
-                    <RouterLink class="text-link" :to="{ name: 'booking-email' }"
+                    <RouterLink class="button button-outline" :to="{ name: 'booking-email' }"
                         >Find a booking</RouterLink
                     >
                 </details>
                 <details>
                     <summary>Where can I check cancellation terms?</summary>
                     <p>Open your reservation for the terms that apply to your stay.</p>
-                    <RouterLink class="text-link" :to="{ name: 'my-reservations' }"
+                    <RouterLink class="button button-outline" :to="{ name: 'my-reservations' }"
                         >Review my reservation</RouterLink
                     >
                 </details>
@@ -129,9 +129,6 @@ import { courtyardImage } from '../../content/hotel';
 .arrival-guide details p,
 .arrival-guide details a {
     margin-top: 0.65rem;
-}
-.arrival-guide details a {
-    display: inline-block;
 }
 .neighbourhood-guide {
     padding: clamp(1.25rem, 4vw, 3rem);

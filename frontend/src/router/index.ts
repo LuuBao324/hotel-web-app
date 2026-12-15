@@ -87,6 +87,7 @@ export const router = createRouter({
             meta: { staffArea: true, requiresStaff: true },
         },
         { path: '/reserve/:id', name: 'booking', component: GuestAccountView },
+        { path: '/account/sign-in', name: 'guest-sign-in', component: GuestAccountView },
         { path: '/my-reservations', name: 'my-reservations', component: GuestAccountView },
         { path: '/my-reservations/:id', name: 'owned-reservation', component: GuestAccountView },
         {

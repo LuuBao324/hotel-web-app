@@ -5433,6 +5433,7 @@
                 "x-user-stories": ["US-23"],
                 "x-ui-features": [
                     "account:guest-account",
+                    "guest-sign-in:google",
                     "checkout:guest-account",
                     "owned-stay:guest-account"
                 ]
@@ -5472,11 +5473,7 @@
                     }
                 },
                 "x-user-stories": ["US-23"],
-                "x-ui-features": [
-                    "account:guest-account",
-                    "checkout:guest-account",
-                    "owned-stay:guest-account"
-                ],
+                "x-ui-features": ["guest-sign-in:google"],
                 "x-web-origin-required": true,
                 "requestBody": {
                     "required": true,
@@ -5502,7 +5499,7 @@
                     }
                 },
                 "x-user-stories": ["US-23"],
-                "x-ui-features": ["account:guest-account"],
+                "x-ui-features": ["account:guest-account", "guest-sign-in:google"],
                 "parameters": [
                     {
                         "in": "query",
@@ -9519,7 +9516,7 @@
                 },
                 {
                     "id": "guest-account",
-                    "operationIds": ["guestStart", "guestSession"],
+                    "operationIds": ["guestSession"],
                     "userStories": ["US-23"]
                 }
             ]
@@ -9956,6 +9953,28 @@
             ]
         },
         {
+            "id": "guest-sign-in",
+            "kind": "screen",
+            "route": "/account/sign-in",
+            "source": "frontend/src/views/public/GuestAccountView.vue",
+            "features": [
+                {
+                    "id": "google",
+                    "label": "Google sign-in and validated local continuation",
+                    "operationIds": ["guestSession", "guestStart", "guestCallback"],
+                    "userStories": ["US-23"]
+                },
+                {
+                    "id": "booking-access-link",
+                    "label": "Continue to booking lookup by email",
+                    "operationIds": [],
+                    "localOnly": true,
+                    "localBehavior": "Open the existing booking email verification screen without creating a guest account session.",
+                    "userStories": ["US-04"]
+                }
+            ]
+        },
+        {
             "id": "account",
             "kind": "screen",
             "route": "/my-reservations",
@@ -9966,7 +9985,6 @@
                     "label": "Guest sign-in and current and past reservations",
                     "operationIds": [
                         "guestSession",
-                        "guestStart",
                         "guestCallback",
                         "guestLogout",
                         "guestReservations"
@@ -9993,7 +10011,6 @@
                     "id": "guest-account",
                     "operationIds": [
                         "guestAccess",
-                        "guestStart",
                         "guestSession",
                         "getGuestManagementCapability",
                         "getGuestBooking",

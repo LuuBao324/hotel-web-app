@@ -13,6 +13,8 @@ import {
 import { bookingStatusLabel } from '../../services/booking-status';
 import { formatDate, formatVnd, hotelToday } from '../../utils/stay';
 import { groupGuestReservations } from '../../utils/guest-reservations';
+import { guestReturnPath } from '../../utils/guest-return-path';
+import { courtyardImage } from '../../content/hotel';
 const route = useRoute(),
     router = useRouter();
 const session = ref<Awaited<ReturnType<typeof guestSession>>>();
@@ -33,6 +35,25 @@ async function load() {
         session.value = await guestSession();
         if (route.query.signin === 'complete' && session.value.guest) {
             await router.replace(takeReturnPath());
+            if (route.name !== 'my-reservations') return;
+        }
+        if (route.name === 'guest-sign-in' && session.value.guest) {
+            await router.replace(guestReturnPath(route.query.next));
+            return;
+        }
+        if (
+            !session.value.guest &&
+            (route.name === 'my-reservations' || route.name === 'owned-reservation')
+        ) {
+            const failed = route.query.signin === 'failed';
+            await router.replace({
+                name: 'guest-sign-in',
+                query: {
+                    next: failed ? takeReturnPath() : guestReturnPath(route.path),
+                    ...(failed ? { signin: 'failed' } : {}),
+                },
+            });
+            return;
         }
         if (route.name === 'my-reservations' && session.value.guest)
             rows.value = await reservations();
@@ -46,7 +67,7 @@ async function signIn() {
     working.value = true;
     error.value = '';
     try {
-        await googleSignIn(route.query.signin ? takeReturnPath() : route.fullPath);
+        await googleSignIn(guestReturnPath(route.query.next));
     } catch (e) {
         error.value = e instanceof Error ? e.message : 'Sign-in failed.';
         working.value = false;
@@ -71,44 +92,92 @@ onMounted(load);
         :key="session.guest?.id ?? 'anonymous'"
         :profile="session.guest"
         :online-enabled="session.onlineEnabled"
+        :google-enabled="session.googleEnabled"
     />
     <ManageBookingView
         v-else-if="session?.guest && route.name === 'owned-reservation'"
         :key="String(route.params.id)"
         :owned-id="String(route.params.id)"
     />
+    <main
+        v-else-if="route.name === 'guest-sign-in'"
+        id="main-content"
+        class="guest-sign-in page-width"
+    >
+        <div class="sign-in-panel" :aria-busy="working">
+            <h1>Sign in</h1>
+            <p>Use the email from your booking to see your reservations.</p>
+            <p v-if="error" class="sign-in-alert" role="alert">{{ error }}</p>
+            <p v-else-if="route.query.signin === 'failed'" class="sign-in-alert" role="alert">
+                Sign-in did not finish. Try again with a Gmail or Google Workspace account.
+            </p>
+            <p v-if="working" role="status">
+                {{ session ? 'Opening Google…' : 'Checking your session…' }}
+            </p>
+            <button
+                v-if="session?.googleEnabled"
+                class="button button-dark sign-in-action"
+                type="button"
+                :disabled="working"
+                @click="signIn"
+            >
+                <span class="google-mark" aria-hidden="true">G</span>
+                Continue with Google
+            </button>
+            <button
+                v-else-if="error && !session"
+                class="button button-outline sign-in-action"
+                type="button"
+                :disabled="working"
+                @click="load"
+            >
+                Try again
+            </button>
+            <p v-else-if="session" class="sign-in-unavailable">
+                Google sign-in is currently unavailable.
+            </p>
+            <div class="sign-in-fallback">
+                <h2>Find an existing booking</h2>
+                <p>Get a one-time code by email to view your reservations.</p>
+                <RouterLink
+                    class="button button-outline sign-in-action"
+                    :to="{ name: 'booking-email' }"
+                    >Find a booking by email</RouterLink
+                >
+                <RouterLink
+                    v-if="guestReturnPath(route.query.next).startsWith('/reserve/')"
+                    class="button button-outline sign-in-action"
+                    :to="guestReturnPath(route.query.next)"
+                    >Continue as guest</RouterLink
+                >
+            </div>
+        </div>
+        <img
+            class="sign-in-image"
+            :src="courtyardImage.src"
+            :srcset="courtyardImage.srcset"
+            sizes="(max-width: 700px) 1px, 55vw"
+            width="1536"
+            :height="courtyardImage.height"
+            alt=""
+            decoding="async"
+        />
+    </main>
     <main v-else id="main-content" class="manage-page page-width">
         <header class="manage-heading">
             <h1>{{ route.name === 'booking' ? 'Reserve your stay' : 'My reservations' }}</h1>
         </header>
         <section class="manage-panel">
             <p v-if="error" role="alert">
-                {{ error }} <button class="text-link" @click="load">Retry</button>
+                {{ error }} <button class="button button-outline" @click="load">Try again</button>
             </p>
             <p v-if="working" role="status">Please wait…</p>
-            <template v-if="session && !session.guest">
-                <h2>Sign in to continue</h2>
-                <p>Sign in with Google to see reservations linked to your email.</p>
-                <p v-if="route.query.signin === 'failed'" role="alert">
-                    Sign-in did not finish. Try again with a Gmail or Google Workspace account.
-                </p>
-                <button
-                    v-if="session.googleEnabled"
-                    class="button button-dark"
-                    :disabled="working"
-                    @click="signIn"
-                >
-                    Continue with Google
-                </button>
-                <p v-else role="status">Google sign-in has not been configured for this hotel.</p>
-                <RouterLink class="text-link" to="/booking-access"
-                    >Find bookings by email</RouterLink
-                >
-            </template>
-            <template v-else-if="session?.guest">
+            <template v-if="session?.guest">
                 <div class="account-toolbar">
                     <p>{{ session.guest.email }}</p>
-                    <button class="text-link" :disabled="working" @click="signOut">Sign out</button>
+                    <button class="button button-outline" :disabled="working" @click="signOut">
+                        Sign out
+                    </button>
                 </div>
                 <template v-if="!working && !error">
                     <section
@@ -124,13 +193,13 @@ onMounted(load);
                                     ? 'No current reservations.'
                                     : 'No past or cancelled reservations.'
                             }}
-                            <RouterLink
-                                v-if="section.id === 'current-stays'"
-                                class="text-link"
-                                to="/#plan-stay"
-                                >Find a room</RouterLink
-                            >
                         </p>
+                        <RouterLink
+                            v-if="section.id === 'current-stays' && !section.rows.length"
+                            class="button button-dark find-room-action"
+                            to="/#plan-stay"
+                            >Find a room</RouterLink
+                        >
                         <article v-for="row in section.rows" :key="row.id" class="account-stay">
                             <div>
                                 <p class="stay-status" :data-status="row.status">
@@ -164,6 +233,66 @@ onMounted(load);
     </main>
 </template>
 <style scoped>
+.guest-sign-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    margin-block: clamp(1.5rem, 6vw, 5rem);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--paper);
+    overflow: hidden;
+}
+.sign-in-panel {
+    align-self: center;
+    min-width: 0;
+    padding: clamp(1.25rem, 5vw, 4.5rem);
+}
+.sign-in-panel h1 {
+    font-size: clamp(2.65rem, 6vw, 4.5rem);
+    line-height: 1.08;
+    margin-bottom: 0.75rem;
+}
+.sign-in-panel h2 {
+    font-size: 1.5rem;
+}
+.sign-in-fallback {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+.sign-in-panel p {
+    margin-block: 0.6rem;
+    color: var(--muted);
+}
+.sign-in-action {
+    width: 100%;
+    margin-top: 0.65rem;
+}
+.google-mark {
+    display: grid;
+    width: 1.5rem;
+    height: 1.5rem;
+    place-items: center;
+    border-radius: 50%;
+    background: white;
+    color: #345886;
+    font-weight: 700;
+}
+.sign-in-image {
+    width: 100%;
+    height: 100%;
+    min-height: 28rem;
+    object-fit: cover;
+}
+.sign-in-panel .sign-in-alert {
+    padding: 0.65rem;
+    border-radius: 0.4rem;
+    background: #faedd0;
+    color: var(--ink);
+}
+.find-room-action {
+    margin-top: 0.65rem;
+}
 .account-stay {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -216,6 +345,12 @@ onMounted(load);
     background: #faedd0;
 }
 @media (max-width: 700px) {
+    .guest-sign-in {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .sign-in-image {
+        display: none;
+    }
     .account-stay {
         grid-template-columns: minmax(0, 1fr);
         justify-items: start;

@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Guest sign-in page — implemented and verified locally.** Account opens the dedicated Google sign-in page. Booking lookup remains available through email verification. Google callback continuation accepts only known local reservation and checkout paths. Primary and secondary actions use visible button styles. Browser checks covered signed-out redirects, OAuth failure feedback, mobile layout and opening email lookup. Google credentials are not configured in the local preview, so actual OAuth completion was not exercised.
+
 **Guest reservation history — implemented and verified with local fixtures.** Current stays appear above past and cancelled stays. Every row retains its server status and opens the existing ownership-checked detail route. Browser fixtures covered ordering, the mobile layout and removing the list on sign-out. Frontend build, tests and the screen contract passed.
 
 **Hotel discovery and room carousel — implemented and verified locally.** The home carousel advances automatically with pause, reduced-motion support and manual arrows. Room title links open the detail page, and published capacity, size and bed details appear as compact features. The hotel guide links visitors from the home service preview to arrival information and existing reservation tools. Browser checks covered automatic and manual movement, room navigation and opening email lookup from the arrival guide. The frontend build, tests and API contract passed.

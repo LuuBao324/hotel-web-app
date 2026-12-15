@@ -1,4 +1,5 @@
 import { isRecord } from './bookings';
+import { guestReturnPath } from '../utils/guest-return-path';
 import type { GuestAccess } from './guest-booking-api';
 import { isBookingStatus, type BookingStatus } from './booking-status';
 
@@ -70,16 +71,13 @@ export async function googleSignIn(returnPath: string) {
         new URL(data.url).origin !== 'https://accounts.google.com'
     )
         throw new Error('Unable to open Google sign-in.');
-    sessionStorage.setItem('serein.guest.return', returnPath);
+    sessionStorage.setItem('serein.guest.return', guestReturnPath(returnPath));
     window.location.assign(data.url);
 }
 export function takeReturnPath() {
     const path = sessionStorage.getItem('serein.guest.return');
     sessionStorage.removeItem('serein.guest.return');
-    return path &&
-        /^\/(?:reserve\/(?:\d+|group)|my-reservations(?:\/[\da-f-]+)?)(?:[?#]|$)/.test(path)
-        ? path
-        : '/my-reservations';
+    return guestReturnPath(path);
 }
 export async function guestLogout() {
     await request('/logout', 'POST');

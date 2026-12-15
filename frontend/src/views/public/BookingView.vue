@@ -38,7 +38,11 @@ import {
 } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
 import type { GuestProfile } from '../../services/guest-account';
-const props = defineProps<{ profile: GuestProfile | null; onlineEnabled: boolean }>();
+const props = defineProps<{
+    profile: GuestProfile | null;
+    onlineEnabled: boolean;
+    googleEnabled: boolean;
+}>();
 const paymentChoice = ref<'HOTEL' | 'ONLINE_SANDBOX'>('HOTEL');
 
 const route = useRoute();
@@ -576,16 +580,20 @@ function startAnotherStay(): void {
             <p class="checkout-note">
                 No payment has been collected. Keep this confirmation for your records.
             </p>
-            <RouterLink
-                v-if="profile"
-                class="text-link manage-secondary"
-                :to="{ name: 'owned-reservation', params: { id: receipt.bookingId } }"
-                >Manage this reservation</RouterLink
-            >
-            <RouterLink v-else class="text-link manage-secondary" to="/booking-access"
-                >Find or manage this reservation by email</RouterLink
-            >
-            <button class="button button-dark" @click="startAnotherStay">Plan another stay</button>
+            <div class="confirmation-actions">
+                <RouterLink
+                    v-if="profile"
+                    class="button button-outline"
+                    :to="{ name: 'owned-reservation', params: { id: receipt.bookingId } }"
+                    >Manage this reservation</RouterLink
+                >
+                <RouterLink v-else class="button button-outline" to="/booking-access"
+                    >Manage reservation by email</RouterLink
+                >
+                <button class="button button-dark" @click="startAnotherStay">
+                    Plan another stay
+                </button>
+            </div>
         </section>
         <template v-else>
             <nav class="breadcrumbs" aria-label="Breadcrumb">
@@ -721,7 +729,11 @@ function startAnotherStay(): void {
                                         <option value="capacity">Highest capacity</option>
                                     </select>
                                 </label>
-                                <button type="button" class="text-link" @click="setView()">
+                                <button
+                                    type="button"
+                                    class="button button-outline"
+                                    @click="setView()"
+                                >
                                     View cart ({{ selectedCount }})
                                 </button>
                             </header>
@@ -771,7 +783,7 @@ function startAnotherStay(): void {
                                         </p>
                                         <div class="result-room-actions">
                                             <RouterLink
-                                                class="text-link"
+                                                class="button button-outline"
                                                 :to="{
                                                     name: 'room-detail',
                                                     params: { id: entry.roomType.id },
@@ -959,12 +971,23 @@ function startAnotherStay(): void {
                         </button>
                     </template>
                     <form v-else @submit.prevent="confirmBooking">
-                        <button v-if="group" type="button" class="text-link" @click="setView()">
+                        <button
+                            v-if="group"
+                            type="button"
+                            class="button button-outline"
+                            @click="setView()"
+                        >
                             Back to your cart
                         </button>
                         <p class="eyebrow">THE PERSON WE’LL WELCOME</p>
                         <h2>Your details.</h2>
                         <p>Enter the lead guest’s contact details. All fields are required.</p>
+                        <RouterLink
+                            v-if="!profile && googleEnabled"
+                            class="button button-outline checkout-signin"
+                            :to="{ name: 'guest-sign-in', query: { next: route.fullPath } }"
+                            >Sign in to fill in your details</RouterLink
+                        >
                         <div class="guest-fields">
                             <label
                                 >Full name<input
@@ -1048,6 +1071,16 @@ function startAnotherStay(): void {
 </template>
 
 <style scoped>
+.checkout-signin {
+    margin-block: 0.75rem;
+}
+.confirmation-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
 .checkout-stay-search {
     margin-bottom: 1.5rem;
 }
