@@ -31,7 +31,7 @@ export function formatDate(date: string): string {
     }).format(new Date(`${date}T00:00:00Z`));
 }
 
-export function formatVnd(amount: number): string {
+export function formatVnd(amount: number | bigint): string {
     return new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(amount);
 }
 

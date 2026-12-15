@@ -12,11 +12,13 @@ import { createPaymentsController } from '../payments/payments.controller.js';
 import { createOnlinePaymentsController } from '../payments/online-payments.controller.js';
 import { createOnlinePaymentsService } from '../payments/online-payments.service.js';
 import type { VnpayConfig } from '../payments/vnpay.js';
+import type { createBookingController } from './bookings.controller.js';
 
 export function createStaffBookingsRouter(
     database: PrismaClient,
     identity: IdentityService,
     origin: string,
+    createStaffBooking: ReturnType<typeof createBookingController>['createStaffBooking'],
     notificationChannel: NotificationChannel = 'LOCAL',
     vnpayConfig: VnpayConfig | null = null,
 ) {
@@ -49,6 +51,7 @@ export function createStaffBookingsRouter(
     );
     router.get('/overview', controller.overview);
     router.get('/', controller.list);
+    router.post('/', requireWebOrigin(origin), createStaffBooking);
     router.post('/:id/change-quote', requireWebOrigin(origin), controller.changeQuote);
     router.post('/:id/stay-change', requireWebOrigin(origin), controller.changeStay);
     router.get('/:id/room-options', controller.roomOptions);

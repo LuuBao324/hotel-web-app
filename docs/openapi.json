@@ -417,7 +417,12 @@
                         }
                     }
                 ],
-                "x-ui-features": ["home:search", "room-detail:dates", "checkout:review"]
+                "x-ui-features": [
+                    "home:search",
+                    "room-detail:dates",
+                    "checkout:review",
+                    "staff-bookings:create"
+                ]
             }
         },
         "/bookings/policy": {
@@ -481,7 +486,7 @@
                         }
                     }
                 ],
-                "x-ui-features": ["checkout:review"]
+                "x-ui-features": ["checkout:review", "staff-bookings:create"]
             }
         },
         "/bookings": {
@@ -2070,7 +2075,76 @@
                         }
                     }
                 ],
-                "x-ui-features": ["staff-bookings:browse"]
+                "x-ui-features": ["staff-bookings:browse", "staff-bookings:create"]
+            },
+            "post": {
+                "operationId": "createStaffBooking",
+                "tags": ["Staff bookings"],
+                "summary": "Confirm a walk-in or phone reservation",
+                "description": "Creates a pay-at-hotel reservation using the accepted price and policy version. Records the authenticated staff actor and booking source in activity. An exact retry by the same actor returns the original receipt.",
+                "security": [{ "StaffBearer": [] }],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-24"],
+                "x-ui-features": ["staff-bookings:create"],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": { "type": "string", "format": "uuid" }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["source", "booking"],
+                                "properties": {
+                                    "source": { "enum": ["WALK_IN", "PHONE"] },
+                                    "booking": {
+                                        "allOf": [
+                                            { "$ref": "#/components/schemas/BookingInput" },
+                                            {
+                                                "required": ["paymentChoice"],
+                                                "properties": {
+                                                    "paymentChoice": { "const": "HOTEL" }
+                                                }
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Confirmed reservation or exact replay.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": { "$ref": "#/components/schemas/BookingReceipt" }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/Http400" },
+                    "401": { "$ref": "#/components/responses/Http401" },
+                    "403": { "$ref": "#/components/responses/Http403" },
+                    "409": { "$ref": "#/components/responses/Http409" },
+                    "413": { "$ref": "#/components/responses/Http413" },
+                    "415": { "$ref": "#/components/responses/Http415" },
+                    "422": { "$ref": "#/components/responses/Http422" },
+                    "500": { "$ref": "#/components/responses/Http500" }
+                }
             }
         },
         "/staff/bookings/overview": {
@@ -2224,7 +2298,8 @@
                 "x-ui-features": [
                     "staff-bookings:browse",
                     "staff-bookings:history",
-                    "staff-bookings:sections"
+                    "staff-bookings:sections",
+                    "staff-bookings:create"
                 ]
             }
         },
@@ -9416,6 +9491,18 @@
                     "label": "Arrival/status/reference filters, paging and Overview",
                     "operationIds": ["listStaffBookings", "getStaffBooking"],
                     "userStories": ["US-08"]
+                },
+                {
+                    "id": "create",
+                    "label": "Create a walk-in or phone reservation",
+                    "operationIds": [
+                        "searchAvailability",
+                        "getBookingPolicy",
+                        "createStaffBooking",
+                        "listStaffBookings",
+                        "getStaffBooking"
+                    ],
+                    "userStories": ["US-24"]
                 },
                 {
                     "id": "history",

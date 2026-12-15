@@ -247,6 +247,67 @@ export async function runStaffBookingsChecks(
             assert.equal((await request(`/${randomUUID()}`)).status, 404);
         },
     );
+    await context.test(
+        'staff can create one audited multi-room desk booking and safely retry it',
+        async () => {
+            const key = randomUUID();
+            const booking = {
+                checkIn: addCalendarDays(start, 4),
+                checkOut: addCalendarDays(start, 5),
+                guests: 3,
+                rooms: [
+                    { roomTypeId: room.id, quantity: 1, guests: 2 },
+                    { roomTypeId: room.id, quantity: 1, guests: 1 },
+                ],
+                guest: {
+                    name: 'Fictional Desk Guest',
+                    email: 'desk-guest@example.test',
+                    phone: '+84000000000',
+                },
+                reviewedTotalVnd: '1999998',
+                reviewedPolicyVersion: bookingPolicy.version,
+                paymentChoice: 'HOTEL',
+            };
+            function post(token: string | null, source = 'PHONE', input = booking) {
+                return fetch(`${baseUrl}/api/v1/staff/bookings`, {
+                    method: 'POST',
+                    headers: {
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        'Content-Type': 'application/json',
+                        Origin: 'http://127.0.0.1:5173',
+                        'Idempotency-Key': key,
+                    },
+                    body: JSON.stringify({ source, booking: input }),
+                });
+            }
+            assert.equal((await post(null)).status, 401);
+            assert.equal(
+                (await post(readerToken, 'PHONE', { ...booking, paymentChoice: 'ONLINE_SANDBOX' }))
+                    .status,
+                422,
+            );
+            assert.equal(
+                (await post(readerToken, 'PHONE', { ...booking, reviewedTotalVnd: '1' })).status,
+                409,
+            );
+            const response = await post(readerToken);
+            assert.equal(response.status, 201);
+            const receipt = (await response.json()).data;
+            assert.equal(receipt.status, 'CONFIRMED');
+            assert.equal(receipt.totalVnd, booking.reviewedTotalVnd);
+            assert.deepEqual((await (await post(readerToken)).json()).data, receipt);
+            assert.equal((await post(readerToken, 'WALK_IN')).status, 409);
+            assert.equal((await post(adminToken)).status, 409);
+            const saved = await database.booking.findUniqueOrThrow({
+                where: { id: receipt.bookingId },
+                include: { events: true, rooms: true },
+            });
+            assert.equal(saved.rooms.length, 2);
+            assert.equal(saved.events.length, 1);
+            assert.equal(saved.events[0].staffUserId, receptionist.id);
+            assert.equal(saved.events[0].reason, 'Phone reservation');
+        },
+    );
     await context.test('invalid filters and generic booking mutations are rejected', async () => {
         for (const query of [
             '',

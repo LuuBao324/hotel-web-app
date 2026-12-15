@@ -7,6 +7,7 @@ import StaffBookingCancellation from '../../components/bookings/StaffBookingCanc
 import StaffBookingOperations from '../../components/bookings/StaffBookingOperations.vue';
 import StaffBookingChange from '../../components/bookings/StaffBookingChange.vue';
 import StaffBookingPayments from '../../components/bookings/StaffBookingPayments.vue';
+import StaffBookingCreate from '../../components/bookings/StaffBookingCreate.vue';
 import { bookingStatusLabel, isBookingStatus } from '../../services/booking-status';
 import { useStaffSession } from '../../stores/staff-session';
 import {
@@ -51,6 +52,7 @@ const form = reactive({
 const applied = ref<BookingFilters | null>(null);
 const bookings = ref<StaffBooking[]>([]);
 const selected = ref<StaffBookingDetail | null>(null);
+const creating = ref(false);
 const detailTab = ref<'overview' | 'operations' | 'payments' | 'history'>('overview');
 const detailTabs = [
     { id: 'overview', label: 'Overview' },
@@ -247,6 +249,13 @@ async function open(id: string): Promise<void> {
         if (alive) busy.value = false;
     }
 }
+
+async function afterCreate(id: string, reference: string): Promise<void> {
+    creating.value = false;
+    await load();
+    await open(id);
+    if (alive && permitted.value) cancellationSuccess.value = `Reservation ${reference} confirmed.`;
+}
 function amount(value: string): string {
     return new Intl.NumberFormat('en-US').format(BigInt(value));
 }
@@ -283,6 +292,21 @@ void load();
                     <p>Find a booking, review its agreement and manage the stay.</p>
                 </div>
             </header>
+            <button
+                v-if="permitted && !creating"
+                class="button button-dark"
+                type="button"
+                :disabled="busy || cancelling || session.busy"
+                @click="creating = true"
+            >
+                Create reservation
+            </button>
+            <StaffBookingCreate
+                v-if="creating && permitted"
+                :today="today"
+                @created="afterCreate"
+                @close="creating = false"
+            />
             <div v-if="error" ref="errorBanner" class="form-error" role="alert" tabindex="-1">
                 {{ error }}
             </div>

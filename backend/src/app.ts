@@ -139,6 +139,7 @@ app.use(
         prisma,
         identityService,
         env.WEB_ORIGIN,
+        bookingController.createStaffBooking,
         env.NOTIFICATION_CHANNEL,
         vnpayConfig,
     ),

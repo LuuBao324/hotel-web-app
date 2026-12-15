@@ -77,6 +77,8 @@ Each story is mapped to actual screens and API operation IDs in [the contract gu
 
 ## 4 Booking lifecycle and commercial rules
 
+**US-24 — Create a desk reservation.** A receptionist or admin can record a walk-in or phone reservation for up to four rooms, review the stay total and cancellation terms, and confirm on the guest's behalf. The reservation has a single reference and an outstanding pay-at-hotel balance. Its creation history records the source and staff actor.
+
 ```mermaid
 stateDiagram-v2
     [*] --> CONFIRMED: atomic pay-at-hotel creation

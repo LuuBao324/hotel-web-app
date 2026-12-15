@@ -1,6 +1,9 @@
 import { StaffApiError } from './staff-api.ts';
 import { isBookingStatus, type BookingStatus } from './booking-status.ts';
 import { isAgreementSnapshot, type AgreementSnapshot } from './booking-agreements.ts';
+import { isReceipt, type BookingInput, type BookingReceipt } from './bookings.ts';
+
+export type DeskBookingSource = 'WALK_IN' | 'PHONE';
 
 export interface StaffBooking {
     id: string;
@@ -249,7 +252,12 @@ function invalid(): never {
         'The booking response could not be read. Please try again.',
     );
 }
-async function request(token: string, path: string, body?: { reason: string }): Promise<unknown> {
+async function request(
+    token: string,
+    path: string,
+    body?: { reason: string } | { source: DeskBookingSource; booking: BookingInput },
+    key?: string,
+): Promise<unknown> {
     let response: Response;
     try {
         response = await fetch(`/api/v1/staff/bookings${path}`, {
@@ -259,6 +267,7 @@ async function request(token: string, path: string, body?: { reason: string }): 
             headers: {
                 Authorization: `Bearer ${token}`,
                 ...(body ? { 'Content-Type': 'application/json' } : {}),
+                ...(key ? { 'Idempotency-Key': key } : {}),
             },
             ...(body ? { body: JSON.stringify(body) } : {}),
             signal: AbortSignal.timeout(20000),
@@ -267,9 +276,11 @@ async function request(token: string, path: string, body?: { reason: string }): 
         throw new StaffBookingApiError(
             0,
             body ? 'RESULT_UNKNOWN' : 'NETWORK_ERROR',
-            body
-                ? 'The cancellation result is unknown. Reload this booking before trying again.'
-                : 'Bookings could not be loaded. Please try again.',
+            key
+                ? 'The result is unknown. Retry this reservation to check safely.'
+                : body
+                  ? 'The cancellation result is unknown. Reload this booking before trying again.'
+                  : 'Bookings could not be loaded. Please try again.',
         );
     }
     let result: unknown;
@@ -287,11 +298,19 @@ async function request(token: string, path: string, body?: { reason: string }): 
             BOOKING_ALLOCATION_CONFLICT:
                 'This booking has inconsistent nightly allocations and requires review. No changes were made.',
             BOOKING_BUSY: 'This booking is busy. Reload it before trying again.',
-            ORIGIN_REJECTED: 'Open the configured hotel website before cancelling a booking.',
+            ORIGIN_REJECTED: 'Open the configured hotel website before changing a booking.',
             BOOKING_NOT_FOUND: 'This booking could not be found.',
-            VALIDATION_ERROR: body
-                ? 'Enter a cancellation reason from 1 to 500 characters.'
-                : 'Choose an arrival range of 1–93 days, a valid status and an exact booking reference if supplied.',
+            ROOM_UNAVAILABLE: 'A selected room is no longer available. Search again.',
+            PRICE_CHANGED: 'The rate has changed. Search again to review the latest price.',
+            POLICY_CHANGED: 'Booking terms have changed. Search again to review them.',
+            STAY_EXPIRED: 'The arrival date has passed. Choose new dates.',
+            IDEMPOTENCY_CONFLICT:
+                'This request does not match the original. Check the reservations list.',
+            VALIDATION_ERROR: key
+                ? 'Check the room selection, guest contact and stay dates.'
+                : body
+                  ? 'Enter a cancellation reason from 1 to 500 characters.'
+                  : 'Choose an arrival range of 1–93 days, a valid status and an exact booking reference if supplied.',
             FORBIDDEN: 'Your staff account cannot access bookings.',
         };
         throw new StaffBookingApiError(
@@ -305,6 +324,16 @@ async function request(token: string, path: string, body?: { reason: string }): 
     return result;
 }
 export const staffBookingsApi = {
+    async create(
+        token: string,
+        source: DeskBookingSource,
+        booking: BookingInput,
+        key: string,
+    ): Promise<BookingReceipt> {
+        const result = await request(token, '', { source, booking }, key);
+        if (!record(result) || !isReceipt(result.data)) return invalid();
+        return result.data;
+    },
     async cancellationPreview(token: string, id: string): Promise<CancellationPreview> {
         const result = await request(token, `/${encodeURIComponent(id)}/cancellation-preview`);
         if (!record(result) || !record(result.data)) return invalid();

@@ -150,17 +150,18 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 Route: `/staff/bookings`. Source: [StaffBookingsView.vue](../frontend/src/views/admin/StaffBookingsView.vue).
 
-| Feature                                                                  | Stories      | Backend operations or local behavior              |
-| ------------------------------------------------------------------------ | ------------ | ------------------------------------------------- |
-| Arrival/status/reference filters, paging and Overview                    | US-08        | `listStaffBookings`, `getStaffBooking`            |
-| Readable activity and accepted agreements                                | US-20        | `getStaffBooking`                                 |
-| Eligible room cards, assign/move/remove                                  | US-09        | `listEligiblePhysicalRooms`, `applyStayOperation` |
-| Check in guest                                                           | US-10        | `applyStayOperation`                              |
-| Check out and early departure                                            | US-11        | `applyStayOperation`                              |
-| Mark no-show                                                             | US-12        | `applyStayOperation`                              |
-| Quote/review/confirm date changes                                        | US-13        | `quoteStayChange`, `acceptStayChange`             |
-| Policy preview and cancellation                                          | US-14        | `previewStaffCancellation`, `cancelStaffBooking`  |
-| Overview/Operations/History, return to results and authoritative refresh | US-08, US-20 | `getStaffBooking`                                 |
+| Feature                                                                  | Stories      | Backend operations or local behavior                                                                   |
+| ------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------ |
+| Create a walk-in or phone reservation                                    | US-24        | `searchAvailability`, `getBookingPolicy`, `createStaffBooking`, `listStaffBookings`, `getStaffBooking` |
+| Arrival/status/reference filters, paging and Overview                    | US-08        | `listStaffBookings`, `getStaffBooking`                                                                 |
+| Readable activity and accepted agreements                                | US-20        | `getStaffBooking`                                                                                      |
+| Eligible room cards, assign/move/remove                                  | US-09        | `listEligiblePhysicalRooms`, `applyStayOperation`                                                      |
+| Check in guest                                                           | US-10        | `applyStayOperation`                                                                                   |
+| Check out and early departure                                            | US-11        | `applyStayOperation`                                                                                   |
+| Mark no-show                                                             | US-12        | `applyStayOperation`                                                                                   |
+| Quote/review/confirm date changes                                        | US-13        | `quoteStayChange`, `acceptStayChange`                                                                  |
+| Policy preview and cancellation                                          | US-14        | `previewStaffCancellation`, `cancelStaffBooking`                                                       |
+| Overview/Operations/History, return to results and authoritative refresh | US-08, US-20 | `getStaffBooking`                                                                                      |
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
@@ -195,54 +196,55 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 
 ## 4 Complete implemented endpoint index
 
-| Method | Relative path                               | Operation ID                   | Credential / role                 | Feature gate       |
-| ------ | ------------------------------------------- | ------------------------------ | --------------------------------- | ------------------ |
-| GET    | `/health`                                   | `getHealth`                    | Public                            | —                  |
-| GET    | `/conversations/status`                     | `getChatCapability`            | Public                            | —                  |
-| GET    | `/bookings/access/status`                   | `getGuestManagementCapability` | Public                            | —                  |
-| GET    | `/room-types`                               | `listPublishedRoomTypes`       | Public                            | —                  |
-| GET    | `/room-types/{id}`                          | `getPublishedRoomType`         | Public                            | —                  |
-| GET    | `/availability`                             | `searchAvailability`           | Public                            | —                  |
-| GET    | `/bookings/policy`                          | `getBookingPolicy`             | Public                            | —                  |
-| POST   | `/bookings`                                 | `createBooking`                | Public                            | —                  |
-| POST   | `/staff/auth/login`                         | `loginStaff`                   | Public                            | —                  |
-| POST   | `/staff/auth/refresh`                       | `refreshStaffSession`          | StaffRefreshCookie                | —                  |
-| POST   | `/staff/auth/logout`                        | `logoutStaff`                  | StaffRefreshCookie                | —                  |
-| GET    | `/staff/auth/me`                            | `getCurrentStaff`              | StaffBearer                       | —                  |
-| POST   | `/staff/auth/change-password`               | `changeStaffPassword`          | StaffBearer (ADMIN), Origin       | —                  |
-| GET    | `/staff/room-types`                         | `listStaffRoomTypes`           | StaffBearer · ADMIN               | —                  |
-| POST   | `/staff/room-types`                         | `createRoomType`               | StaffBearer · ADMIN               | —                  |
-| GET    | `/staff/room-types/{id}`                    | `getStaffRoomType`             | StaffBearer · ADMIN               | —                  |
-| PUT    | `/staff/room-types/{id}`                    | `updateRoomType`               | StaffBearer · ADMIN               | —                  |
-| PATCH  | `/staff/room-types/{id}/publication`        | `setRoomTypePublication`       | StaffBearer · ADMIN               | —                  |
-| GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                  |
-| PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                  |
-| GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| POST   | `/staff/physical-rooms`                     | `createPhysicalRoom`           | StaffBearer · ADMIN               | —                  |
-| GET    | `/staff/physical-rooms/{id}`                | `getPhysicalRoom`              | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| PUT    | `/staff/physical-rooms/{id}`                | `updatePhysicalRoom`           | StaffBearer · ADMIN               | —                  |
-| GET    | `/staff/bookings`                           | `listStaffBookings`            | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| GET    | `/staff/bookings/overview`                  | `getStaffOverview`             | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| GET    | `/staff/bookings/{id}`                      | `getStaffBooking`              | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| GET    | `/staff/bookings/{id}/room-options`         | `listEligiblePhysicalRooms`    | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| POST   | `/staff/bookings/{id}/operations`           | `applyStayOperation`           | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| GET    | `/staff/bookings/{id}/cancellation-preview` | `previewStaffCancellation`     | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| POST   | `/staff/bookings/{id}/cancellation`         | `cancelStaffBooking`           | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| POST   | `/staff/bookings/{id}/change-quote`         | `quoteStayChange`              | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| POST   | `/staff/bookings/{id}/stay-change`          | `acceptStayChange`             | StaffBearer · ADMIN, RECEPTIONIST | —                  |
-| POST   | `/bookings/access/verification-requests`    | `requestBookingAccess`         | Public                            | Guest verification |
-| POST   | `/bookings/access/verification-exchanges`   | `exchangeBookingAccess`        | Public                            | Guest verification |
-| GET    | `/bookings/{id}`                            | `getGuestBooking`              | BookingBearer                     | Guest verification |
-| GET    | `/bookings/{id}/cancellation-preview`       | `previewGuestCancellation`     | BookingBearer                     | Guest verification |
-| POST   | `/bookings/{id}/cancellation`               | `cancelGuestBooking`           | BookingBearer                     | Guest verification |
-| POST   | `/conversations`                            | `createGuestConversation`      | Public                            | Chat               |
-| GET    | `/conversations/{id}/messages`              | `readGuestMessages`            | ChatBearer                        | Chat               |
-| POST   | `/conversations/{id}/messages`              | `sendGuestMessage`             | ChatBearer                        | Chat               |
-| POST   | `/conversations/{id}/close`                 | `closeGuestConversation`       | ChatBearer                        | Chat               |
-| GET    | `/staff/conversations`                      | `listStaffConversations`       | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
-| GET    | `/staff/conversations/{id}/messages`        | `readStaffMessages`            | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
-| POST   | `/staff/conversations/{id}/messages`        | `sendStaffMessage`             | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
-| POST   | `/staff/conversations/{id}/close`           | `closeStaffConversation`       | StaffBearer · ADMIN, RECEPTIONIST | Chat               |
+| Method | Relative path                               | Operation ID                   | Credential / role                 | Feature gate            |
+| ------ | ------------------------------------------- | ------------------------------ | --------------------------------- | ----------------------- |
+| GET    | `/health`                                   | `getHealth`                    | Public                            | —                       |
+| GET    | `/conversations/status`                     | `getChatCapability`            | Public                            | —                       |
+| GET    | `/bookings/access/status`                   | `getGuestManagementCapability` | Public                            | —                       |
+| GET    | `/room-types`                               | `listPublishedRoomTypes`       | Public                            | —                       |
+| GET    | `/room-types/{id}`                          | `getPublishedRoomType`         | Public                            | —                       |
+| GET    | `/availability`                             | `searchAvailability`           | Public                            | —                       |
+| GET    | `/bookings/policy`                          | `getBookingPolicy`             | Public                            | —                       |
+| POST   | `/bookings`                                 | `createBooking`                | Public                            | —                       |
+| POST   | `/staff/auth/login`                         | `loginStaff`                   | Public                            | —                       |
+| POST   | `/staff/auth/refresh`                       | `refreshStaffSession`          | StaffRefreshCookie                | —                       |
+| POST   | `/staff/auth/logout`                        | `logoutStaff`                  | StaffRefreshCookie                | —                       |
+| GET    | `/staff/auth/me`                            | `getCurrentStaff`              | StaffBearer                       | —                       |
+| POST   | `/staff/auth/change-password`               | `changeStaffPassword`          | StaffBearer (ADMIN), Origin       | —                       |
+| GET    | `/staff/room-types`                         | `listStaffRoomTypes`           | StaffBearer · ADMIN               | —                       |
+| POST   | `/staff/room-types`                         | `createRoomType`               | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/room-types/{id}`                    | `getStaffRoomType`             | StaffBearer · ADMIN               | —                       |
+| PUT    | `/staff/room-types/{id}`                    | `updateRoomType`               | StaffBearer · ADMIN               | —                       |
+| PATCH  | `/staff/room-types/{id}/publication`        | `setRoomTypePublication`       | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                       |
+| PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/staff/physical-rooms`                     | `createPhysicalRoom`           | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/physical-rooms/{id}`                | `getPhysicalRoom`              | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| PUT    | `/staff/physical-rooms/{id}`                | `updatePhysicalRoom`           | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/bookings`                           | `listStaffBookings`            | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/staff/bookings`                           | `createStaffBooking`           | StaffBearer · ADMIN, RECEPTIONIST | Origin, idempotency key |
+| GET    | `/staff/bookings/overview`                  | `getStaffOverview`             | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| GET    | `/staff/bookings/{id}`                      | `getStaffBooking`              | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| GET    | `/staff/bookings/{id}/room-options`         | `listEligiblePhysicalRooms`    | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/staff/bookings/{id}/operations`           | `applyStayOperation`           | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| GET    | `/staff/bookings/{id}/cancellation-preview` | `previewStaffCancellation`     | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/staff/bookings/{id}/cancellation`         | `cancelStaffBooking`           | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/staff/bookings/{id}/change-quote`         | `quoteStayChange`              | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/staff/bookings/{id}/stay-change`          | `acceptStayChange`             | StaffBearer · ADMIN, RECEPTIONIST | —                       |
+| POST   | `/bookings/access/verification-requests`    | `requestBookingAccess`         | Public                            | Guest verification      |
+| POST   | `/bookings/access/verification-exchanges`   | `exchangeBookingAccess`        | Public                            | Guest verification      |
+| GET    | `/bookings/{id}`                            | `getGuestBooking`              | BookingBearer                     | Guest verification      |
+| GET    | `/bookings/{id}/cancellation-preview`       | `previewGuestCancellation`     | BookingBearer                     | Guest verification      |
+| POST   | `/bookings/{id}/cancellation`               | `cancelGuestBooking`           | BookingBearer                     | Guest verification      |
+| POST   | `/conversations`                            | `createGuestConversation`      | Public                            | Chat                    |
+| GET    | `/conversations/{id}/messages`              | `readGuestMessages`            | ChatBearer                        | Chat                    |
+| POST   | `/conversations/{id}/messages`              | `sendGuestMessage`             | ChatBearer                        | Chat                    |
+| POST   | `/conversations/{id}/close`                 | `closeGuestConversation`       | ChatBearer                        | Chat                    |
+| GET    | `/staff/conversations`                      | `listStaffConversations`       | StaffBearer · ADMIN, RECEPTIONIST | Chat                    |
+| GET    | `/staff/conversations/{id}/messages`        | `readStaffMessages`            | StaffBearer · ADMIN, RECEPTIONIST | Chat                    |
+| POST   | `/staff/conversations/{id}/messages`        | `sendStaffMessage`             | StaffBearer · ADMIN, RECEPTIONIST | Chat                    |
+| POST   | `/staff/conversations/{id}/close`           | `closeStaffConversation`       | StaffBearer · ADMIN, RECEPTIONIST | Chat                    |
 
 Dated availability uses a server-side Redis cache when configured. Results may
 reflect a snapshot up to 10 seconds old. The API still returns HTTP

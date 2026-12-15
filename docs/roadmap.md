@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**PMS desk reservations — implemented and verified locally.** Reception can create walk-in or phone reservations for up to four rooms from the staff workspace. Checkout reuses public pricing and atomic allocation. The creation event records the staff actor and source, and the same request can be retried safely. An authenticated browser confirmed a mixed two-room phone reservation and opened its detail. PostgreSQL integration covered authorization, quote rejection, the audit event and duplicate submission. The room timeline remains the next PMS increment.
+
 **Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.
 
 **Phase 3 implemented locally.** VNPAY checkout holds all room-nights for 15 minutes. PostgreSQL evaluates expiry; a valid on-time IPN confirms the order and queues one email. Late successes require staff review. Pay at hotel confirms immediately, and staff can still record actual funds. Local Compose applied both migrations. Automated tests use signed fictional callbacks. Live provider acceptance requires a configured local sandbox and a publicly reachable IPN.

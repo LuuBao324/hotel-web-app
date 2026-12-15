@@ -162,6 +162,8 @@ Normal flow is Vue view/component → API client → HTTP middleware → control
 
 ## 6 Booking correctness and security boundaries
 
+Staff desk reservations enter through the authenticated staff booking router and use the same create-booking transaction as public checkout. The request accepts a walk-in or phone source and pay-at-hotel terms. The creation event records the staff actor and source. The idempotency digest binds both fields to the reviewed request.
+
 A stay is arrival-inclusive/departure-exclusive in `Asia/Ho_Chi_Minh`. Prices are whole VND; accepted totals use exact arithmetic. Search and room-option endpoints are advisory. Booking confirmation, cancellation, early departure, no-show and amendment use database transactions; each path rechecks current state/authority and locks relevant supply consistently.
 
 The general hierarchy is staff/guest authority as required, room type, booking, physical rooms in stable ID order, then inventory nights in stable date order. Creation has no pre-existing booking row to lock. ADMIN supply writers take the parent room-type write lock before nights. Cancellation does not acquire physical parent locks; it serializes on the booking and releases physical allocation rows in its inventory transaction. See [database details](database-design.md), [stay operations](booking-stay-operations.md) and [date amendments](booking-date-changes.md) for the exact paths.

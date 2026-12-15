@@ -95,6 +95,9 @@ function unavailable(): never {
 
 // Construct once per process with its shared client and a server-owned policy.
 // No default commercial policy is selected by this internal service.
+export type StaffBookingSource = 'WALK_IN' | 'PHONE';
+type StaffBookingContext = { actorId: string; source: StaffBookingSource };
+
 export function createBookingService(
     database: PrismaClient,
     policy: BookingPolicy,
@@ -116,6 +119,7 @@ export function createBookingService(
         selection: ReturnType<typeof normalizeRooms>,
         ownerId: string | undefined,
         ip: string,
+        staff?: StaffBookingContext,
     ) {
         return database.$transaction(
             async (tx) => {
@@ -354,6 +358,12 @@ export function createBookingService(
                             bookingId: booking.id,
                             eventType: 'CREATED',
                             newStatus: 'CONFIRMED',
+                            staffUserId: staff?.actorId,
+                            reason: staff
+                                ? staff.source === 'WALK_IN'
+                                    ? 'Walk-in reservation'
+                                    : 'Phone reservation'
+                                : undefined,
                             createdAt: currentTime.now,
                         },
                     });
@@ -419,6 +429,7 @@ export function createBookingService(
             rawKey: unknown,
             ownerId?: string,
             ip = '127.0.0.1',
+            staff?: StaffBookingContext,
         ) {
             const parsed = bookingInputSchema.safeParse(rawInput);
             const key = idempotencyKeySchema.safeParse(rawKey);
@@ -438,13 +449,14 @@ export function createBookingService(
             const selection = normalizeRooms(parsed.data);
             const legacyDigest = digest(parsed.data, selection);
             const requestDigest =
-                ownerId || parsed.data.paymentChoice === 'ONLINE_SANDBOX'
+                ownerId || parsed.data.paymentChoice === 'ONLINE_SANDBOX' || staff
                     ? createHash('sha256')
                           .update(
                               JSON.stringify([
                                   ownerId,
                                   parsed.data.paymentChoice ?? 'HOTEL',
                                   legacyDigest,
+                                  ...(staff ? [staff.actorId, staff.source] : []),
                               ]),
                           )
                           .digest('hex')
@@ -458,6 +470,7 @@ export function createBookingService(
                         selection,
                         ownerId,
                         ip,
+                        staff,
                     );
                 } catch (error) {
                     if (
