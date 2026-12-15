@@ -189,6 +189,7 @@ model Booking {
 
 model BookingRoom {
   guestCount       Int?          @map("guest_count") @db.SmallInt
+  childCount       Int?          @map("child_count") @db.SmallInt
   id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   bookingId        String        @map("booking_id") @db.Uuid
   position         Int           @db.SmallInt

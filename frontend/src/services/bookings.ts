@@ -17,7 +17,10 @@ export interface BookingDetails extends StayQuery {
 export type BookingInput = BookingDetails &
     (
         | { roomTypeId: number; rooms?: never }
-        | { rooms: { roomTypeId: number; quantity: number; guests?: number }[]; roomTypeId?: never }
+        | {
+              rooms: { roomTypeId: number; quantity: number; guests?: number; children?: number }[];
+              roomTypeId?: never;
+          }
     );
 
 export interface BookingReceipt {

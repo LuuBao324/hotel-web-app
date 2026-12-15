@@ -6269,6 +6269,12 @@
                         "minimum": 1,
                         "maximum": 20
                     },
+                    "children": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 19,
+                        "description": "Guests aged 0–11, included in guests. When supplied with rooms, every selected room specifies its child count, with at least one adult per room."
+                    },
                     "guest": {
                         "$ref": "#/components/schemas/GuestInput"
                     },
@@ -6312,6 +6318,12 @@
                                     "minimum": 1,
                                     "maximum": 20,
                                     "description": "Guests assigned to this room. Omit on quantity-based legacy requests."
+                                },
+                                "children": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 19,
+                                    "description": "Child guests included in this room's total. The sum across rooms must equal the order child count."
                                 }
                             }
                         }
@@ -7767,6 +7779,12 @@
                                         }
                                     ]
                                 },
+                                "childCount": {
+                                    "type": ["integer", "null"],
+                                    "minimum": 0,
+                                    "maximum": 19,
+                                    "description": "Children included in guestCount. Null for a booking without age categories."
+                                },
                                 "status": {
                                     "type": "string",
                                     "enum": [
@@ -7835,6 +7853,12 @@
                             "additionalProperties": false
                         },
                         "description": "Individual booked units in position order. Present for multi-room reservations."
+                    },
+                    "childCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 19,
+                        "description": "Child count for a single-room reservation when supplied."
                     }
                 },
                 "required": [

@@ -23,6 +23,7 @@ export interface BookingSummary {
     checkIn: string;
     checkOut: string;
     guests: number;
+    children?: number;
 }
 
 function calendarDate(value: unknown): value is string {
@@ -47,7 +48,12 @@ function isSummary(value: unknown): value is BookingSummary {
         Date.parse(value.checkOut) > Date.parse(value.checkIn) &&
         (Date.parse(value.checkOut) - Date.parse(value.checkIn)) / 86400000 <= 30 &&
         Number(value.guests) >= 1 &&
-        Number(value.guests) <= 20
+        Number(value.guests) <= 20 &&
+        (value.children === undefined ||
+            (typeof value.children === 'number' &&
+                Number.isInteger(value.children) &&
+                value.children >= 0 &&
+                value.children < Number(value.guests)))
     );
 }
 
@@ -62,11 +68,12 @@ function validRoomId(value: unknown): value is number {
     return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647;
 }
 
-function validRoomSelection(value: unknown, guests: unknown): boolean {
+function validRoomSelection(value: unknown, guests: unknown, children: unknown): boolean {
     if (!Array.isArray(value) || value.length < 1 || value.length > 4) return false;
     let count = 0;
     let occupancyCount = 0;
     let occupancyTotal = 0;
+    let childTotal = 0;
     for (const item of value) {
         if (
             !isRecord(item) ||
@@ -78,6 +85,19 @@ function validRoomSelection(value: unknown, guests: unknown): boolean {
         )
             return false;
         count += item.quantity;
+        if (children === undefined) {
+            if (item.children !== undefined) return false;
+        } else {
+            if (
+                typeof item.children !== 'number' ||
+                !Number.isInteger(item.children) ||
+                item.children < 0 ||
+                typeof item.guests !== 'number' ||
+                item.children >= item.guests
+            )
+                return false;
+            childTotal += item.children;
+        }
         if (item.guests !== undefined) {
             if (
                 item.quantity !== 1 ||
@@ -94,6 +114,7 @@ function validRoomSelection(value: unknown, guests: unknown): boolean {
     return (
         count >= 1 &&
         count <= 4 &&
+        (children === undefined || childTotal === children) &&
         (occupancyCount === 0 || (occupancyCount === count && occupancyTotal === guests))
     );
 }
@@ -113,7 +134,8 @@ function isAttempt(value: unknown): value is BookingAttempt {
         isSummary({ ...input, roomTypeId: input.roomTypeId ?? null, roomName: value.roomName }) &&
         (input.rooms === undefined
             ? validRoomId(input.roomTypeId)
-            : input.roomTypeId === undefined && validRoomSelection(input.rooms, input.guests)) &&
+            : input.roomTypeId === undefined &&
+              validRoomSelection(input.rooms, input.guests, input.children)) &&
         Number.isInteger(input.guests) &&
         Number(input.guests) >= 1 &&
         Number(input.guests) <= 20 &&

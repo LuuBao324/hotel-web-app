@@ -7,6 +7,7 @@ export const bookingInputSchema = stayDatesSchema
     .safeExtend({
         paymentChoice: z.enum(['HOTEL', 'ONLINE_SANDBOX']).optional(),
         guests: z.number().int().min(1).max(20),
+        children: z.number().int().min(0).max(19).optional(),
         roomTypeId: roomTypeId.optional(),
         rooms: z
             .array(
@@ -15,6 +16,7 @@ export const bookingInputSchema = stayDatesSchema
                         roomTypeId,
                         quantity: z.number().int().min(1).max(4),
                         guests: z.number().int().min(1).max(20).optional(),
+                        children: z.number().int().min(0).max(19).optional(),
                     })
                     .strict(),
             )
@@ -54,6 +56,25 @@ export const bookingInputSchema = stayDatesSchema
         {
             path: ['rooms'],
             message: 'Each room must have a guest count and the counts must match the party.',
+        },
+    )
+    .refine(
+        ({ children, guests, rooms }) => {
+            if (children === undefined) return !rooms?.some((room) => room.children !== undefined);
+            if (children >= guests) return false;
+            if (!rooms) return true;
+            return (
+                rooms.every(
+                    (room) =>
+                        room.guests !== undefined &&
+                        room.children !== undefined &&
+                        room.children < room.guests,
+                ) && rooms.reduce((sum, room) => sum + (room.children ?? 0), 0) === children
+            );
+        },
+        {
+            path: ['children'],
+            message: 'Each room needs an adult and the child counts must match.',
         },
     );
 

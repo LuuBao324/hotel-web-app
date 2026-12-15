@@ -45,8 +45,23 @@ export function roomTypeIdFromQuery(value: unknown): number | null {
     return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
 }
 
+export function stayQueryParams(stay: StayQuery): Record<string, string> {
+    return {
+        checkIn: stay.checkIn,
+        checkOut: stay.checkOut,
+        guests: String(stay.guests),
+        ...(stay.children === undefined ? {} : { children: String(stay.children) }),
+    };
+}
+
+export function partyLabel(guests: number, children?: number): string {
+    if (children === undefined) return `${guests} ${guests === 1 ? 'guest' : 'guests'}`;
+    const adults = guests - children;
+    return `${adults} ${adults === 1 ? 'adult' : 'adults'} · ${children} ${children === 1 ? 'child' : 'children'}`;
+}
+
 export function stayFromQuery(query: Record<string, unknown>): StayQuery | null {
-    const { checkIn, checkOut, guests } = query;
+    const { checkIn, checkOut, guests, children } = query;
     if (typeof checkIn !== 'string' || typeof checkOut !== 'string' || typeof guests !== 'string')
         return null;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut)) return null;
@@ -69,5 +84,9 @@ export function stayFromQuery(query: Record<string, unknown>): StayQuery | null 
         count > 20
     )
         return null;
-    return { checkIn, checkOut, guests: count };
+    if (children === undefined) return { checkIn, checkOut, guests: count };
+    if (typeof children !== 'string' || !/^(0|[1-9]\d?)$/.test(children)) return null;
+    const childCount = Number(children);
+    if (childCount >= count) return null;
+    return { checkIn, checkOut, guests: count, children: childCount };
 }

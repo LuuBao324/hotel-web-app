@@ -806,24 +806,51 @@ export async function runBookingTransactionChecks(
                     ),
                     errorCode('ROOM_UNAVAILABLE'),
                 );
-                const reviewed = await first.createBooking(
-                    {
-                        ...input,
-                        rooms: [
-                            { ...rooms[0], guests: 2 },
-                            { ...rooms[1], guests: 3 },
-                        ],
-                    },
-                    randomUUID(),
+                const family = {
+                    ...input,
+                    children: 2,
+                    rooms: [
+                        { ...rooms[0], guests: 2, children: 1 },
+                        { ...rooms[1], guests: 3, children: 1 },
+                    ],
+                };
+                await assert.rejects(
+                    first.createBooking(
+                        {
+                            ...family,
+                            rooms: [
+                                { ...family.rooms[0], children: 2 },
+                                { ...family.rooms[1], children: 0 },
+                            ],
+                        },
+                        randomUUID(),
+                    ),
+                    errorCode('VALIDATION_ERROR'),
+                );
+                const familyKey = randomUUID();
+                const reviewed = await first.createBooking(family, familyKey);
+                assert.deepEqual(await second.createBooking(family, familyKey), reviewed);
+                await assert.rejects(
+                    second.createBooking(
+                        {
+                            ...family,
+                            rooms: [
+                                { ...family.rooms[0], children: 0 },
+                                { ...family.rooms[1], children: 2 },
+                            ],
+                        },
+                        familyKey,
+                    ),
+                    errorCode('IDEMPOTENCY_CONFLICT'),
                 );
                 const savedUnits = await database.bookingRoom.findMany({
                     where: { bookingId: reviewed.bookingId },
                     orderBy: { position: 'asc' },
-                    select: { roomTypeId: true, guestCount: true },
+                    select: { roomTypeId: true, guestCount: true, childCount: true },
                 });
                 assert.deepEqual(savedUnits, [
-                    { roomTypeId: f.room.id, guestCount: 2 },
-                    { roomTypeId: other.room.id, guestCount: 3 },
+                    { roomTypeId: f.room.id, guestCount: 2, childCount: 1 },
+                    { roomTypeId: other.room.id, guestCount: 3, childCount: 1 },
                 ]);
             },
         );

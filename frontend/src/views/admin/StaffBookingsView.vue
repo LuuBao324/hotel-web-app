@@ -21,7 +21,7 @@ import {
     type BookingEvent,
 } from '../../services/staff-bookings';
 import type { BookingAction } from '../../services/booking-operations';
-import { formatDate, formatVnd } from '../../utils/stay';
+import { formatDate, formatVnd, partyLabel } from '../../utils/stay';
 
 const session = useStaffSession();
 const router = useRouter();
@@ -602,7 +602,7 @@ void load();
                                                         : 'Unassigned'
                                                 }}{{
                                                     unit.guestCount
-                                                        ? ` · ${unit.guestCount} ${unit.guestCount === 1 ? 'guest' : 'guests'}`
+                                                        ? ` · ${partyLabel(unit.guestCount, unit.childCount ?? undefined)}`
                                                         : ''
                                                 }}</small
                                             >
@@ -626,9 +626,14 @@ void load();
                                     :id="`booked-room-${unit.position}`"
                                 >
                                     <StaffBookingOperations
-                                        :booking="{ ...selected, ...unit }"
+                                        :booking="{
+                                            ...selected,
+                                            ...unit,
+                                            childCount: unit.childCount ?? undefined,
+                                        }"
                                         :room-position="unit.position"
                                         :guest-count="unit.guestCount"
+                                        :child-count="unit.childCount"
                                         :disabled="cancelling || busy"
                                         @busy="cancelling = $event"
                                         @reload="open(selected.id)"
@@ -640,6 +645,8 @@ void load();
                                 v-else
                                 :key="`${selected.id}-${selected.version}`"
                                 :booking="selected"
+                                :guest-count="selected.guests"
+                                :child-count="selected.childCount"
                                 :disabled="cancelling || busy"
                                 @busy="cancelling = $event"
                                 @reload="open(selected.id)"

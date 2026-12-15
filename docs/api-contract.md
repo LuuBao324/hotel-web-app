@@ -66,11 +66,11 @@ Route: `/rooms/:id`. Source: [RoomDetailView.vue](../frontend/src/views/public/R
 
 Route: `/reserve/:id`. Source: [BookingView.vue](../frontend/src/views/public/BookingView.vue).
 
-| Feature                                             | Stories             | Backend operations or local behavior                                                                              |
-| --------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Room, dated availability and current policy         | US-01, US-02, US-03 | `getPublishedRoomType`, `searchAvailability`, `getBookingPolicy`                                                  |
-| Guest fields, confirmation and unknown-result retry | US-03               | `createBooking`                                                                                                   |
-| Plan another stay and local attempt recovery        | US-03               | Clear/start a new local attempt only after explicit intent; preserve key/payload for an uncertain old submission. |
+| Feature                                             | Stories             | Backend operations or local behavior                                                                                                                                  |
+| --------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Room, dated availability and current policy         | US-01, US-02, US-03 | `getPublishedRoomType`, `searchAvailability`, `getBookingPolicy`                                                                                                      |
+| Guest fields, confirmation and unknown-result retry | US-03               | `createBooking`. The optional `children` count is included in `guests`. For occupied carts, supply a child count on every room and leave at least one adult per room. |
+| Plan another stay and local attempt recovery        | US-03               | Clear/start a new local attempt only after explicit intent; preserve key/payload for an uncertain old submission.                                                     |
 
 ### manage-booking
 

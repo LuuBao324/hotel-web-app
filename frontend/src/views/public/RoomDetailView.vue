@@ -12,6 +12,7 @@ import {
     roomCountFromQuery,
     roomTypeIdFromQuery,
     stayFromQuery,
+    stayQueryParams,
 } from '../../utils/stay';
 import type { StayQuery } from '../../types/availability';
 
@@ -38,9 +39,7 @@ const groupLink = computed(() => ({
     name: 'booking',
     params: { id: 'group' },
     query: {
-        checkIn: initialStay.value.checkIn,
-        checkOut: initialStay.value.checkOut,
-        guests: String(initialStay.value.guests),
+        ...stayQueryParams(initialStay.value),
         rooms: String(roomCount.value),
     },
 }));
@@ -55,13 +54,7 @@ const reserveLink = computed(() =>
 const compareLink = computed(() => ({
     name: 'home',
     hash: '#rooms',
-    query: result.value
-        ? {
-              checkIn: result.value.stay.checkIn,
-              checkOut: result.value.stay.checkOut,
-              guests: String(result.value.stay.guests),
-          }
-        : {},
+    query: result.value ? stayQueryParams(result.value.stay) : {},
 }));
 
 watch(
@@ -79,6 +72,7 @@ watch(
         route.query.checkIn,
         route.query.checkOut,
         route.query.guests,
+        route.query.children,
         roomCount.value,
     ],
     () => {
@@ -99,7 +93,7 @@ async function checkStay(query: StayQuery): Promise<void> {
     await router.replace({
         name: 'room-detail',
         params: { id: route.params.id },
-        query: { checkIn: query.checkIn, checkOut: query.checkOut, guests: String(query.guests) },
+        query: stayQueryParams(query),
     });
 }
 </script>

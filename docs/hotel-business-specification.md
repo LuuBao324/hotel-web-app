@@ -77,6 +77,8 @@ Each story is mapped to actual screens and API operation IDs in [the contract gu
 
 ## 4 Booking lifecycle and commercial rules
 
+For booking occupancy, children are ages 0–11 and guests aged 12 or older count as adults. Every selected room needs at least one adult. Children count toward the room's existing maximum occupancy. Rates remain per room per night.
+
 **US-24 — Create a desk reservation.** A receptionist or admin can record a walk-in or phone reservation for up to four rooms, review the stay total and cancellation terms, and confirm on the guest's behalf. The reservation has a single reference and an outstanding pay-at-hotel balance. Its creation history records the source and staff actor.
 
 ```mermaid

@@ -8,12 +8,14 @@ import {
     type RoomOption,
 } from '../../services/booking-operations';
 import { StaffBookingApiError, type StaffBookingDetail } from '../../services/staff-bookings';
+import { partyLabel } from '../../utils/stay';
 
 const props = defineProps<{
     booking: StaffBookingDetail;
     disabled?: boolean;
     roomPosition?: number;
     guestCount?: number | null;
+    childCount?: number | null;
 }>();
 const emit = defineEmits<{
     busy: [value: boolean];
@@ -269,7 +271,7 @@ async function submit() {
                     }}
                 </h3>
                 <p v-if="guestCount">
-                    {{ guestCount }} {{ guestCount === 1 ? 'guest' : 'guests' }}
+                    {{ partyLabel(guestCount, childCount ?? undefined) }}
                 </p>
             </div>
             <button

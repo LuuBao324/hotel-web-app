@@ -2,7 +2,7 @@
 import { RouterLink } from 'vue-router';
 import type { RoomType } from '../../types/room';
 import type { StayDetails } from '../../types/availability';
-import { formatVnd } from '../../utils/stay';
+import { formatVnd, stayQueryParams } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
 
 defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableRooms?: number }>();
@@ -15,13 +15,7 @@ defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableR
             :to="{
                 name: 'room-detail',
                 params: { id: room.id },
-                query: stay
-                    ? {
-                          checkIn: stay.checkIn,
-                          checkOut: stay.checkOut,
-                          guests: String(stay.guests),
-                      }
-                    : {},
+                query: stay ? stayQueryParams(stay) : {},
             }"
             :aria-label="`Explore ${room.name}`"
         >
@@ -62,13 +56,7 @@ defineProps<{ room: RoomType; stay?: StayDetails; stayTotal?: number; availableR
                 :to="{
                     name: 'room-detail',
                     params: { id: room.id },
-                    query: stay
-                        ? {
-                              checkIn: stay.checkIn,
-                              checkOut: stay.checkOut,
-                              guests: String(stay.guests),
-                          }
-                        : {},
+                    query: stay ? stayQueryParams(stay) : {},
                 }"
                 >Explore room</RouterLink
             >

@@ -84,6 +84,7 @@ function digest(input: BookingInput, selection: ReturnType<typeof normalizeRooms
                 input.guest.phone,
                 input.reviewedTotalVnd,
                 input.reviewedPolicyVersion,
+                ...(input.children === undefined ? [] : [input.children]),
             ]),
         )
         .digest('hex');
@@ -254,15 +255,16 @@ export function createBookingService(
                     ? input.rooms
                     : undefined;
                 const units = occupancy
-                    ? occupancy.map(({ roomTypeId, guests }) => {
+                    ? occupancy.map(({ roomTypeId, guests, children }) => {
                           const unit = availableUnits.find(({ type }) => type.id === roomTypeId);
                           if (!unit || guests === undefined || guests > unit.type.maxGuests)
                               unavailable();
-                          return { ...unit, guests };
+                          return { ...unit, guests, children };
                       })
                     : availableUnits.map((unit) => ({
                           ...unit,
                           guests: availableUnits.length === 1 ? input.guests : null,
+                          children: availableUnits.length === 1 ? input.children : undefined,
                       }));
                 const [primaryRoom] = units;
                 const total = units.reduce(
@@ -325,7 +327,7 @@ export function createBookingService(
                 if (primaryRoom.guests !== null) {
                     await tx.bookingRoom.update({
                         where: { bookingId_position: { bookingId: booking.id, position: 1 } },
-                        data: { guestCount: primaryRoom.guests },
+                        data: { guestCount: primaryRoom.guests, childCount: primaryRoom.children },
                     });
                 }
                 if (units.length > 1) {
@@ -336,6 +338,7 @@ export function createBookingService(
                             roomTypeId: unit.type.id,
                             roomNameSnapshot: unit.type.name,
                             guestCount: unit.guests,
+                            childCount: unit.children,
                             status: booking.status,
                         })),
                     });

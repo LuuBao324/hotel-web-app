@@ -30,9 +30,11 @@ import {
     defaultStay,
     formatDate,
     formatVnd,
+    partyLabel,
     roomCountFromQuery,
     roomTypeIdFromQuery,
     stayFromQuery,
+    stayQueryParams,
 } from '../../utils/stay';
 import { roomImage } from '../../content/hotel';
 import type { GuestProfile } from '../../services/guest-account';
@@ -65,25 +67,34 @@ const editingSlot = computed(() => {
 });
 const checkout = computed(() => route.query.view === 'checkout' && groupReady.value);
 const roomGuestCount = ref(1);
-const selectedRooms = computed(() =>
-    chosen.value.flatMap((selection) => {
+const selectedRooms = computed(() => {
+    let remainingChildren = stay.value?.children;
+    return chosen.value.flatMap((selection) => {
         const entry = groupOptions.value.find(
             (option) => option.roomType.id === selection.roomTypeId,
         );
-        return entry ? [{ entry, guests: selection.guests }] : [];
-    }),
-);
+        if (!entry) return [];
+        const children =
+            remainingChildren === undefined
+                ? undefined
+                : Math.min(remainingChildren, selection.guests - 1);
+        if (children !== undefined && remainingChildren !== undefined)
+            remainingChildren -= children;
+        return [{ entry, guests: selection.guests, children }];
+    });
+});
 const selectedCount = computed(() => selectedRooms.value.length);
 const groupReady = computed(
     () =>
         selectedCount.value === roomCount.value &&
+        (stay.value?.guests ?? 0) - (stay.value?.children ?? 0) >= roomCount.value &&
         chosen.value.reduce((sum, selection) => sum + selection.guests, 0) === stay.value?.guests,
 );
 const groupName = computed(() =>
     selectedRooms.value
         .map(
-            ({ entry, guests }) =>
-                `${entry.roomType.name} (${guests} ${guests === 1 ? 'guest' : 'guests'})`,
+            ({ entry, guests, children }) =>
+                `${entry.roomType.name} (${partyLabel(guests, children)})`,
         )
         .join(', '),
 );
@@ -159,6 +170,7 @@ async function updateStay(query: StayQuery, count: number): Promise<void> {
         current?.checkIn === query.checkIn &&
         current.checkOut === query.checkOut &&
         current.guests === query.guests &&
+        current.children === query.children &&
         roomCount.value === count
     ) {
         await loadReview();
@@ -168,9 +180,7 @@ async function updateStay(query: StayQuery, count: number): Promise<void> {
         name: 'booking',
         params: { id: 'group' },
         query: {
-            checkIn: query.checkIn,
-            checkOut: query.checkOut,
-            guests: String(query.guests),
+            ...stayQueryParams(query),
             rooms: String(count),
         },
     });
@@ -220,7 +230,8 @@ function restoreSavedBooking(): void {
                 saved.summary.roomCount === (group.value ? roomCount.value : 1)) &&
             saved.summary.checkIn === route.query.checkIn &&
             saved.summary.checkOut === route.query.checkOut &&
-            String(saved.summary.guests) === route.query.guests
+            String(saved.summary.guests) === route.query.guests &&
+            stayQueryParams(saved.summary).children === route.query.children
         ) {
             receipt.value = saved.receipt;
             confirmedStay.value = saved.summary;
@@ -261,6 +272,7 @@ async function loadReview(): Promise<void> {
             route.query.checkIn !== original.checkIn ||
             route.query.checkOut !== original.checkOut ||
             route.query.guests !== String(original.guests) ||
+            route.query.children !== stayQueryParams(original).children ||
             (original.rooms &&
                 roomCount.value !== original.rooms.reduce((sum, room) => sum + room.quantity, 0))
         ) {
@@ -268,9 +280,7 @@ async function loadReview(): Promise<void> {
                 name: 'booking',
                 params: { id: original.rooms ? 'group' : original.roomTypeId },
                 query: {
-                    checkIn: original.checkIn,
-                    checkOut: original.checkOut,
-                    guests: String(original.guests),
+                    ...stayQueryParams(original),
                     ...(original.rooms
                         ? {
                               rooms: String(
@@ -333,6 +343,7 @@ watch(
         route.query.checkIn,
         route.query.checkOut,
         route.query.guests,
+        route.query.children,
         preferredRoomId.value,
         roomCount.value,
     ],
@@ -358,9 +369,10 @@ async function confirmBooking(): Promise<void> {
         }
         const selection = group.value
             ? {
-                  rooms: chosen.value.map(({ roomTypeId, guests }) => ({
-                      roomTypeId,
+                  rooms: selectedRooms.value.map(({ entry, guests, children }) => ({
+                      roomTypeId: entry.roomType.id,
                       guests,
+                      children,
                       quantity: 1,
                   })),
               }
@@ -407,6 +419,7 @@ async function confirmBooking(): Promise<void> {
             checkIn: attempt.input.checkIn,
             checkOut: attempt.input.checkOut,
             guests: attempt.input.guests,
+            children: attempt.input.children,
         };
         guest.name = '';
         guest.email = '';
@@ -514,7 +527,8 @@ function startAnotherStay(): void {
                     <dt>Your stay</dt>
                     <dd>
                         {{ confirmedStay.roomName }}<br />{{ formatDate(confirmedStay.checkIn) }} —
-                        {{ formatDate(confirmedStay.checkOut) }} · {{ confirmedStay.guests }} guests
+                        {{ formatDate(confirmedStay.checkOut) }} ·
+                        {{ partyLabel(confirmedStay.guests, confirmedStay.children) }}
                     </dd>
                 </div>
                 <div>
@@ -680,18 +694,28 @@ function startAnotherStay(): void {
                     </ul>
                 </template>
                 <template v-else>
-                    <p>{{ selectedCount }} of {{ roomCount }} rooms selected</p>
+                    <p>
+                        {{ selectedCount }} of {{ roomCount }} rooms selected ·
+                        {{ partyLabel(stay.guests, stay.children) }}
+                    </p>
+                    <p
+                        v-if="stay.guests - (stay.children ?? 0) < roomCount"
+                        class="form-error"
+                        role="status"
+                    >
+                        Change your party so each room has at least one adult.
+                    </p>
                     <ol class="room-cart">
                         <li v-for="position in roomCount" :key="position">
                             <div>
                                 <h2>Room {{ position }}</h2>
                                 <p v-if="selectedRooms[position - 1]">
                                     {{ selectedRooms[position - 1].entry.roomType.name }} ·
-                                    {{ selectedRooms[position - 1].guests }}
                                     {{
-                                        selectedRooms[position - 1].guests === 1
-                                            ? 'guest'
-                                            : 'guests'
+                                        partyLabel(
+                                            selectedRooms[position - 1].guests,
+                                            selectedRooms[position - 1].children,
+                                        )
                                     }}
                                 </p>
                                 <p v-if="selectedRooms[position - 1]">
@@ -751,7 +775,7 @@ function startAnotherStay(): void {
                             <div>
                                 <dt>Guests</dt>
                                 <dd>
-                                    {{ summaryStay.guests }} guests ·
+                                    {{ partyLabel(summaryStay.guests, summaryStay.children) }} ·
                                     {{
                                         pending?.input.rooms?.reduce(
                                             (sum, room) => sum + room.quantity,
@@ -772,10 +796,13 @@ function startAnotherStay(): void {
                             v-if="group && !pending && selectedRooms.length"
                             class="nightly-breakdown"
                         >
-                            <div v-for="({ entry, guests }, index) in selectedRooms" :key="index">
+                            <div
+                                v-for="({ entry, guests, children }, index) in selectedRooms"
+                                :key="index"
+                            >
                                 <dt>
-                                    Room {{ index + 1 }} · {{ entry.roomType.name }} · {{ guests }}
-                                    {{ guests === 1 ? 'guest' : 'guests' }}
+                                    Room {{ index + 1 }} · {{ entry.roomType.name }} ·
+                                    {{ partyLabel(guests, children) }}
                                 </dt>
                                 <dd>{{ formatVnd(entry.roomSubtotal) }} VND</dd>
                             </div>

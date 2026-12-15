@@ -6,7 +6,14 @@ import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
 import { useRoomTypes } from '../../composables/useRoomTypes';
 import { useAvailability } from '../../composables/useAvailability';
 import type { StayQuery } from '../../types/availability';
-import { defaultStay, formatDate, roomCountFromQuery, stayFromQuery } from '../../utils/stay';
+import {
+    defaultStay,
+    formatDate,
+    partyLabel,
+    roomCountFromQuery,
+    stayFromQuery,
+    stayQueryParams,
+} from '../../utils/stay';
 import { courtyardImage } from '../../content/hotel';
 
 const route = useRoute();
@@ -31,9 +38,7 @@ async function searchStay(query: StayQuery, roomCount: number): Promise<void> {
         name: 'booking',
         params: { id: 'group' },
         query: {
-            checkIn: query.checkIn,
-            checkOut: query.checkOut,
-            guests: String(query.guests),
+            ...stayQueryParams(query),
             rooms: String(roomCount),
         },
     });
@@ -55,7 +60,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [route.query.checkIn, route.query.checkOut, route.query.guests],
+    () => [route.query.checkIn, route.query.checkOut, route.query.guests, route.query.children],
     () => {
         const stay = stayFromQuery(route.query);
         if (stay) void search(stay);
@@ -114,8 +119,8 @@ watch(
                             >{{ formatDate(result.stay.checkIn) }} —
                             {{ formatDate(result.stay.checkOut) }}</strong
                         ><span
-                            >{{ result.stay.nights }} nights · {{ result.stay.guests }}
-                            {{ result.stay.guests === 1 ? 'guest' : 'guests' }} ·
+                            >{{ result.stay.nights }} nights ·
+                            {{ partyLabel(result.stay.guests, result.stay.children) }} ·
                             {{ result.data.length }}
                             {{ result.data.length === 1 ? 'room type' : 'room types' }}</span
                         >

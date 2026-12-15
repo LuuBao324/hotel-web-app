@@ -4,6 +4,7 @@ export interface StayQuery {
     checkIn: string;
     checkOut: string;
     guests: number;
+    children?: number;
 }
 
 export interface StayDetails extends StayQuery {

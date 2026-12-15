@@ -38,6 +38,7 @@ export interface StaffBookingRoom {
     position: number;
     roomNameSnapshot: string;
     guestCount: number | null;
+    childCount?: number | null;
     status: BookingStatus;
     assignedRoom: { id: number; number: string; floor: number } | null;
     checkedInAt: string | null;
@@ -46,6 +47,7 @@ export interface StaffBookingRoom {
 }
 export interface StaffBookingDetail extends StaffBooking {
     rooms?: StaffBookingRoom[];
+    childCount?: number;
     version: number;
     roomTypeId: number;
     assignedRoom: { id: number; number: string; floor: number } | null;
@@ -145,6 +147,11 @@ function groupRooms(value: unknown): boolean {
                         (Number.isInteger(unit.guestCount) &&
                             Number(unit.guestCount) >= 1 &&
                             Number(unit.guestCount) <= 20)) &&
+                    (unit.childCount === undefined ||
+                        unit.childCount === null ||
+                        (Number.isInteger(unit.childCount) &&
+                            Number(unit.childCount) >= 0 &&
+                            Number(unit.childCount) < Number(unit.guestCount))) &&
                     (unit.assignedRoom === null ||
                         (record(unit.assignedRoom) &&
                             Number.isSafeInteger(unit.assignedRoom.id) &&
@@ -162,6 +169,10 @@ function detail(value: unknown): value is StaffBookingDetail {
         summary(value) &&
         record(value) &&
         groupRooms(value.rooms) &&
+        (value.childCount === undefined ||
+            (Number.isInteger(value.childCount) &&
+                Number(value.childCount) >= 0 &&
+                Number(value.childCount) < value.guests)) &&
         typeof value.version === 'number' &&
         Number.isSafeInteger(value.version) &&
         value.version > 0 &&

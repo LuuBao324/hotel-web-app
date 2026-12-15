@@ -150,6 +150,7 @@ export function createStaffBookingsService(database: PrismaClient) {
                                     position: true,
                                     roomNameSnapshot: true,
                                     guestCount: true,
+                                    childCount: true,
                                     status: true,
                                     checkedInAt: true,
                                     checkedOutAt: true,
@@ -208,6 +209,9 @@ export function createStaffBookingsService(database: PrismaClient) {
                         ...details,
                         ...summary(booking),
                         ...(rooms.length > 1 ? { rooms } : {}),
+                        ...(rooms.length === 1 && rooms[0].childCount !== null
+                            ? { childCount: rooms[0].childCount }
+                            : {}),
                         roomSubtotalVnd: roomSubtotalVnd.toString(),
                         agreements: agreements.slice(0, 10).map((agreement) => ({
                             ...agreement,
