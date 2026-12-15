@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Filtered reservation CSV — implemented and verified locally.** Staff can download reference, arrival, departure, room, party size, status and total from all pages matching the applied filters. The browser downloaded a two-page fixture while the list displayed only the first page. Tests covered pagination, duplicate rows, permission loss and CSV escaping. Occupancy and finance reports remain planned.
+
 **Room comparison — implemented and verified locally.** Guests can compare two or three published room types from the catalogue. The browser check covered keyboard selection, the three-room limit, restoring the selection after reload, the scrollable table at 375px and opening the chosen room detail. Frontend build, tests and the screen contract passed.
 
 **Cart page and add-room flow — implemented and verified locally.** Navigation opens the cart with room cards, dated prices, totals and guest contact fields. Add room checks the new room's own party while keeping prior selections. Browser checks covered adding two rooms, changing the shared stay dates, rejecting a party that exceeded capacity, returning through the navigation cart and retaining in-memory contact details through the add-room flow.

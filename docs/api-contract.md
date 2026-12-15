@@ -192,18 +192,19 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 Route: `/staff/bookings`. Source: [StaffBookingsView.vue](../frontend/src/views/admin/StaffBookingsView.vue).
 
-| Feature                                                                  | Stories      | Backend operations or local behavior                                                                   |
-| ------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------ |
-| Create a walk-in or phone reservation in the two-step dialog             | US-24        | `searchAvailability`, `getBookingPolicy`, `createStaffBooking`, `listStaffBookings`, `getStaffBooking` |
-| Arrival/status/reference filters, paging and Overview                    | US-08        | `listStaffBookings`, `getStaffBooking`                                                                 |
-| Readable activity and accepted agreements                                | US-20        | `getStaffBooking`                                                                                      |
-| Eligible room cards, assign/move/remove                                  | US-09        | `listEligiblePhysicalRooms`, `applyStayOperation`                                                      |
-| Check in guest                                                           | US-10        | `applyStayOperation`                                                                                   |
-| Check out and early departure                                            | US-11        | `applyStayOperation`                                                                                   |
-| Mark no-show                                                             | US-12        | `applyStayOperation`                                                                                   |
-| Quote/review/confirm date changes                                        | US-13        | `quoteStayChange`, `acceptStayChange`                                                                  |
-| Policy preview and cancellation                                          | US-14        | `previewStaffCancellation`, `cancelStaffBooking`                                                       |
-| Overview/Operations/History, return to results and authoritative refresh | US-08, US-20 | `getStaffBooking`                                                                                      |
+| Feature                                                                  | Stories      | Backend operations or local behavior                                                                                                                                                         |
+| ------------------------------------------------------------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create a walk-in or phone reservation in the two-step dialog             | US-24        | `searchAvailability`, `getBookingPolicy`, `createStaffBooking`, `listStaffBookings`, `getStaffBooking`                                                                                       |
+| Arrival/status/reference filters, paging and Overview                    | US-08        | `listStaffBookings`, `getStaffBooking`                                                                                                                                                       |
+| Export filtered reservation CSV                                          | US-08        | `listStaffBookings` pages through the applied filters using the current staff session. CSV includes reference, dates, room, guests, status and total, without guest name or contact details. |
+| Readable activity and accepted agreements                                | US-20        | `getStaffBooking`                                                                                                                                                                            |
+| Eligible room cards, assign/move/remove                                  | US-09        | `listEligiblePhysicalRooms`, `applyStayOperation`                                                                                                                                            |
+| Check in guest                                                           | US-10        | `applyStayOperation`                                                                                                                                                                         |
+| Check out and early departure                                            | US-11        | `applyStayOperation`                                                                                                                                                                         |
+| Mark no-show                                                             | US-12        | `applyStayOperation`                                                                                                                                                                         |
+| Quote/review/confirm date changes                                        | US-13        | `quoteStayChange`, `acceptStayChange`                                                                                                                                                        |
+| Policy preview and cancellation                                          | US-14        | `previewStaffCancellation`, `cancelStaffBooking`                                                                                                                                             |
+| Overview/Operations/History, return to results and authoritative refresh | US-08, US-20 | `getStaffBooking`                                                                                                                                                                            |
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 

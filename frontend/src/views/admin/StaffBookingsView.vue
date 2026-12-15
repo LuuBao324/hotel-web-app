@@ -22,6 +22,7 @@ import {
 } from '../../services/staff-bookings';
 import type { BookingAction } from '../../services/booking-operations';
 import { formatDate, formatVnd, partyLabel } from '../../utils/stay';
+import { collectReservationExport, reservationCsv } from '../../utils/reservation-export';
 
 const session = useStaffSession();
 const router = useRouter();
@@ -109,6 +110,9 @@ async function afterPayment() {
 }
 const nextCursor = ref<string | null>(null);
 const busy = ref(false);
+const exporting = ref(false);
+const exportMessage = ref('');
+const exportError = ref('');
 const cancelling = ref(false);
 const cancellationSuccess = ref('');
 const loaded = ref(false);
@@ -173,6 +177,8 @@ async function load(more = false): Promise<void> {
     error.value = '';
     selected.value = null;
     if (!more) {
+        exportMessage.value = '';
+        exportError.value = '';
         bookings.value = [];
         nextCursor.value = null;
         loaded.value = false;
@@ -202,6 +208,47 @@ async function load(more = false): Promise<void> {
         if (alive && permitted.value) await failed(value);
     } finally {
         if (alive) busy.value = false;
+    }
+}
+async function exportReservations(): Promise<void> {
+    if (
+        exporting.value ||
+        busy.value ||
+        !applied.value ||
+        !bookings.value.length ||
+        !permitted.value
+    )
+        return;
+    const filters = { ...applied.value };
+    const canContinue = () => alive && permitted.value;
+    exporting.value = true;
+    exportMessage.value = '';
+    exportError.value = '';
+    try {
+        const rows = await collectReservationExport(
+            (cursor) =>
+                session.authorized((token) => staffBookingsApi.list(token, filters, cursor)),
+            canContinue,
+        );
+        if (!rows || !canContinue()) return;
+        if (!rows.length) {
+            exportMessage.value = 'No reservations match the applied filters now.';
+            return;
+        }
+        const file = new Blob(['\uFEFF', reservationCsv(rows)], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(file);
+        const download = document.createElement('a');
+        download.href = url;
+        download.download = `reservations-${filters.arrivalFrom}-to-${filters.arrivalTo}.csv`;
+        download.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        exportMessage.value = `${rows.length} ${rows.length === 1 ? 'reservation' : 'reservations'} exported.`;
+    } catch (failure) {
+        if (canContinue())
+            exportError.value =
+                failure instanceof Error ? failure.message : 'Export failed. Please try again.';
+    } finally {
+        if (alive) exporting.value = false;
     }
 }
 async function open(id: string): Promise<void> {
@@ -377,6 +424,18 @@ void load();
                                 }}</span
                             >
                         </header>
+                        <div v-if="loaded && bookings.length" class="reservation-export">
+                            <button
+                                type="button"
+                                class="button button-outline"
+                                :disabled="busy || exporting"
+                                @click="exportReservations"
+                            >
+                                {{ exporting ? 'Preparing CSV…' : 'Export filtered CSV' }}
+                            </button>
+                            <p v-if="exportMessage" role="status">{{ exportMessage }}</p>
+                            <p v-if="exportError" role="alert">{{ exportError }}</p>
+                        </div>
                         <p v-if="busy" role="status">Loading booking information…</p>
                         <p
                             v-else-if="loaded && !bookings.length"
@@ -808,6 +867,17 @@ void load();
 </template>
 
 <style scoped>
+.reservation-export {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+}
+.reservation-export .button {
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+}
 .booked-room-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;

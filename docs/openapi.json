@@ -2082,7 +2082,11 @@
                         }
                     }
                 ],
-                "x-ui-features": ["staff-bookings:browse", "staff-bookings:create"]
+                "x-ui-features": [
+                    "staff-bookings:browse",
+                    "staff-bookings:create",
+                    "staff-bookings:export"
+                ]
             },
             "post": {
                 "operationId": "createStaffBooking",
@@ -10018,6 +10022,12 @@
                     "id": "browse",
                     "label": "Arrival/status/reference filters, paging and Overview",
                     "operationIds": ["listStaffBookings", "getStaffBooking"],
+                    "userStories": ["US-08"]
+                },
+                {
+                    "id": "export",
+                    "label": "Export reservation metadata across all pages of the applied filters",
+                    "operationIds": ["listStaffBookings"],
                     "userStories": ["US-08"]
                 },
                 {
