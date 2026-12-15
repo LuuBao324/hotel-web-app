@@ -53,6 +53,7 @@ const form = reactive({
 const applied = ref<BookingFilters | null>(null);
 const bookings = ref<StaffBooking[]>([]);
 const selected = ref<StaffBookingDetail | null>(null);
+const activeRoom = ref<number | null>(null);
 const creating = ref(false);
 const createTrigger = ref<HTMLButtonElement | null>(null);
 const detailTab = ref<'overview' | 'operations' | 'payments' | 'history'>('overview');
@@ -209,6 +210,7 @@ async function open(id: string): Promise<void> {
     error.value = '';
     if (selected.value?.id !== id) {
         detailTab.value = 'overview';
+        activeRoom.value = null;
         cancellationSuccess.value = '';
     }
     selected.value = null;
@@ -570,17 +572,69 @@ void load();
                                 for the attempt status.
                             </p>
                             <template v-else-if="selected.rooms">
-                                <StaffBookingOperations
+                                <section
+                                    v-if="selected.rooms.length > 1"
+                                    aria-labelledby="booked-rooms-title"
+                                >
+                                    <h3 id="booked-rooms-title">Booked rooms</h3>
+                                    <button
+                                        v-for="unit in selected.rooms"
+                                        :key="unit.position"
+                                        type="button"
+                                        class="booked-room-row"
+                                        :aria-expanded="activeRoom === unit.position"
+                                        :aria-controls="`booked-room-${unit.position}`"
+                                        :disabled="busy || cancelling"
+                                        @click="
+                                            activeRoom =
+                                                activeRoom === unit.position ? null : unit.position
+                                        "
+                                    >
+                                        <span
+                                            ><strong
+                                                >Room {{ unit.position }} ·
+                                                {{ unit.roomNameSnapshot }}</strong
+                                            >
+                                            <small
+                                                >{{
+                                                    unit.assignedRoom
+                                                        ? `Assigned to ${unit.assignedRoom.number}`
+                                                        : 'Unassigned'
+                                                }}{{
+                                                    unit.guestCount
+                                                        ? ` · ${unit.guestCount} ${unit.guestCount === 1 ? 'guest' : 'guests'}`
+                                                        : ''
+                                                }}</small
+                                            >
+                                        </span>
+                                        <span
+                                            class="booking-state"
+                                            :class="`booking-state-${unit.status.toLowerCase()}`"
+                                            >{{ bookingStatusLabel(unit.status) }}</span
+                                        >
+                                        <StaffIcon
+                                            :name="activeRoom === unit.position ? 'more' : 'next'"
+                                        />
+                                    </button>
+                                </section>
+                                <div
                                     v-for="unit in selected.rooms"
                                     :key="`${selected.id}-${selected.version}-${unit.position}`"
-                                    :booking="{ ...selected, ...unit }"
-                                    :room-position="unit.position"
-                                    :guest-count="unit.guestCount"
-                                    :disabled="cancelling || busy"
-                                    @busy="cancelling = $event"
-                                    @reload="open(selected.id)"
-                                    @completed="afterOperation"
-                                />
+                                    v-show="
+                                        selected.rooms.length === 1 || activeRoom === unit.position
+                                    "
+                                    :id="`booked-room-${unit.position}`"
+                                >
+                                    <StaffBookingOperations
+                                        :booking="{ ...selected, ...unit }"
+                                        :room-position="unit.position"
+                                        :guest-count="unit.guestCount"
+                                        :disabled="cancelling || busy"
+                                        @busy="cancelling = $event"
+                                        @reload="open(selected.id)"
+                                        @completed="afterOperation"
+                                    />
+                                </div>
                             </template>
                             <StaffBookingOperations
                                 v-else
@@ -747,6 +801,33 @@ void load();
 </template>
 
 <style scoped>
+.booked-room-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 0.5rem 0.55rem;
+    border-bottom: 1px solid var(--line);
+    text-align: start;
+    cursor: pointer;
+}
+.booked-room-row:is(:hover, [aria-expanded='true']) {
+    background: #f0f2e9;
+}
+.booked-room-row strong,
+.booked-room-row small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+.booked-room-row small {
+    color: var(--muted);
+}
+.booked-room-row .booking-state {
+    font-size: 0.7rem;
+    padding-inline: 0.5rem;
+}
 .reservations-heading {
     display: flex;
     align-items: center;

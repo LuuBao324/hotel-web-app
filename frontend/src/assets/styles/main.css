@@ -4457,7 +4457,7 @@ em {
     ) {
     background-color: var(--paper);
 }
-@media (min-width: 1200px) {
+@media (min-width: 960px) {
     .staff-workspace {
         display: grid;
         grid-template-columns: 13rem minmax(0, 1fr);
@@ -4470,6 +4470,11 @@ em {
     }
     .staff-workspace .staff-navigation {
         grid-area: nav;
+        position: sticky;
+        top: 0;
+        align-self: start;
+        min-height: calc(100dvh - 76px);
+        max-height: 100dvh;
         flex-direction: column;
         gap: 4px;
         align-items: stretch;
@@ -4482,6 +4487,7 @@ em {
         min-height: 46px;
         border: 0;
         border-radius: 6px;
+        white-space: normal;
     }
     .staff-workspace .staff-navigation :is(.router-link-exact-active, .is-current-section) {
         background: var(--olive);
