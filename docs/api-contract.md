@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The current contract has **75 HTTP operations on 66 paths**, **75 reusable schemas**, **20 routed Vue screens**, public widgets and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **75 HTTP operations on 66 paths**, **75 reusable schemas**, **22 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -56,7 +56,11 @@ Home search opens the first room-selection result with dates and party in the UR
 
 ### room-cart
 
-The public navigation cart refreshes availability and estimated subtotals through `searchAvailability`. Guests can change eligible room types or remove rooms directly in the popup, then resume selection or continue to checkout (US-02, US-03). The cart stores one stay draft per tab and shares it with the full room selection screen. Checkout still validates inventory and prices.
+Route: `/cart`. The navigation cart opens the cart and checkout page. Guests see each selected room with occupancy and dated rates, edit or remove rooms, enter contact details and review the total. The app refreshes the quote and policy in the background. Checkout validates inventory and prices.
+
+### add-room
+
+Route: `/cart/add-room`. Guests enter adults and children for the next room and can change the dates shared by all rooms. `searchAvailability` validates the proposed group stay. The cart changes only when guests choose an eligible room that fits alongside every existing selection. One booking supports up to four rooms, with the same stay dates.
 
 ### stay-search
 

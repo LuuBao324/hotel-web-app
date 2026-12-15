@@ -10,13 +10,19 @@ const props = defineProps<{
     loading?: boolean;
     compact?: boolean;
 }>();
-const emit = defineEmits<{ search: [query: StayQuery, roomCount: number] }>();
+const emit = defineEmits<{
+    search: [query: StayQuery, roomCount: number];
+    criteriaChange: [];
+}>();
 const form = reactive<StayQuery>({ ...(props.initial ?? defaultStay()) });
 const children = ref(form.children ?? 0);
 const adults = ref(form.guests - children.value);
 const roomCount = ref(props.initialRoomCount ?? 1);
 const error = ref('');
 const errorId = useId();
+watch([() => form.checkIn, () => form.checkOut, adults, children, roomCount], () => {
+    emit('criteriaChange');
+});
 watch(
     () => props.initialRoomCount,
     (value) => {

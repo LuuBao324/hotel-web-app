@@ -20,8 +20,11 @@ import {
 } from '../../services/booking-attempt';
 import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
 import {
+    cartPageLocation,
     optionsForRoomSlot,
     roomCartKey,
+    roomCartLocation,
+    roomParties,
     validRoomSelection,
     type ChosenRoom,
 } from '../../utils/room-selection';
@@ -48,11 +51,19 @@ const paymentChoice = ref<'HOTEL' | 'ONLINE_SANDBOX'>('HOTEL');
 
 const route = useRoute();
 const router = useRouter();
-const stay = computed(() => stayFromQuery(route.query));
+const cart = useRoomCartStore();
+const cartPage = computed(() => route.name === 'room-cart');
+const stay = computed(
+    () => stayFromQuery(route.query) ?? (cartPage.value ? cart.draft?.stay : null) ?? null,
+);
+const savedContact = cart.contact?.owner === props.profile?.id ? cart.contact : undefined;
 const guest = reactive({
-    name: props.profile?.name ?? '',
-    email: props.profile?.email ?? '',
-    phone: props.profile?.phone ?? '',
+    name: savedContact?.name ?? props.profile?.name ?? '',
+    email: props.profile?.email ?? savedContact?.email ?? '',
+    phone: savedContact?.phone ?? props.profile?.phone ?? '',
+});
+watch(guest, () => {
+    cart.contact = { owner: props.profile?.id, ...guest };
 });
 const accepted = ref(false);
 const loading = ref(false);
@@ -61,11 +72,16 @@ const error = ref('');
 const loadError = ref('');
 const storageError = ref(false);
 const room = ref<AvailableRoom | null>(null);
-const group = computed(() => route.params.id === 'group');
-const roomCount = computed(() => roomCountFromQuery(route.query.rooms, 2));
-const preferredRoomId = computed(() => roomTypeIdFromQuery(route.query.preferredRoom));
+const group = computed(() => cartPage.value || route.params.id === 'group');
+const roomCount = computed(() =>
+    roomCountFromQuery(route.query.rooms, cartPage.value ? (cart.draft?.roomCount ?? 1) : 2),
+);
+const preferredRoomId = computed(
+    () =>
+        roomTypeIdFromQuery(route.query.preferredRoom) ??
+        (cartPage.value && !route.query.rooms ? (cart.draft?.preferredRoomId ?? null) : null),
+);
 const groupOptions = ref<AvailableRoom[]>([]);
-const cart = useRoomCartStore();
 const cartStay = computed(
     () =>
         stay.value && {
@@ -88,32 +104,29 @@ const editingSlot = computed(() => {
     const index = match ? Number(match[1]) - 1 : -1;
     return index < roomCount.value && index <= chosen.value.length ? index : -1;
 });
-const checkout = computed(() => route.query.view === 'checkout' && groupReady.value);
+const checkout = computed(() => editingSlot.value < 0 && groupReady.value);
 const roomGuestCount = ref(1);
 const sortRooms = ref<'recommended' | 'price' | 'capacity'>('recommended');
 const priceLimit = ref('');
 const showSearchFilters = window.matchMedia('(min-width: 900px)').matches;
-const selectedRooms = computed(() => {
-    let remainingChildren = stay.value?.children;
-    return chosen.value.flatMap((selection) => {
+const quotedRooms = computed(() =>
+    roomParties(chosen.value, stay.value?.children).map((selection) => {
         const entry = groupOptions.value.find(
             (option) => option.roomType.id === selection.roomTypeId,
         );
-        if (!entry) return [];
-        const children =
-            remainingChildren === undefined
-                ? undefined
-                : Math.min(remainingChildren, selection.guests - 1);
-        if (children !== undefined && remainingChildren !== undefined)
-            remainingChildren -= children;
-        return [{ entry, guests: selection.guests, children }];
-    });
-});
+        return entry ? { entry, guests: selection.guests, children: selection.children } : null;
+    }),
+);
+const selectedRooms = computed(() => quotedRooms.value.filter((room) => room !== null));
 const selectedCount = computed(() => selectedRooms.value.length);
 const groupReady = computed(
     () =>
         selectedCount.value === roomCount.value &&
+        currentCart.value !== null &&
+        validRoomSelection(groupOptions.value, currentCart.value).length === roomCount.value &&
         (stay.value?.guests ?? 0) - (stay.value?.children ?? 0) >= roomCount.value &&
+        selectedRooms.value.reduce((sum, room) => sum + (room.children ?? 0), 0) ===
+            (stay.value?.children ?? 0) &&
         chosen.value.reduce((sum, selection) => sum + selection.guests, 0) === stay.value?.guests,
 );
 const groupName = computed(() =>
@@ -159,16 +172,44 @@ function optionsForSlot(previous: ChosenRoom[], guests: number): AvailableRoom[]
 function applySelection(proposed: ChosenRoom[]): void {
     if (!cartStay.value) return;
     const draft = { ...cartStay.value, rooms: proposed };
-    const rooms = validRoomSelection(groupOptions.value, draft);
-    if (rooms.length || currentCart.value) cart.save({ ...draft, rooms });
+    cart.save(draft);
 }
 function setView(view?: string) {
+    if (!view || view === 'checkout') return router.push(cartPageLocation(currentCart.value));
+    if (cartPage.value && currentCart.value)
+        return router.push(roomCartLocation(currentCart.value, view));
     const { view: _previous, ...query } = route.query;
     return router.push({
         name: 'booking',
         params: { id: 'group' },
         query: { ...query, ...(view ? { view } : {}) },
     });
+}
+function removeCartRoom(position: number) {
+    const draft = currentCart.value;
+    if (!draft || cart.locked) return;
+    const rooms = roomParties(draft.rooms, draft.stay.children).filter(
+        (_, index) => index !== position,
+    );
+    const next = rooms.length
+        ? {
+              ...draft,
+              rooms,
+              roomCount: rooms.length,
+              preferredRoomId: null,
+              stay: {
+                  ...draft.stay,
+                  guests: rooms.reduce((sum, room) => sum + room.guests, 0),
+                  ...(draft.stay.children === undefined
+                      ? {}
+                      : {
+                            children: rooms.reduce((sum, room) => sum + (room.children ?? 0), 0),
+                        }),
+              },
+          }
+        : null;
+    cart.save(next);
+    void router.replace(cartPageLocation(next));
 }
 watch(
     [editingSlot, chosen],
@@ -257,10 +298,10 @@ function restoreSavedBooking(): void {
             saved.summary.roomTypeId === roomId.value &&
             (saved.summary.roomCount === undefined ||
                 saved.summary.roomCount === (group.value ? roomCount.value : 1)) &&
-            saved.summary.checkIn === route.query.checkIn &&
-            saved.summary.checkOut === route.query.checkOut &&
-            String(saved.summary.guests) === route.query.guests &&
-            stayQueryParams(saved.summary).children === route.query.children
+            saved.summary.checkIn === stay.value?.checkIn &&
+            saved.summary.checkOut === stay.value?.checkOut &&
+            saved.summary.guests === stay.value?.guests &&
+            saved.summary.children === stay.value?.children
         ) {
             receipt.value = saved.receipt;
             confirmedStay.value = saved.summary;
@@ -284,6 +325,7 @@ function deadline(value: string): string {
 
 async function loadReview(): Promise<void> {
     active?.abort();
+    if (cartPage.value && !stay.value && receipt.value) return;
     restoreSavedBooking();
     loading.value = false;
     room.value = null;
@@ -296,11 +338,11 @@ async function loadReview(): Promise<void> {
     if (pending.value) {
         const original = pending.value.input;
         if (
-            route.params.id !== (original.rooms ? 'group' : String(original.roomTypeId)) ||
-            route.query.checkIn !== original.checkIn ||
-            route.query.checkOut !== original.checkOut ||
-            route.query.guests !== String(original.guests) ||
-            route.query.children !== stayQueryParams(original).children ||
+            (original.rooms ? !group.value : route.params.id !== String(original.roomTypeId)) ||
+            stay.value?.checkIn !== original.checkIn ||
+            stay.value?.checkOut !== original.checkOut ||
+            stay.value?.guests !== original.guests ||
+            stay.value?.children !== original.children ||
             (original.rooms &&
                 roomCount.value !== original.rooms.reduce((sum, room) => sum + room.quantity, 0))
         ) {
@@ -343,16 +385,21 @@ async function loadReview(): Promise<void> {
             const preferred = availability.data.find(
                 ({ roomType }) => roomType.id === preferredRoomId.value,
             );
-            let proposed = chosen.value;
             if (!currentCart.value && preferred) {
-                proposed = [];
+                const proposed: ChosenRoom[] = [];
                 for (let position = 0; position < roomCount.value; position++)
                     proposed.push({
                         roomTypeId: preferred.roomType.id,
                         guests: guestCountForSlot(proposed),
                     });
+                if (cartStay.value) {
+                    const rooms = validRoomSelection(groupOptions.value, {
+                        ...cartStay.value,
+                        rooms: proposed,
+                    });
+                    if (rooms.length) applySelection(rooms);
+                }
             }
-            applySelection(proposed);
             if (editingSlot.value >= 0) {
                 const position = editingSlot.value;
                 roomGuestCount.value =
@@ -607,13 +654,13 @@ function startAnotherStay(): void {
                     <span aria-hidden="true">/</span>
                 </template>
                 <span aria-current="page">{{
-                    editingSlot >= 0 ? 'Room results' : 'Review and reserve'
+                    editingSlot >= 0 ? 'Room results' : group ? 'Room cart' : 'Review and reserve'
                 }}</span>
             </nav>
             <header class="checkout-heading" :class="{ 'room-results-heading': editingSlot >= 0 }">
                 <h1>
                     {{
-                        group && !pending && !checkout
+                        group && !pending
                             ? editingSlot < 0
                                 ? 'Your room cart'
                                 : 'Available rooms'
@@ -627,12 +674,12 @@ function startAnotherStay(): void {
             <div v-if="!pending && (!stay || (!group && roomId === null))" class="empty-state">
                 <h2>Let’s choose your stay first.</h2>
                 <p>Select a room and valid dates before making a reservation.</p>
-                <RouterLink class="button button-dark" :to="{ name: 'home', hash: '#plan-stay' }"
+                <RouterLink class="button button-dark" :to="{ name: 'stay-search' }"
                     >Find your stay</RouterLink
                 >
             </div>
             <StaySearchForm
-                v-if="group && !pending && (editingSlot < 0 || !stay || !groupOptions.length)"
+                v-if="group && !pending && editingSlot >= 0 && !groupOptions.length"
                 class="checkout-stay-search"
                 :initial="stay ?? defaultStay()"
                 :initial-room-count="roomCount"
@@ -651,7 +698,9 @@ function startAnotherStay(): void {
             <div
                 v-else-if="
                     !pending &&
-                    (group ? groupOptions.length === 0 : roomId !== null && !room) &&
+                    (group
+                        ? groupOptions.length === 0 && !chosen.length
+                        : roomId !== null && !room) &&
                     stay
                 "
                 class="empty-state"
@@ -668,7 +717,7 @@ function startAnotherStay(): void {
                 </p>
                 <RouterLink
                     class="button button-dark"
-                    :to="{ name: 'home', query: route.query, hash: '#rooms' }"
+                    :to="{ name: 'stay-search', query: route.query }"
                     >Explore available rooms</RouterLink
                 >
             </div>
@@ -809,7 +858,7 @@ function startAnotherStay(): void {
                 </template>
                 <template v-else>
                     <p>
-                        {{ selectedCount }} of {{ roomCount }} rooms selected ·
+                        {{ chosen.length }} of {{ roomCount }} rooms selected ·
                         {{ partyLabel(stay.guests, stay.children) }}
                     </p>
                     <p
@@ -819,46 +868,64 @@ function startAnotherStay(): void {
                     >
                         Change your party so each room has at least one adult.
                     </p>
+                    <p
+                        v-if="chosen.length === roomCount && !groupReady"
+                        class="form-error"
+                        role="status"
+                    >
+                        Review your room choices to continue. Availability or guest capacity has
+                        changed.
+                    </p>
                     <ol class="room-cart">
                         <li v-for="position in roomCount" :key="position">
                             <div>
                                 <h2>Room {{ position }}</h2>
-                                <p v-if="selectedRooms[position - 1]">
-                                    {{ selectedRooms[position - 1].entry.roomType.name }} ·
+                                <p v-if="quotedRooms[position - 1]">
+                                    {{ quotedRooms[position - 1]?.entry.roomType.name }} ·
                                     {{
                                         partyLabel(
-                                            selectedRooms[position - 1].guests,
-                                            selectedRooms[position - 1].children,
+                                            quotedRooms[position - 1]?.guests ?? 0,
+                                            quotedRooms[position - 1]?.children,
                                         )
                                     }}
                                 </p>
-                                <p v-if="selectedRooms[position - 1]">
-                                    {{ formatVnd(selectedRooms[position - 1].entry.roomSubtotal) }}
+                                <p v-if="quotedRooms[position - 1]">
+                                    {{
+                                        formatVnd(
+                                            quotedRooms[position - 1]?.entry.roomSubtotal ?? 0,
+                                        )
+                                    }}
                                     VND
                                 </p>
+                                <p v-else-if="chosen[position - 1]">
+                                    This room is no longer available.
+                                </p>
                             </div>
-                            <button
-                                type="button"
-                                class="button button-outline"
-                                :disabled="position > selectedCount + 1"
-                                @click="setView('room-' + position)"
-                            >
-                                {{ selectedRooms[position - 1] ? 'Change room' : 'Choose room' }}
-                            </button>
+                            <div class="cart-room-actions">
+                                <button
+                                    type="button"
+                                    class="button button-outline"
+                                    :disabled="position > chosen.length + 1"
+                                    @click="setView('room-' + position)"
+                                >
+                                    {{ chosen[position - 1] ? 'Change room' : 'Choose room' }}
+                                </button>
+                                <button
+                                    v-if="chosen[position - 1]"
+                                    type="button"
+                                    class="button button-outline"
+                                    :aria-label="`Remove room ${position}`"
+                                    @click="removeCartRoom(position - 1)"
+                                >
+                                    Remove
+                                </button>
+                            </div>
                         </li>
                     </ol>
                     <div class="stay-total">
                         <span>{{ groupReady ? 'Order total' : 'Selected rooms subtotal' }}</span>
                         <strong>{{ money(summaryTotal) }} <small>VND</small></strong>
                     </div>
-                    <button
-                        type="button"
-                        class="button button-dark"
-                        :disabled="!groupReady"
-                        @click="setView('checkout')"
-                    >
-                        Continue to checkout
-                    </button>
                 </template>
             </section>
             <div v-else-if="pending || (stay && (checkout || room))" class="checkout-layout">
@@ -906,21 +973,69 @@ function startAnotherStay(): void {
                                 <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
                             </div>
                         </dl>
-                        <dl
+                        <ol
                             v-if="group && !pending && selectedRooms.length"
-                            class="nightly-breakdown"
+                            class="cart-room-cards"
                         >
-                            <div
+                            <li
                                 v-for="({ entry, guests, children }, index) in selectedRooms"
                                 :key="index"
                             >
-                                <dt>
-                                    Room {{ index + 1 }} · {{ entry.roomType.name }} ·
-                                    {{ partyLabel(guests, children) }}
-                                </dt>
-                                <dd>{{ formatVnd(entry.roomSubtotal) }} VND</dd>
-                            </div>
-                        </dl>
+                                <img
+                                    :src="roomImage(entry.roomType.name).src"
+                                    alt=""
+                                    width="144"
+                                    height="108"
+                                    loading="lazy"
+                                />
+                                <div>
+                                    <h3>Room {{ index + 1 }} · {{ entry.roomType.name }}</h3>
+                                    <p>{{ partyLabel(guests, children) }}</p>
+                                    <details>
+                                        <summary>Nightly rates</summary>
+                                        <dl class="nightly-breakdown">
+                                            <div
+                                                v-for="night in entry.nightlyRates"
+                                                :key="night.date"
+                                            >
+                                                <dt>{{ formatDate(night.date) }}</dt>
+                                                <dd>{{ formatVnd(night.pricePerNight) }} VND</dd>
+                                            </div>
+                                        </dl>
+                                    </details>
+                                    <strong>{{ formatVnd(entry.roomSubtotal) }} VND</strong>
+                                </div>
+                                <div class="cart-room-actions">
+                                    <button
+                                        type="button"
+                                        class="button button-outline"
+                                        @click="setView('room-' + (index + 1))"
+                                    >
+                                        Change room
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="button button-outline"
+                                        :aria-label="`Remove room ${index + 1}`"
+                                        @click="removeCartRoom(index)"
+                                    >
+                                        Remove
+                                    </button>
+                                </div>
+                            </li>
+                        </ol>
+                        <RouterLink
+                            v-if="
+                                group &&
+                                groupReady &&
+                                !pending &&
+                                roomCount < 4 &&
+                                (stay?.guests ?? 20) < 20
+                            "
+                            class="button button-outline add-room-action"
+                            :to="{ name: 'add-room' }"
+                            >Add room</RouterLink
+                        >
                         <div class="stay-total">
                             <span>{{
                                 group && !pending && !groupReady
@@ -967,14 +1082,6 @@ function startAnotherStay(): void {
                         </button>
                     </template>
                     <form v-else @submit.prevent="confirmBooking">
-                        <button
-                            v-if="group"
-                            type="button"
-                            class="button button-outline"
-                            @click="setView()"
-                        >
-                            Back to your cart
-                        </button>
                         <p class="eyebrow">THE PERSON WE’LL WELCOME</p>
                         <h2>Your details.</h2>
                         <p>Enter the lead guest’s contact details. All fields are required.</p>
@@ -1069,6 +1176,53 @@ function startAnotherStay(): void {
 <style scoped>
 .checkout-signin {
     margin-block: 0.75rem;
+}
+.cart-room-cards {
+    display: grid;
+    gap: 0.75rem;
+    margin-block: 1rem;
+    padding: 0;
+    list-style: none;
+}
+.cart-room-cards li {
+    display: grid;
+    grid-template-columns: minmax(3.75rem, 5rem) minmax(0, 1fr);
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+}
+.cart-room-cards img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 0.4rem;
+}
+.cart-room-cards h3 {
+    font-size: 1.18rem;
+}
+.cart-room-cards summary {
+    cursor: pointer;
+    padding-block: 0.35rem;
+}
+.cart-room-cards strong {
+    display: block;
+    margin-top: 0.25rem;
+}
+.cart-room-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.cart-room-actions .button {
+    min-height: 44px;
+    padding: 0.45rem 0.75rem;
+}
+.add-room-action {
+    width: 100%;
+    margin-block: 0.25rem 0.75rem;
 }
 .confirmation-actions {
     display: flex;

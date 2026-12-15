@@ -65,14 +65,10 @@ const groupLink = computed(() => ({
         rooms: String(roomCount.value),
     },
 }));
-const reserveLink = computed(() =>
-    roomCount.value > 1
-        ? {
-              ...groupLink.value,
-              query: { ...groupLink.value.query, preferredRoom: String(roomId.value) },
-          }
-        : { name: 'booking', params: { id: String(roomId.value) }, query: groupLink.value.query },
-);
+const reserveLink = computed(() => ({
+    name: 'room-cart',
+    query: { ...groupLink.value.query, preferredRoom: String(roomId.value) },
+}));
 const compareLink = computed(
     () =>
         resultsLink.value ??

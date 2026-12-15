@@ -420,6 +420,7 @@
                 "x-ui-features": [
                     "home:search",
                     "room-cart:review",
+                    "add-room:search",
                     "room-detail:dates",
                     "checkout:review",
                     "staff-bookings:create"
@@ -487,7 +488,12 @@
                         }
                     }
                 ],
-                "x-ui-features": ["checkout:review", "staff-bookings:create", "room-detail:dates"]
+                "x-ui-features": [
+                    "checkout:review",
+                    "room-cart:review",
+                    "staff-bookings:create",
+                    "room-detail:dates"
+                ]
             }
         },
         "/bookings": {
@@ -583,7 +589,7 @@
                         "description": "Persist one UUID for the same submission; a different payload with this key returns 409."
                     }
                 ],
-                "x-ui-features": ["checkout:confirm"]
+                "x-ui-features": ["checkout:confirm", "room-cart:confirm"]
             }
         },
         "/staff/auth/login": {
@@ -5437,6 +5443,7 @@
                     "guest-sign-in:google",
                     "guest-profile:contact",
                     "checkout:guest-account",
+                    "room-cart:confirm",
                     "owned-stay:guest-account"
                 ]
             }
@@ -6348,7 +6355,7 @@
                 "x-user-stories": ["US-22"],
                 "x-roles": [],
                 "x-web-origin-required": false,
-                "x-ui-features": ["checkout:confirm", "payment-result:return"]
+                "x-ui-features": ["checkout:confirm", "room-cart:confirm", "payment-result:return"]
             }
         }
     },
@@ -9587,22 +9594,43 @@
     "x-ui-screens": [
         {
             "id": "room-cart",
-            "kind": "widget",
-            "source": "frontend/src/components/layout/RoomCart.vue",
+            "kind": "screen",
+            "route": "/cart",
+            "source": "frontend/src/views/public/BookingView.vue",
             "features": [
                 {
                     "id": "review",
                     "label": "Refresh room cart rates and available room types",
-                    "operationIds": ["searchAvailability"],
+                    "operationIds": ["searchAvailability", "getBookingPolicy"],
                     "userStories": ["US-02"]
                 },
                 {
                     "id": "edit",
-                    "label": "Change or remove selected rooms and continue to checkout",
+                    "label": "Change or remove selected rooms and add another room",
                     "operationIds": [],
                     "localOnly": true,
-                    "localBehavior": "The header cart shares the same tab-scoped draft as room selection. Checkout revalidates room availability and price.",
+                    "localBehavior": "The cart shares the same tab-scoped draft as room selection. Each card shows dates, party, nightly rates and subtotal. The total appears below the room cards.",
                     "userStories": ["US-02", "US-03"]
+                },
+                {
+                    "id": "confirm",
+                    "label": "Enter guest details and confirm the reservation from the cart",
+                    "operationIds": ["guestSession", "createBooking", "getVnpayCheckoutStatus"],
+                    "userStories": ["US-03", "US-23"]
+                }
+            ]
+        },
+        {
+            "id": "add-room",
+            "kind": "screen",
+            "route": "/cart/add-room",
+            "source": "frontend/src/views/public/AddRoomView.vue",
+            "features": [
+                {
+                    "id": "search",
+                    "label": "Search for one more room with its own adults and children",
+                    "operationIds": ["searchAvailability"],
+                    "userStories": ["US-02"]
                 }
             ]
         },

@@ -156,7 +156,7 @@ onMounted(load);
 </script>
 <template>
     <BookingView
-        v-if="session && route.name === 'booking'"
+        v-if="session && (route.name === 'booking' || route.name === 'room-cart')"
         :key="session.guest?.id ?? 'anonymous'"
         :profile="session.guest"
         :online-enabled="session.onlineEnabled"
@@ -213,7 +213,10 @@ onMounted(load);
                     >Find a booking by email</RouterLink
                 >
                 <RouterLink
-                    v-if="guestReturnPath(route.query.next).startsWith('/reserve/')"
+                    v-if="
+                        guestReturnPath(route.query.next).startsWith('/reserve/') ||
+                        guestReturnPath(route.query.next).split('?')[0] === '/cart'
+                    "
                     class="button button-outline sign-in-action"
                     :to="guestReturnPath(route.query.next)"
                     >Continue as guest</RouterLink
@@ -233,7 +236,15 @@ onMounted(load);
     </main>
     <main v-else id="main-content" class="manage-page page-width">
         <header class="manage-heading">
-            <h1>{{ route.name === 'booking' ? 'Reserve your stay' : 'My reservations' }}</h1>
+            <h1>
+                {{
+                    route.name === 'room-cart'
+                        ? 'Your room cart'
+                        : route.name === 'booking'
+                          ? 'Reserve your stay'
+                          : 'My reservations'
+                }}
+            </h1>
         </header>
         <section class="manage-panel">
             <p v-if="error" role="alert">

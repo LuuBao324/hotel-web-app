@@ -87,6 +87,12 @@ export const router = createRouter({
             meta: { staffArea: true, requiresStaff: true },
         },
         { path: '/reserve/:id', name: 'booking', component: GuestAccountView },
+        { path: '/cart', name: 'room-cart', component: GuestAccountView },
+        {
+            path: '/cart/add-room',
+            name: 'add-room',
+            component: () => import('../views/public/AddRoomView.vue'),
+        },
         {
             path: '/stay',
             name: 'stay-search',

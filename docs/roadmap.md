@@ -1,10 +1,12 @@
 # Delivery Roadmap
 
+**Cart page and add-room flow — implemented and verified locally.** Navigation opens the cart with room cards, dated prices, totals and guest contact fields. Add room checks the new room's own party while keeping prior selections. Browser checks covered adding two rooms, changing the shared stay dates, rejecting a party that exceeded capacity, returning through the navigation cart and retaining in-memory contact details through the add-room flow.
+
 **Resume pending checkout from My reservations — implemented and verified locally.** Owner-only HTTP tests covered reopening the original sandbox attempt, expired holds, provider review, untrusted origins and other accounts. A mobile browser fixture covered a hold expiring when clicked and a new search with the original dates, room count and party. No migration or live payment is required to verify this increment.
 
 **VNPAY checkout return — implemented and verified with local fixtures.** Successful returns show same-tab confirmation details and link to the owned reservation or email lookup. Failed and expired returns offer a new search with the prior valid stay criteria. Browser fixtures covered successful and expired returns. No live provider transaction was run.
 
-**Navigation cart — implemented and verified locally.** The public header cart supports room-type changes, removal, live estimates and checkout. A 375px browser check covered keyboard opening, Escape and focus return, changes from the hotel guide, persistence on reload and the correct room types at checkout. Frontend build, tests and the screen contract passed.
+**Navigation cart — implemented.** The public header shows the selected room count and links directly to the cart page. The cart and room selection share a tab-scoped draft.
 
 **Guest profile — implemented and verified locally.** Guests can update their contact defaults from My reservations. The existing guest account fields require no migration. PostgreSQL integration tests covered authorized updates, validation, origin and session enforcement, and preservation of existing booking contacts. A browser fixture verified save, reload and prefilling checkout.
 

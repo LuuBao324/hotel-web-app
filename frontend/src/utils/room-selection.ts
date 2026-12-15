@@ -5,6 +5,7 @@ import { stayFromQuery, staySearchParams } from './stay.ts';
 export interface ChosenRoom {
     roomTypeId: number;
     guests: number;
+    children?: number;
 }
 
 function isChosenRoom(value: unknown): value is ChosenRoom {
@@ -16,7 +17,12 @@ function isChosenRoom(value: unknown): value is ChosenRoom {
         typeof value.guests === 'number' &&
         Number.isInteger(value.guests) &&
         value.guests >= 1 &&
-        value.guests <= 20
+        value.guests <= 20 &&
+        (value.children === undefined ||
+            (typeof value.children === 'number' &&
+                Number.isInteger(value.children) &&
+                value.children >= 0 &&
+                value.children < value.guests))
     );
 }
 
@@ -82,7 +88,7 @@ export function saveRoomCart(draft: RoomCartDraft | null): void {
     }
 }
 
-export function roomCartLocation(draft: CartStay, view: string) {
+export function roomCartLocation(draft: CartStay, view?: string) {
     return {
         name: 'booking',
         params: { id: 'group' },
@@ -91,8 +97,46 @@ export function roomCartLocation(draft: CartStay, view: string) {
             ...(draft.preferredRoomId === null
                 ? {}
                 : { preferredRoom: String(draft.preferredRoomId) }),
-            view,
+            ...(view ? { view } : {}),
         },
+    };
+}
+
+export function cartPageLocation(draft?: CartStay | null) {
+    return { name: 'room-cart', query: draft ? roomCartLocation(draft).query : {} };
+}
+
+export function roomParties(rooms: ChosenRoom[], children: number | undefined): ChosenRoom[] {
+    if (children === undefined) return rooms;
+    let remaining = Math.max(
+        0,
+        children - rooms.reduce((sum, room) => sum + (room.children ?? 0), 0),
+    );
+    return rooms.map((room) => {
+        if (room.children !== undefined) return room;
+        const assigned = Math.min(remaining, room.guests - 1);
+        remaining -= assigned;
+        return { ...room, children: assigned };
+    });
+}
+
+export function planExtraRoom(draft: RoomCartDraft, roomStay: StayQuery): RoomCartDraft | null {
+    if (
+        draft.rooms.length !== draft.roomCount ||
+        draft.roomCount >= 4 ||
+        draft.stay.guests + roomStay.guests > 20
+    )
+        return null;
+    return {
+        stay: {
+            checkIn: roomStay.checkIn,
+            checkOut: roomStay.checkOut,
+            guests: draft.stay.guests + roomStay.guests,
+            children: (draft.stay.children ?? 0) + (roomStay.children ?? 0),
+        },
+        preferredRoomId: null,
+        roomCount: draft.roomCount + 1,
+        rooms: roomParties(draft.rooms, draft.stay.children ?? 0),
     };
 }
 

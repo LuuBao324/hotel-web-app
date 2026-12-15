@@ -6,6 +6,8 @@ import {
     roomCartLocation,
     saveRoomCart,
     validRoomSelection,
+    planExtraRoom,
+    roomParties,
 } from '../src/utils/room-selection.ts';
 import { defaultStay } from '../src/utils/stay.ts';
 
@@ -15,6 +17,27 @@ function room(id, capacity, stock) {
         availableRooms: stock,
     };
 }
+
+test('adding a room preserves existing guest assignments and validates the whole stay', () => {
+    const original = {
+        stay: { ...defaultStay(), guests: 3, children: 1 },
+        roomCount: 1,
+        preferredRoomId: null,
+        rooms: [{ roomTypeId: 1, guests: 3 }],
+    };
+    const newRoom = { ...defaultStay(), checkOut: '2027-01-01', guests: 2, children: 1 };
+    const plan = planExtraRoom(original, newRoom);
+    assert.equal(plan.roomCount, 2);
+    assert.equal(plan.stay.checkOut, newRoom.checkOut);
+    assert.equal(plan.stay.guests, 5);
+    assert.equal(plan.stay.children, 2);
+    assert.deepEqual(plan.rooms, [{ roomTypeId: 1, guests: 3, children: 1 }]);
+    const rooms = [...plan.rooms, { roomTypeId: 2, guests: 2, children: 1 }];
+    assert.deepEqual(validRoomSelection([room(1, 3, 1), room(2, 2, 1)], { ...plan, rooms }), rooms);
+    assert.deepEqual(validRoomSelection([room(2, 2, 1)], { ...plan, rooms }), []);
+    assert.deepEqual(roomParties(rooms, 2), rooms);
+    assert.deepEqual(original.rooms, [{ roomTypeId: 1, guests: 3 }]);
+});
 
 test('a persisted cart retains its current stay and room removals', () => {
     const saved = new Map();

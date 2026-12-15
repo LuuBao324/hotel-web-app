@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 
 import { RouterLink, useRoute } from 'vue-router';
 import { roomCountFromQuery, stayFromQuery, staySearchParams } from '../../utils/stay';
-import RoomCart from './RoomCart.vue';
+import CartLink from './CartLink.vue';
 
 const menuOpen = ref(false);
 const menuToggle = ref<HTMLButtonElement | null>(null);
@@ -82,7 +82,7 @@ watch(
                         >
                     </div>
                 </details>
-                <RoomCart />
+                <CartLink />
                 <RouterLink :to="stayLink" class="button button-dark header-book"
                     >Find your stay</RouterLink
                 >
