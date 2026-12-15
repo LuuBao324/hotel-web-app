@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Guest reservation history — implemented and verified with local fixtures.** Current stays appear above past and cancelled stays. Every row retains its server status and opens the existing ownership-checked detail route. Browser fixtures covered ordering, the mobile layout and removing the list on sign-out. Frontend build, tests and the screen contract passed.
+
 **Hotel discovery and room carousel — implemented and verified locally.** The home carousel advances automatically with pause, reduced-motion support and manual arrows. Room title links open the detail page, and published capacity, size and bed details appear as compact features. The hotel guide links visitors from the home service preview to arrival information and existing reservation tools. Browser checks covered automatic and manual movement, room navigation and opening email lookup from the arrival guide. The frontend build, tests and API contract passed.
 
 **Guest room discovery refresh — implemented and verified locally.** Home searches open dated results with editable search criteria, price filtering, sorting and stay totals. Room detail includes a photo switcher and live cancellation terms. Browser checks covered filtering, returning to the original search, selecting two different room types into one cart, reaching the reserve action from the home carousel, and opening mobile filters and the account menu. The public API contract, frontend build and tests passed.

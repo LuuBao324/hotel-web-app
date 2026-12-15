@@ -9963,6 +9963,7 @@
             "features": [
                 {
                     "id": "guest-account",
+                    "label": "Guest sign-in and current and past reservations",
                     "operationIds": [
                         "guestSession",
                         "guestStart",
@@ -9971,6 +9972,14 @@
                         "guestReservations"
                     ],
                     "userStories": ["US-23"]
+                },
+                {
+                    "id": "reservation-groups",
+                    "label": "Group owned reservations by hotel date and booking status",
+                    "operationIds": [],
+                    "userStories": ["US-23"],
+                    "localOnly": true,
+                    "localBehavior": "Current stays appear first, and history retains the server's actual status and links to the owned reservation route."
                 }
             ]
         },

@@ -95,6 +95,10 @@ Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/
 | Review and confirm policy-eligible cancellation       | US-05   | `previewGuestCancellation`, `cancelGuestBooking`                                                             |
 | Remove link fragment, expire/clear local access       | US-04   | Memory-only session and early fragment removal; no public guest login/account/logout API.                    |
 
+### account
+
+Route: `/my-reservations`. Uses `guestSession`, `guestStart`, `guestCallback`, `guestLogout` and `guestReservations` (US-23). The browser groups owned reservations by the hotel's calendar date and the server's booking status. In-house stays remain current. Confirmed and awaiting-payment stays move to history on their checkout date. Cancelled and no-show bookings appear in history with their original labels. Details open through the existing ownership-checked route.
+
 ### staff-login
 
 Route: `/staff/login`. Source: [StaffLoginView.vue](../frontend/src/views/admin/StaffLoginView.vue).

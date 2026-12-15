@@ -8,7 +8,7 @@ export interface GuestProfile {
     email: string;
     phone: string;
 }
-interface Reservation {
+export interface Reservation {
     id: string;
     reference: string;
     status: BookingStatus;

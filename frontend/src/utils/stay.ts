@@ -23,10 +23,11 @@ export function defaultStay(): StayQuery {
     return { checkIn, checkOut: addDays(checkIn, 2), guests: 2 };
 }
 
-export function formatDate(date: string): string {
+export function formatDate(date: string, withYear = false): string {
     return new Intl.DateTimeFormat('en-GB', {
         day: 'numeric',
         month: 'short',
+        year: withYear ? 'numeric' : undefined,
         timeZone: 'UTC',
     }).format(new Date(`${date}T00:00:00Z`));
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BookingView from './BookingView.vue';
 const ManageBookingView = defineAsyncComponent(() => import('./ManageBookingView.vue'));
@@ -11,11 +11,19 @@ import {
     takeReturnPath,
 } from '../../services/guest-account';
 import { bookingStatusLabel } from '../../services/booking-status';
-import { formatDate, formatVnd } from '../../utils/stay';
+import { formatDate, formatVnd, hotelToday } from '../../utils/stay';
+import { groupGuestReservations } from '../../utils/guest-reservations';
 const route = useRoute(),
     router = useRouter();
 const session = ref<Awaited<ReturnType<typeof guestSession>>>();
 const rows = ref<Awaited<ReturnType<typeof reservations>>>([]);
+const sections = computed(() => {
+    const { current, past } = groupGuestReservations(rows.value, hotelToday());
+    return [
+        { id: 'current-stays', title: 'Current stays', rows: current },
+        { id: 'past-stays', title: 'Past and cancelled stays', rows: past },
+    ];
+});
 const error = ref(''),
     working = ref(false);
 async function load() {
@@ -80,10 +88,7 @@ onMounted(load);
             <p v-if="working" role="status">Please wait…</p>
             <template v-if="session && !session.guest">
                 <h2>Sign in to continue</h2>
-                <p>
-                    Use your Google account to book and manage your stays. Your selected room and
-                    dates will be checked again after sign-in.
-                </p>
+                <p>Sign in with Google to see reservations linked to your email.</p>
                 <p v-if="route.query.signin === 'failed'" role="alert">
                     Sign-in did not finish. Try again with a Gmail or Google Workspace account.
                 </p>
@@ -101,47 +106,119 @@ onMounted(load);
                 >
             </template>
             <template v-else-if="session?.guest">
-                <p>
-                    {{ session.guest.email }} ·
+                <div class="account-toolbar">
+                    <p>{{ session.guest.email }}</p>
                     <button class="text-link" :disabled="working" @click="signOut">Sign out</button>
-                </p>
-                <p v-if="!rows.length && !working && !error">
-                    You have no reservations yet.
-                    <RouterLink class="text-link" to="/#plan-stay">Find a room</RouterLink>
-                </p>
-                <article v-for="row in rows" :key="row.id" class="account-stay">
-                    <div>
-                        <p class="eyebrow">{{ bookingStatusLabel(row.status) }}</p>
-                        <h2>{{ row.roomNameSnapshot }}</h2>
-                        <p>
-                            {{ formatDate(row.checkIn) }} – {{ formatDate(row.checkOut) }} ·
-                            {{ row.checkIn.slice(0, 4) }}
-                        </p>
-                        <p>
-                            {{ formatVnd(Number(row.totalVnd)) }} VND ·
-                            {{
-                                row.paymentChoice === 'HOTEL' ? 'Pay at the hotel' : 'VNPAY sandbox'
-                            }}
-                        </p>
-                    </div>
-                    <RouterLink
-                        class="button button-outline"
-                        :to="{ name: 'owned-reservation', params: { id: row.id } }"
-                        >View reservation</RouterLink
+                </div>
+                <template v-if="!working && !error">
+                    <section
+                        v-for="section in sections"
+                        :key="section.id"
+                        class="account-stays"
+                        :aria-labelledby="section.id"
                     >
-                </article>
+                        <h2 :id="section.id">{{ section.title }}</h2>
+                        <p v-if="!section.rows.length">
+                            {{
+                                section.id === 'current-stays'
+                                    ? 'No current reservations.'
+                                    : 'No past or cancelled reservations.'
+                            }}
+                            <RouterLink
+                                v-if="section.id === 'current-stays'"
+                                class="text-link"
+                                to="/#plan-stay"
+                                >Find a room</RouterLink
+                            >
+                        </p>
+                        <article v-for="row in section.rows" :key="row.id" class="account-stay">
+                            <div>
+                                <p class="stay-status" :data-status="row.status">
+                                    {{ bookingStatusLabel(row.status) }}
+                                </p>
+                                <h3>{{ row.roomNameSnapshot }}</h3>
+                                <p>
+                                    {{ formatDate(row.checkIn, true) }} –
+                                    {{ formatDate(row.checkOut, true) }}
+                                </p>
+                            </div>
+                            <div class="stay-payment">
+                                <strong>{{ formatVnd(BigInt(row.totalVnd)) }} VND</strong>
+                                <span>{{
+                                    row.paymentChoice === 'HOTEL'
+                                        ? 'Pay at the hotel'
+                                        : 'VNPAY Sandbox'
+                                }}</span>
+                            </div>
+                            <RouterLink
+                                class="button button-outline"
+                                :aria-label="`View reservation for ${row.roomNameSnapshot}, ${formatDate(row.checkIn)}`"
+                                :to="{ name: 'owned-reservation', params: { id: row.id } }"
+                                >View reservation</RouterLink
+                            >
+                        </article>
+                    </section>
+                </template>
             </template>
         </section>
     </main>
 </template>
 <style scoped>
 .account-stay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 1rem 1.5rem;
+    padding-block: 1rem;
+    border-top: 1px solid var(--line);
+}
+.account-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 1rem;
-    padding-block: 1.5rem;
-    border-top: 1px solid var(--line);
+    gap: 0.5rem 1rem;
+}
+.account-toolbar p {
+    overflow-wrap: anywhere;
+}
+.account-stays {
+    margin-top: 2rem;
+}
+.account-stays h2 {
+    margin-bottom: 0.75rem;
+}
+.account-stay h3 {
+    margin-block: 0.3rem;
+    font-size: 1.35rem;
+}
+.stay-payment {
+    display: grid;
+    gap: 0.15rem;
+}
+.stay-payment span,
+.account-stay div > p:last-child {
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+.stay-status {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 1rem;
+    background: #efeee8;
+    font-size: 0.8rem;
+}
+.stay-status[data-status='CONFIRMED'],
+.stay-status[data-status='CHECKED_IN'] {
+    background: #e3ecdf;
+}
+.stay-status[data-status='PENDING_PAYMENT'] {
+    background: #faedd0;
+}
+@media (max-width: 700px) {
+    .account-stay {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: start;
+    }
 }
 </style>
