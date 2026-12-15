@@ -10028,6 +10028,14 @@
                     "label": "Return from VNPAY and read the server-confirmed checkout status",
                     "operationIds": ["returnVnpaySandbox", "getVnpayCheckoutStatus"],
                     "userStories": ["US-22"]
+                },
+                {
+                    "id": "next-step",
+                    "label": "Open confirmed reservations or search again after checkout expiry",
+                    "operationIds": [],
+                    "userStories": ["US-22"],
+                    "localOnly": true,
+                    "localBehavior": "Use a matching same-tab receipt for confirmation details and retry criteria. Reservation access uses the existing signed-in or email-verification screen."
                 }
             ]
         },

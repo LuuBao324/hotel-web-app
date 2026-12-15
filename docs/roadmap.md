@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**VNPAY checkout return — implemented and verified with local fixtures.** Successful returns show same-tab confirmation details and link to the owned reservation or email lookup. Failed and expired returns offer a new search with the prior valid stay criteria. Browser fixtures covered successful and expired returns. No live provider transaction was run.
+
 **Navigation cart — implemented and verified locally.** The public header cart supports room-type changes, removal, live estimates and checkout. A 375px browser check covered keyboard opening, Escape and focus return, changes from the hotel guide, persistence on reload and the correct room types at checkout. Frontend build, tests and the screen contract passed.
 
 **Guest profile — implemented and verified locally.** Guests can update their contact defaults from My reservations. The existing guest account fields require no migration. PostgreSQL integration tests covered authorized updates, validation, origin and session enforcement, and preservation of existing booking contacts. A browser fixture verified save, reload and prefilling checkout.

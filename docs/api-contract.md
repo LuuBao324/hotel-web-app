@@ -115,6 +115,10 @@ Route: `/my-reservations`. Uses `guestSession`, `guestCallback`, `guestLogout` a
 
 Route: `/account/profile`. Read contact defaults through `guestSession` and save name and phone through `updateGuestProfile` (US-23). The same-origin PATCH takes `{ "name": "Example Guest", "phone": "" }`. An empty phone clears the default. The verified email is read-only. A guest session authorizes edits for its own account, and future checkout reads the updated values. Saved booking contacts remain the original snapshot.
 
+### payment-result
+
+Route: `/payment-result`. The return page reads settlement status from the server. With a matching same-tab checkout receipt, it shows the reference, stay dates and total after confirmation. A signed-in checkout links to its ownership-checked reservation, and other guest checkouts open booking lookup by email. Failed and expired checkouts can start a fresh availability search with the previous valid dates and party. A payment requiring hotel review does not offer a retry.
+
 ### staff-login
 
 Route: `/staff/login`. Source: [StaffLoginView.vue](../frontend/src/views/admin/StaffLoginView.vue).

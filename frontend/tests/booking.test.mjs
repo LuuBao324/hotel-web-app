@@ -5,6 +5,8 @@ import {
     readSavedBooking,
     saveBooking,
     clearSavedBooking,
+    discardCheckout,
+    readCheckoutReturn,
 } from '../src/services/booking-attempt.ts';
 
 const originalFetch = globalThis.fetch;
@@ -74,6 +76,42 @@ test('online checkout stores a pending receipt and accepts only the sandbox redi
             { status: 201 },
         );
     await assert.rejects(submitBooking(input, attempt.key), { code: 'RESULT_UNKNOWN' });
+});
+
+test('payment return reads and discards only the checkout that matches its attempt', () => {
+    const records = Object.create(null);
+    Object.defineProperty(globalThis, 'sessionStorage', {
+        configurable: true,
+        value: Object.defineProperties(records, {
+            getItem: { value: (key) => records[key] ?? null },
+            setItem: {
+                value: (key, value) => {
+                    records[key] = value;
+                },
+            },
+            removeItem: {
+                value: (key) => {
+                    delete records[key];
+                },
+            },
+        }),
+    });
+    const checkout = {
+        ...receipt,
+        status: 'PENDING_PAYMENT',
+        attemptId: attempt.key,
+        expiresAt: '2027-01-01T11:15:00Z',
+        paymentUrl: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?test=1',
+    };
+    saveBooking({ status: 'pending', attempt });
+    saveBooking({ status: 'checkout', receipt: checkout, summary }, 'guest-one');
+    assert.deepEqual(readCheckoutReturn(attempt.key), { owned: true, receipt: checkout, summary });
+    assert.equal(readCheckoutReturn('unknown'), null);
+    discardCheckout('unknown');
+    assert.equal(readSavedBooking('guest-one').status, 'checkout');
+    discardCheckout(attempt.key);
+    assert.equal(readSavedBooking('guest-one'), null);
+    assert.deepEqual(readSavedBooking(), { status: 'pending', attempt });
 });
 
 function storage() {

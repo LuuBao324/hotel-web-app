@@ -190,22 +190,38 @@ export function clearSavedBooking(ownerId?: string): void {
     sessionStorage.removeItem(ownerId ? storageKey + '.' + ownerId : storageKey);
 }
 
-export function discardCheckout(attemptId: string): void {
-    for (const key of Object.keys(sessionStorage)) {
-        if (key !== storageKey && !key.startsWith(storageKey + '.')) continue;
-        const raw = sessionStorage.getItem(key);
-        if (!raw) continue;
-        try {
-            const saved: unknown = JSON.parse(raw);
-            if (
-                isRecord(saved) &&
-                saved.status === 'checkout' &&
-                isCheckoutReceipt(saved.receipt) &&
-                saved.receipt.attemptId === attemptId
-            )
-                sessionStorage.removeItem(key);
-        } catch {
-            // Leave unreadable booking records for checkout's existing recovery flow.
+function findCheckout(attemptId: string) {
+    try {
+        for (const key of Object.keys(sessionStorage)) {
+            if (key !== storageKey && !key.startsWith(storageKey + '.')) continue;
+            const ownerId = key === storageKey ? undefined : key.slice(storageKey.length + 1);
+            try {
+                const saved = readSavedBooking(ownerId);
+                if (saved?.status === 'checkout' && saved.receipt.attemptId === attemptId)
+                    return { key, ownerId, receipt: saved.receipt, summary: saved.summary };
+            } catch {
+                // Preserve unreadable requests for the original checkout recovery flow.
+            }
         }
+    } catch {
+        // Payment status remains readable when this browser blocks storage.
+    }
+    return null;
+}
+
+export function readCheckoutReturn(attemptId: string) {
+    const saved = findCheckout(attemptId);
+    return saved
+        ? { owned: Boolean(saved.ownerId), receipt: saved.receipt, summary: saved.summary }
+        : null;
+}
+
+export function discardCheckout(attemptId: string): void {
+    const saved = findCheckout(attemptId);
+    if (!saved) return;
+    try {
+        sessionStorage.removeItem(saved.key);
+    } catch {
+        // Searching again remains possible when this browser blocks storage.
     }
 }
