@@ -419,6 +419,7 @@
                 ],
                 "x-ui-features": [
                     "home:search",
+                    "room-cart:review",
                     "room-detail:dates",
                     "checkout:review",
                     "staff-bookings:create"
@@ -9455,6 +9456,27 @@
         }
     ],
     "x-ui-screens": [
+        {
+            "id": "room-cart",
+            "kind": "widget",
+            "source": "frontend/src/components/layout/RoomCart.vue",
+            "features": [
+                {
+                    "id": "review",
+                    "label": "Refresh room cart rates and available room types",
+                    "operationIds": ["searchAvailability"],
+                    "userStories": ["US-02"]
+                },
+                {
+                    "id": "edit",
+                    "label": "Change or remove selected rooms and continue to checkout",
+                    "operationIds": [],
+                    "localOnly": true,
+                    "localBehavior": "The header cart shares the same tab-scoped draft as room selection. Checkout revalidates room availability and price.",
+                    "userStories": ["US-02", "US-03"]
+                }
+            ]
+        },
         {
             "id": "home",
             "route": "/",

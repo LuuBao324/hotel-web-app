@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 
 import { RouterLink, useRoute } from 'vue-router';
 import { roomCountFromQuery, stayFromQuery, staySearchParams } from '../../utils/stay';
+import RoomCart from './RoomCart.vue';
 
 const menuOpen = ref(false);
 const menuToggle = ref<HTMLButtonElement | null>(null);
@@ -81,6 +82,7 @@ watch(
                         >
                     </div>
                 </details>
+                <RoomCart />
                 <RouterLink :to="stayLink" class="button button-dark header-book"
                     >Find your stay</RouterLink
                 >
@@ -113,6 +115,14 @@ watch(
 </template>
 
 <style scoped>
+.header-actions {
+    gap: clamp(0.5rem, 1.5vw, 1.1rem);
+}
+@media (max-width: 540px) {
+    .header-book {
+        display: none;
+    }
+}
 .guest-account-menu {
     position: relative;
 }

@@ -54,6 +54,10 @@ Route: `/`. Source: [HomeView.vue](../frontend/src/views/public/HomeView.vue).
 
 Home search opens the first room-selection result with dates and party in the URL. Results reuse `searchAvailability` and `getBookingPolicy`, sort and filter the returned options locally, and keep the existing room cart. Room detail links can return to the same search and slot. The account shortcut links to the existing sign-in, reservation list and verification routes.
 
+### room-cart
+
+The public navigation cart refreshes availability and estimated subtotals through `searchAvailability`. Guests can change eligible room types or remove rooms directly in the popup, then resume selection or continue to checkout (US-02, US-03). The cart stores one stay draft per tab and shares it with the full room selection screen. Checkout still validates inventory and prices.
+
 ### stay-search
 
 Route: `/stay`. Validates stay dates, room count and guest mix with the shared search form (US-02). The URL retains submitted values for Back and Forward. The screen opens the first room-selection step, which requests availability.

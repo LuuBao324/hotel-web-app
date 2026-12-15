@@ -20,11 +20,12 @@ import {
 } from '../../services/booking-attempt';
 import StaySearchForm from '../../components/rooms/StaySearchForm.vue';
 import {
-    eligibleRoomOptions,
-    readRoomCart,
-    saveRoomCart,
+    optionsForRoomSlot,
+    roomCartKey,
+    validRoomSelection,
     type ChosenRoom,
 } from '../../utils/room-selection';
+import { useRoomCartStore } from '../../stores/room-cart';
 import type { AvailableRoom, StayQuery } from '../../types/availability';
 import {
     defaultStay,
@@ -64,7 +65,24 @@ const group = computed(() => route.params.id === 'group');
 const roomCount = computed(() => roomCountFromQuery(route.query.rooms, 2));
 const preferredRoomId = computed(() => roomTypeIdFromQuery(route.query.preferredRoom));
 const groupOptions = ref<AvailableRoom[]>([]);
-const chosen = ref<ChosenRoom[]>([]);
+const cart = useRoomCartStore();
+const cartStay = computed(
+    () =>
+        stay.value && {
+            stay: stay.value,
+            roomCount: roomCount.value,
+            preferredRoomId: preferredRoomId.value,
+        },
+);
+const currentCart = computed(() =>
+    group.value &&
+    cartStay.value &&
+    cart.draft &&
+    roomCartKey(cartStay.value) === roomCartKey(cart.draft)
+        ? cart.draft
+        : null,
+);
+const chosen = computed(() => currentCart.value?.rooms ?? []);
 const editingSlot = computed(() => {
     const match = typeof route.query.view === 'string' && /^room-([1-4])$/.exec(route.query.view);
     const index = match ? Number(match[1]) - 1 : -1;
@@ -133,30 +151,16 @@ function guestCountForSlot(previous: ChosenRoom[]): number {
     return Math.max(1, Math.ceil(remaining / (roomCount.value - previous.length)));
 }
 function optionsForSlot(previous: ChosenRoom[], guests: number): AvailableRoom[] {
-    return eligibleRoomOptions(
-        groupOptions.value,
-        previous.map((room) => room.roomTypeId),
-        roomCount.value,
-        stay.value?.guests ?? 1,
-        {
-            selectedGuests: previous.reduce((sum, room) => sum + room.guests, 0),
-            currentGuests: guests,
-        },
-    );
+    return cartStay.value
+        ? optionsForRoomSlot(groupOptions.value, cartStay.value, previous, guests)
+        : [];
 }
 
-function validSelection(proposed: ChosenRoom[]): ChosenRoom[] {
-    const valid: ChosenRoom[] = [];
-    for (const room of proposed) {
-        if (
-            !optionsForSlot(valid, room.guests).some(
-                (option) => option.roomType.id === room.roomTypeId,
-            )
-        )
-            break;
-        valid.push(room);
-    }
-    return valid;
+function applySelection(proposed: ChosenRoom[]): void {
+    if (!cartStay.value) return;
+    const draft = { ...cartStay.value, rooms: proposed };
+    const rooms = validRoomSelection(groupOptions.value, draft);
+    if (rooms.length || currentCart.value) cart.save({ ...draft, rooms });
 }
 function setView(view?: string) {
     const { view: _previous, ...query } = route.query;
@@ -167,8 +171,8 @@ function setView(view?: string) {
     });
 }
 watch(
-    editingSlot,
-    (index) => {
+    [editingSlot, chosen],
+    ([index]) => {
         priceLimit.value = '';
         if (index >= 0)
             roomGuestCount.value =
@@ -180,12 +184,7 @@ async function chooseRoom(id: number): Promise<void> {
     if (!slotOptions.value.some((entry) => entry.roomType.id === id)) return;
     const index = editingSlot.value;
     const selection = { roomTypeId: id, guests: roomGuestCount.value };
-    chosen.value = validSelection([
-        ...chosen.value.slice(0, index),
-        selection,
-        ...chosen.value.slice(index + 1),
-    ]);
-    saveRoomCart(cartKey.value, chosen.value);
+    applySelection([...chosen.value.slice(0, index), selection, ...chosen.value.slice(index + 1)]);
     accepted.value = false;
     const next = chosen.value.length;
     await setView(next === index + 1 && next < roomCount.value ? `room-${next + 1}` : undefined);
@@ -217,9 +216,12 @@ const policy = ref<BookingPolicy | null>(null);
 const pending = ref<BookingAttempt | null>(null);
 const receipt = ref<BookingReceipt | CheckoutReceipt | null>(null);
 const confirmedStay = ref<BookingSummary | null>(null);
-const cartKey = computed(() =>
-    JSON.stringify([stay.value, roomCount.value, preferredRoomId.value]),
-);
+watch([submitting, pending], ([sending, attempt]) => {
+    cart.locked = sending || Boolean(attempt);
+});
+watch(chosen, () => {
+    accepted.value = false;
+});
 const roomId = computed(() => roomTypeIdFromQuery(route.params.id));
 const summaryStay = computed(() => pending.value?.input ?? stay.value);
 const summaryName = computed(
@@ -285,7 +287,6 @@ async function loadReview(): Promise<void> {
     restoreSavedBooking();
     loading.value = false;
     room.value = null;
-    const previousSelection = chosen.value.length ? chosen.value : readRoomCart(cartKey.value);
     groupOptions.value = [];
     policy.value = null;
     accepted.value = false;
@@ -342,8 +343,8 @@ async function loadReview(): Promise<void> {
             const preferred = availability.data.find(
                 ({ roomType }) => roomType.id === preferredRoomId.value,
             );
-            let proposed = previousSelection;
-            if (!proposed.length && preferred) {
+            let proposed = chosen.value;
+            if (!currentCart.value && preferred) {
                 proposed = [];
                 for (let position = 0; position < roomCount.value; position++)
                     proposed.push({
@@ -351,14 +352,13 @@ async function loadReview(): Promise<void> {
                         guests: guestCountForSlot(proposed),
                     });
             }
-            chosen.value = validSelection(proposed);
+            applySelection(proposed);
             if (editingSlot.value >= 0) {
                 const position = editingSlot.value;
                 roomGuestCount.value =
                     chosen.value[position]?.guests ??
                     guestCountForSlot(chosen.value.slice(0, position));
             }
-            saveRoomCart(cartKey.value, chosen.value);
         }
         room.value = availability.data.find((entry) => entry.roomType.id === id) ?? null;
         policy.value = terms;
@@ -383,7 +383,10 @@ watch(
     () => void loadReview(),
     { immediate: true },
 );
-onScopeDispose(() => active?.abort());
+onScopeDispose(() => {
+    active?.abort();
+    cart.locked = false;
+});
 
 async function confirmBooking(): Promise<void> {
     if (submitting.value || receipt.value || storageError.value) return;
@@ -464,6 +467,7 @@ async function confirmBooking(): Promise<void> {
                     : { status: 'confirmed', receipt: result, summary: confirmedStay.value },
                 props.profile?.id,
             );
+            if (currentCart.value) cart.save(null);
         } catch {
             // If storage fails, the original persisted key still makes a reload safe to replay.
         }
@@ -504,8 +508,7 @@ function startAnotherStay(): void {
         clearSavedBooking(props.profile?.id);
         receipt.value = null;
         confirmedStay.value = null;
-        chosen.value = [];
-        if (group.value) saveRoomCart(cartKey.value, []);
+        if (currentCart.value) cart.save(null);
         guest.name = props.profile?.name ?? '';
         guest.email = props.profile?.email ?? '';
         guest.phone = props.profile?.phone ?? '';
@@ -729,13 +732,6 @@ function startAnotherStay(): void {
                                         <option value="capacity">Highest capacity</option>
                                     </select>
                                 </label>
-                                <button
-                                    type="button"
-                                    class="button button-outline"
-                                    @click="setView()"
-                                >
-                                    View cart ({{ selectedCount }})
-                                </button>
                             </header>
                             <p v-if="!filteredRooms.length" class="empty-state" role="status">
                                 No rooms match these filters. Change the price limit or the guests

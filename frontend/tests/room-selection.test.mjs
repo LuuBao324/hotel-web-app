@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { eligibleRoomOptions } from '../src/utils/room-selection.ts';
+import {
+    eligibleRoomOptions,
+    readRoomCart,
+    roomCartLocation,
+    saveRoomCart,
+    validRoomSelection,
+} from '../src/utils/room-selection.ts';
+import { defaultStay } from '../src/utils/stay.ts';
 
 function room(id, capacity, stock) {
     return {
@@ -8,6 +15,39 @@ function room(id, capacity, stock) {
         availableRooms: stock,
     };
 }
+
+test('a persisted cart retains its current stay and room removals', () => {
+    const saved = new Map();
+    globalThis.sessionStorage = {
+        getItem: (key) => saved.get(key) ?? null,
+        setItem: (key, value) => saved.set(key, value),
+        removeItem: (key) => saved.delete(key),
+    };
+    try {
+        const draft = {
+            stay: { ...defaultStay(), guests: 3, children: 1 },
+            roomCount: 2,
+            preferredRoomId: null,
+            rooms: [
+                { roomTypeId: 1, guests: 2 },
+                { roomTypeId: 2, guests: 1 },
+            ],
+        };
+        saveRoomCart(draft);
+        assert.deepEqual(readRoomCart(), draft);
+        assert.equal(roomCartLocation(draft, 'checkout').query.children, '1');
+        const stock = [room(1, 2, 1), room(2, 2, 1)];
+        assert.deepEqual(validRoomSelection(stock, draft), draft.rooms);
+        const repeated = { ...draft, rooms: [draft.rooms[0], { roomTypeId: 1, guests: 1 }] };
+        assert.deepEqual(validRoomSelection(stock, repeated), [draft.rooms[0]]);
+        saveRoomCart({ ...draft, rooms: [] });
+        assert.deepEqual(readRoomCart()?.rooms, []);
+        saveRoomCart(null);
+        assert.equal(readRoomCart(), null);
+    } finally {
+        delete globalThis.sessionStorage;
+    }
+});
 
 test('each room choice leaves enough capacity for the remaining slots', () => {
     const standard = room(1, 2, 4);

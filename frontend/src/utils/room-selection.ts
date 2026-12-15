@@ -1,5 +1,6 @@
-import type { AvailableRoom } from '../types/availability';
+import type { AvailableRoom, StayQuery } from '../types/availability';
 import { isRecord } from '../services/bookings.ts';
+import { stayFromQuery, staySearchParams } from './stay.ts';
 
 export interface ChosenRoom {
     roomTypeId: number;
@@ -21,30 +22,110 @@ function isChosenRoom(value: unknown): value is ChosenRoom {
 
 const cartKey = 'serein.room-cart.v1';
 
-export function readRoomCart(stayKey: string): ChosenRoom[] {
+type CartStay = { stay: StayQuery; roomCount: number; preferredRoomId: number | null };
+export type RoomCartDraft = CartStay & { rooms: ChosenRoom[] };
+
+export function roomCartKey({ stay, roomCount, preferredRoomId }: CartStay): string {
+    return JSON.stringify([stay, roomCount, preferredRoomId]);
+}
+
+export function readRoomCart(): RoomCartDraft | null {
     try {
         const raw = sessionStorage.getItem(cartKey);
         const value: unknown = raw ? JSON.parse(raw) : null;
         if (
             !isRecord(value) ||
-            value.stayKey !== stayKey ||
+            typeof value.stayKey !== 'string' ||
             !Array.isArray(value.rooms) ||
             value.rooms.length > 4 ||
             !value.rooms.every(isChosenRoom)
         )
-            return [];
-        return value.rooms;
+            return null;
+        const criteria: unknown = JSON.parse(value.stayKey);
+        if (!Array.isArray(criteria) || criteria.length !== 3) return null;
+        const [rawStay, roomCount, preferredRoomId] = criteria;
+        if (
+            !isRecord(rawStay) ||
+            ![1, 2, 3, 4].includes(roomCount) ||
+            (preferredRoomId !== null &&
+                (!Number.isSafeInteger(preferredRoomId) || preferredRoomId < 1))
+        )
+            return null;
+        const stay = stayFromQuery({
+            checkIn: rawStay.checkIn,
+            checkOut: rawStay.checkOut,
+            guests: String(rawStay.guests),
+            children: rawStay.children === undefined ? undefined : String(rawStay.children),
+        });
+        if (
+            !stay ||
+            value.rooms.length > roomCount ||
+            stay.guests - (stay.children ?? 0) < roomCount
+        )
+            return null;
+        return { stay, roomCount, preferredRoomId, rooms: value.rooms };
     } catch {
-        return [];
+        return null;
     }
 }
 
-export function saveRoomCart(stayKey: string, rooms: ChosenRoom[]): void {
+export function saveRoomCart(draft: RoomCartDraft | null): void {
     try {
-        sessionStorage.setItem(cartKey, JSON.stringify({ stayKey, rooms }));
+        if (draft)
+            sessionStorage.setItem(
+                cartKey,
+                JSON.stringify({ stayKey: roomCartKey(draft), rooms: draft.rooms }),
+            );
+        else sessionStorage.removeItem(cartKey);
     } catch {
         // Cart browsing can still continue in memory.
     }
+}
+
+export function roomCartLocation(draft: CartStay, view: string) {
+    return {
+        name: 'booking',
+        params: { id: 'group' },
+        query: {
+            ...staySearchParams(draft.stay, draft.roomCount),
+            ...(draft.preferredRoomId === null
+                ? {}
+                : { preferredRoom: String(draft.preferredRoomId) }),
+            view,
+        },
+    };
+}
+
+export function optionsForRoomSlot(
+    options: AvailableRoom[],
+    draft: CartStay,
+    previous: ChosenRoom[],
+    guests: number,
+) {
+    return eligibleRoomOptions(
+        options,
+        previous.map((room) => room.roomTypeId),
+        draft.roomCount,
+        draft.stay.guests,
+        {
+            selectedGuests: previous.reduce((sum, room) => sum + room.guests, 0),
+            currentGuests: guests,
+        },
+    );
+}
+
+export function validRoomSelection(options: AvailableRoom[], draft: RoomCartDraft): ChosenRoom[] {
+    const valid: ChosenRoom[] = [];
+    for (const room of draft.rooms) {
+        if (
+            !optionsForRoomSlot(options, draft, valid, room.guests).some(
+                ({ roomType }) => roomType.id === room.roomTypeId,
+            )
+        )
+            break;
+        valid.push(room);
+    }
+    return valid;
 }
 
 export function eligibleRoomOptions(
