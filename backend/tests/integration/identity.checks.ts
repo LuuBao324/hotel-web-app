@@ -176,6 +176,90 @@ export async function runIdentityChecks(
             },
         );
         await context.test(
+            'administrator deactivation revokes access and records the actor once',
+            async () => {
+                await resetLimits();
+                const supervisor = await signIn();
+                const account = await database.staffUser.create({
+                    data: {
+                        normalizedEmail: 'disabled-after-active@example.test',
+                        passwordHash: admin.passwordHash,
+                        role: 'RECEPTIONIST',
+                    },
+                });
+                const first = await service.login(
+                    { email: account.normalizedEmail, password },
+                    'staff-disable-test',
+                );
+                const second = await service.login(
+                    { email: account.normalizedEmail, password },
+                    'staff-disable-test',
+                );
+                const disable = (
+                    target: string,
+                    token?: string,
+                    currentPassword = password,
+                    requestOrigin = origin,
+                ) =>
+                    fetch(`${baseUrl}/api/v1/staff/employees/${target}/deactivations`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Origin: requestOrigin,
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({ currentPassword }),
+                    });
+                assert.equal((await disable(account.id)).status, 401);
+                assert.equal((await disable(account.id, first.accessToken)).status, 403);
+                assert.equal(
+                    (
+                        await disable(
+                            account.id,
+                            supervisor.access,
+                            password,
+                            'https://untrusted.example',
+                        )
+                    ).status,
+                    403,
+                );
+                assert.equal(
+                    (await disable(account.id, supervisor.access, 'wrong-password')).status,
+                    422,
+                );
+                assert.equal(
+                    (await disable(admin.id.toUpperCase(), supervisor.access)).status,
+                    409,
+                );
+                assert.equal((await disable(account.id, supervisor.access)).status, 204);
+                const record = await database.staffUser.findUniqueOrThrow({
+                    where: { id: account.id },
+                });
+                assert.equal(record.isActive, false);
+                assert.equal(record.disabledById, admin.id);
+                assert.ok(record.disabledAt);
+                assert.equal((await me(first.accessToken)).status, 401);
+                await assert.rejects(service.authorizeRealtime(first.accessToken), { status: 401 });
+                for (const credential of [first, second]) {
+                    await assert.rejects(
+                        service.refresh(credential.refreshToken, 'staff-disable-test'),
+                        { status: 401 },
+                    );
+                }
+                assert.equal(
+                    (await post('login', { email: account.normalizedEmail, password })).status,
+                    401,
+                );
+                assert.equal((await me(supervisor.access)).status, 200);
+                assert.equal((await disable(account.id, supervisor.access)).status, 204);
+                assert.deepEqual(
+                    (await database.staffUser.findUniqueOrThrow({ where: { id: account.id } }))
+                        .disabledAt,
+                    record.disabledAt,
+                );
+            },
+        );
+        await context.test(
             'employee activation requires both fresh codes and consumes them once',
             async () => {
                 await resetLimits();

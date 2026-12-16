@@ -27,7 +27,7 @@ Show available screens for the employee's group. Counts on Today open the matchi
 1. The Super Admin opens **Employees → New employee**, enters the employee's name and email, and selects a permission group. Validate unique normalized email and create the record in **Pending activation**.
 2. Generate an **eight-character random activation code**. Show it once to the Super Admin for private handoff. The employee enters it and verifies the invited email when onboarding remotely. Store a hash, apply expiry and attempt limits, and invalidate the previous code on reissue.
 3. The code opens a setup step where the employee chooses a permanent password under the staff password policy. The employee then signs in using normal staff authentication. This preserves the requested eight-character handoff without using it as a reusable workspace password.
-4. **Change password** requires the signed-in employee's current password. Deactivation and access reduction revoke staff sessions.
+4. **Change password** requires the signed-in employee's current password. Deactivation is implemented for active accounts with administrator password confirmation. It revokes refresh sessions and records the administrator and timestamp. Reactivation and permission group changes remain planned.
 
 Use the employee email as the login identifier. If changing it is enabled, verify the current password and the new mailbox before switching the identifier. Keep historical events linked to the stable employee ID.
 

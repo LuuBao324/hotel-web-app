@@ -164,6 +164,8 @@ Route `/staff/employees`. See [StaffEmployeesView.vue](../frontend/src/views/adm
 | Filter and page employee accounts by role and status | US-25   | `listStaffEmployees`  |
 | Invite or reissue a pending employee                 | US-25   | `inviteStaffEmployee` |
 
+Only an active administrator can disable another active account using `deactivateStaffEmployee`. The confirmation requires the administrator’s current password.
+
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. The API independently requires a current ADMIN account.
 
 ### staff-catalogue
@@ -286,6 +288,7 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                       |
 | PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                       |
 | POST   | `/staff/auth/activations`                   | `activateStaffEmployee`        | Public                            | Required                |
+| POST   | `/staff/employees/{id}/deactivations`       | `deactivateStaffEmployee`      | StaffBearer · ADMIN               | Required                |
 | POST   | `/staff/employees/invitations`              | `inviteStaffEmployee`          | StaffBearer · ADMIN               | Required                |
 | GET    | `/staff/employees`                          | `listStaffEmployees`           | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/physical-rooms/timeline`            | `getStaffRoomTimeline`         | StaffBearer · ADMIN, RECEPTIONIST | —                       |

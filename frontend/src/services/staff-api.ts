@@ -63,6 +63,21 @@ async function request(
         throw new StaffApiError(0, 'We could not reach the staff service. Please try again.');
     }
     if (!response.ok) {
+        if (path.endsWith('/deactivations')) {
+            const messages: Record<number, string> = {
+                401: 'Sign in again to disable the account.',
+                403: 'Only administrators can disable an account from this website.',
+                404: 'The employee could not be found.',
+                409: 'Choose another employee with an active account.',
+                422: 'Check your current password.',
+                429: 'Too many attempts. Try again in 15 minutes.',
+            };
+            throw new StaffApiError(
+                response.status,
+                messages[response.status] ??
+                    'Could not confirm the change. Refresh the employee list before retrying.',
+            );
+        }
         if (path === 'invitations' || path === 'activations') {
             const issue = path === 'invitations';
             const errors: Record<number, string> = {
@@ -216,6 +231,16 @@ export async function listStaffEmployees(
     )
         throw new StaffApiError(0, 'The employee directory response could not be read.');
     return { data: result.data, nextCursor: result.pagination.nextCursor };
+}
+
+export async function deactivateStaffEmployee(token: string, id: string, currentPassword: string) {
+    await request(
+        `${encodeURIComponent(id)}/deactivations`,
+        'POST',
+        { currentPassword },
+        token,
+        'employees',
+    );
 }
 
 export async function inviteStaffEmployee(

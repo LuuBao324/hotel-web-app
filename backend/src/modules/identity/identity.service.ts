@@ -549,6 +549,60 @@ export function createIdentityService(
             if (changed !== 1) throw invalidActivation();
         },
 
+        async deactivateStaff(
+            staffId: string,
+            targetId: string,
+            currentPassword: string,
+            ip: string,
+        ) {
+            await rateLimit('staff-deactivate-ip', ip, 30);
+            await rateLimit('staff-deactivate-actor', staffId, 10);
+            if (staffId === targetId)
+                throw new HttpError(
+                    409,
+                    'STAFF_SELF_DEACTIVATION',
+                    'You cannot disable your own account.',
+                );
+
+            const actor = await database.staffUser.findUnique({ where: { id: staffId } });
+            assertStaffPermissions(actor, ['ADMIN']);
+            if (!(await verify(actor.passwordHash, currentPassword)))
+                throw new HttpError(
+                    422,
+                    'CURRENT_PASSWORD_INVALID',
+                    'Your current password is incorrect.',
+                );
+
+            await database.$transaction(async (tx) => {
+                // Lock both accounts in the same order, including simultaneous cross-deactivation.
+                await tx.$queryRaw`SELECT id FROM staff_users
+                    WHERE id IN (${staffId}::uuid, ${targetId}::uuid) ORDER BY id FOR UPDATE`;
+                const currentActor = await tx.staffUser.findUnique({ where: { id: staffId } });
+                assertStaffPermissions(currentActor, ['ADMIN']);
+                if (currentActor.passwordHash !== actor.passwordHash) denied();
+                const target = await tx.staffUser.findUnique({
+                    where: { id: targetId },
+                    select: { isActive: true, activationHash: true, disabledAt: true },
+                });
+                if (!target)
+                    throw new HttpError(404, 'STAFF_NOT_FOUND', 'The employee could not be found.');
+                if (target.disabledAt) return;
+                if (!target.isActive || target.activationHash)
+                    throw new HttpError(
+                        409,
+                        'STAFF_NOT_ACTIVE',
+                        'Only active staff accounts can be disabled here.',
+                    );
+
+                await tx.$executeRaw`UPDATE staff_users
+                    SET is_active = false, disabled_at = clock_timestamp(), disabled_by_id = ${staffId}::uuid,
+                        password_reset_hash = NULL, password_reset_expires_at = NULL, updated_at = clock_timestamp()
+                    WHERE id = ${targetId}::uuid`;
+                await tx.$executeRaw`UPDATE refresh_sessions SET revoked_at = clock_timestamp()
+                    WHERE staff_user_id = ${targetId}::uuid AND revoked_at IS NULL`;
+            });
+        },
+
         async listEmployees(query: StaffEmployeesQuery) {
             const limit = 25;
             const rows = await database.staffUser.findMany({

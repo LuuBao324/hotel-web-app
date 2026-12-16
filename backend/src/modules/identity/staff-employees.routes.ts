@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { requireStaff, requireWebOrigin } from './identity.middleware.js';
-import { staffEmployeesQuery } from './identity.schemas.js';
+import {
+    staffDeactivationParams,
+    staffDeactivationSchema,
+    staffEmployeesQuery,
+} from './identity.schemas.js';
 import type { IdentityService } from './identity.service.js';
 
 export function createStaffEmployeesRouter(service: IdentityService, origin: string) {
@@ -26,6 +30,29 @@ export function createStaffEmployeesRouter(service: IdentityService, origin: str
             if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
             const data = await service.inviteStaff(req.staff.id, req.body, req.ip ?? 'unknown');
             res.status(201).json({ data });
+        },
+    );
+    router.post(
+        '/:id/deactivations',
+        requireWebOrigin(origin),
+        requireStaff(service, ['ADMIN']),
+        async (req, res) => {
+            if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+            const target = staffDeactivationParams.safeParse(req.params);
+            const form = staffDeactivationSchema.safeParse(req.body);
+            if (!target.success || !form.success)
+                throw new HttpError(
+                    422,
+                    'VALIDATION_ERROR',
+                    'Choose a staff account and enter your current password.',
+                );
+            await service.deactivateStaff(
+                req.staff.id,
+                target.data.id,
+                form.data.currentPassword,
+                req.ip ?? 'unknown',
+            );
+            res.status(204).end();
         },
     );
     return router;

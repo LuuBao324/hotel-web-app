@@ -9,6 +9,13 @@ export const staffEmployeesQuery = z
     .strict();
 export type StaffEmployeesQuery = z.infer<typeof staffEmployeesQuery>;
 
+export const staffDeactivationParams = z.strictObject({
+    id: z.uuid().transform((value) => value.toLowerCase()),
+});
+export const staffDeactivationSchema = z.strictObject({
+    currentPassword: z.string().min(1).max(128),
+});
+
 export const sessionActionSchema = z.object({}).strict();
 
 export const issueRecoverySchema = z

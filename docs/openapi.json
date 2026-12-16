@@ -1927,6 +1927,89 @@
                 "x-ui-features": ["staff-employees:invite"]
             }
         },
+        "/staff/employees/{id}/deactivations": {
+            "post": {
+                "operationId": "deactivateStaffEmployee",
+                "tags": ["Staff employees"],
+                "summary": "Disable an active employee account",
+                "description": "The current administrator confirms their password and can disable another active employee. This revokes refresh sessions, immediately denies protected requests and records the actor and time. Retrying the same completed deactivation preserves the audit data.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["currentPassword"],
+                                "properties": {
+                                    "currentPassword": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "minLength": 1,
+                                        "maxLength": 128
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "The employee account is disabled."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Http429"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-25"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-employees:deactivate"]
+            }
+        },
         "/staff/physical-rooms/timeline": {
             "get": {
                 "operationId": "getStaffRoomTimeline",
@@ -10599,6 +10682,12 @@
                     "id": "invite",
                     "label": "Invite or reissue an employee with administrator password confirmation",
                     "operationIds": ["inviteStaffEmployee"],
+                    "userStories": ["US-25"]
+                },
+                {
+                    "id": "deactivate",
+                    "label": "Disable access for another active employee",
+                    "operationIds": ["deactivateStaffEmployee"],
                     "userStories": ["US-25"]
                 }
             ]
