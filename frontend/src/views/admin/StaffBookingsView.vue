@@ -48,7 +48,12 @@ const form = reactive({
         typeof route.query.arrivalTo === 'string'
             ? route.query.arrivalTo
             : weekEnd.toISOString().slice(0, 10),
-    status: isBookingStatus(route.query.status) ? route.query.status : '',
+    status:
+        route.query.needsRoom === 'true'
+            ? 'NEEDS_ROOM'
+            : isBookingStatus(route.query.status)
+              ? route.query.status
+              : '',
     reference: typeof route.query.reference === 'string' ? route.query.reference : '',
 });
 const applied = ref<BookingFilters | null>(null);
@@ -167,7 +172,8 @@ async function load(more = false): Promise<void> {
             : {
                   arrivalFrom: form.arrivalFrom,
                   arrivalTo: form.arrivalTo,
-                  ...(form.status ? { status: form.status } : {}),
+                  ...(isBookingStatus(form.status) ? { status: form.status } : {}),
+                  ...(form.status === 'NEEDS_ROOM' ? { needsRoom: true } : {}),
                   ...(form.reference.trim()
                       ? { reference: form.reference.trim().toUpperCase() }
                       : {}),
@@ -280,13 +286,17 @@ async function open(id: string): Promise<void> {
                 : booking,
         );
         const filters = applied.value;
+        const needsRoom =
+            (detail.status === 'CONFIRMED' || detail.status === 'CHECKED_IN') &&
+            detail.rooms?.some((room) => room.status === 'CONFIRMED' && !room.assignedRoom);
         bookings.value = updated
             .filter(
                 (booking) =>
                     !filters ||
                     (booking.checkIn >= filters.arrivalFrom &&
                         booking.checkIn < filters.arrivalTo &&
-                        (!filters.status || booking.status === filters.status)),
+                        (!filters.status || booking.status === filters.status) &&
+                        (!filters.needsRoom || booking.id !== detail.id || needsRoom)),
             )
             .sort(
                 (left, right) =>
@@ -385,8 +395,9 @@ void load();
                                 :max-days="93"
                             />
                             <label
-                                >Status<select v-model="form.status">
+                                >Filter<select v-model="form.status">
                                     <option value="">All statuses</option>
+                                    <option value="NEEDS_ROOM">Needs a room assignment</option>
                                     <option value="CONFIRMED">Confirmed</option>
                                     <option value="CANCELLED">Cancelled</option>
                                     <option value="CHECKED_IN">Checked in</option>
@@ -409,9 +420,11 @@ void load();
                     Showing arrivals from {{ applied.arrivalFrom }} to before
                     {{ applied.arrivalTo }} ·
                     {{
-                        isBookingStatus(applied.status)
-                            ? bookingStatusLabel(applied.status)
-                            : 'All statuses'
+                        applied.needsRoom
+                            ? 'Needs a room assignment'
+                            : isBookingStatus(applied.status)
+                              ? bookingStatusLabel(applied.status)
+                              : 'All statuses'
                     }}{{ applied.reference ? ` · ${applied.reference}` : '' }}
                 </p>
                 <div class="staff-bookings-layout">

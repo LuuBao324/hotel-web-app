@@ -106,6 +106,12 @@ export function createStaffBookingsService(database: PrismaClient) {
                 },
                 ...(query.status ? { status: query.status } : {}),
                 ...(query.reference ? { reference: query.reference } : {}),
+                ...(query.needsRoom
+                    ? {
+                          AND: { status: { in: ['CONFIRMED', 'CHECKED_IN'] } },
+                          rooms: { some: { status: 'CONFIRMED', assignedRoomId: null } },
+                      }
+                    : {}),
             };
             if (query.cursor) {
                 const checkIn = toCalendarDate(query.cursor.checkIn);

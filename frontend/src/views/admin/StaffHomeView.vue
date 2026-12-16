@@ -145,11 +145,21 @@ void load(true);
                                 <p class="eyebrow">THE ARRIVALS BOOK</p>
                                 <h2 id="arrivals-title">Expected today.</h2>
                             </div>
-                            <RouterLink
-                                class="text-link"
-                                :to="{ name: 'staff-bookings', query: arrivalQuery }"
-                                >View arrivals →</RouterLink
-                            >
+                            <div class="operations-arrival-links">
+                                <RouterLink
+                                    class="text-link"
+                                    :to="{ name: 'staff-bookings', query: arrivalQuery }"
+                                    >View arrivals →</RouterLink
+                                >
+                                <RouterLink
+                                    class="text-link"
+                                    :to="{
+                                        name: 'staff-bookings',
+                                        query: { ...arrivalQuery, needsRoom: 'true' },
+                                    }"
+                                    >Unassigned arrivals →</RouterLink
+                                >
+                            </div>
                         </div>
                         <p v-if="!overview.arrivals.length" class="operations-empty">
                             No confirmed arrivals for this date. A little room to prepare for what
@@ -217,3 +227,11 @@ void load(true);
         </main>
     </StaffShell>
 </template>
+
+<style scoped>
+.operations-arrival-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+</style>

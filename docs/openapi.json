@@ -2229,6 +2229,13 @@
                         }
                     },
                     {
+                        "name": "needsRoom",
+                        "in": "query",
+                        "required": false,
+                        "description": "Include only confirmed or checked-in reservations that contain a confirmed room with no physical room assignment.",
+                        "schema": { "type": "string", "const": "true" }
+                    },
+                    {
                         "name": "cursor",
                         "in": "query",
                         "required": false,

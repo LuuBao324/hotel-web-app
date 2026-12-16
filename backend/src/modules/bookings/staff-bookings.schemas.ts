@@ -33,6 +33,7 @@ export const staffBookingsQuerySchema = z
             .toUpperCase()
             .regex(/^H-[0-9A-F]{24}$/)
             .optional(),
+        needsRoom: z.literal('true').optional(),
         cursor: cursor.optional(),
         limit: z
             .string()

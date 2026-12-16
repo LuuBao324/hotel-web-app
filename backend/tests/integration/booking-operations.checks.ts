@@ -155,6 +155,20 @@ export async function runBookingOperationsChecks(
             'staff operate each room independently and close the order after the final departure',
             async () => {
                 const { booking, room, type, dates } = await fixture();
+                const queue = `${baseUrl}/api/v1/staff/bookings?arrivalFrom=${today}&arrivalTo=${addCalendarDays(today, 1)}&reference=${booking.reference}`;
+                const headers = { Authorization: `Bearer ${receptionToken}` };
+                async function expectInQueue(expected: boolean) {
+                    const response = await fetch(`${queue}&needsRoom=true`, { headers });
+                    assert.equal(response.status, 200);
+                    const { data } = await response.json();
+                    assert.deepEqual(
+                        data.map((row: { id: string }) => row.id),
+                        expected ? [booking.id] : [],
+                    );
+                }
+                assert.equal((await fetch(`${queue}&needsRoom=true`)).status, 401);
+                assert.equal((await fetch(`${queue}&needsRoom=false`, { headers })).status, 422);
+                await expectInQueue(true);
                 const second = await db.physicalRoom.create({
                     data: {
                         number: randomUUID().slice(0, 8).toUpperCase(),
@@ -196,6 +210,7 @@ export async function runBookingOperationsChecks(
                     409,
                 );
                 assert.equal((await operate(1, 'ASSIGN_ROOM', 1, room.id)).status, 200);
+                await expectInQueue(true);
                 const options = await request(
                     booking.id,
                     undefined,
@@ -210,6 +225,7 @@ export async function runBookingOperationsChecks(
                 );
                 assert.equal((await operate(2, 'ASSIGN_ROOM', 2, room.id)).status, 409);
                 assert.equal((await operate(2, 'ASSIGN_ROOM', 2, second.id)).status, 200);
+                await expectInQueue(false);
                 const arrival = { ...input('CHECK_IN', 3), roomPosition: 2 };
                 const arrived = await request(booking.id, arrival);
                 assert.equal(arrived.status, 200);
@@ -251,6 +267,7 @@ export async function runBookingOperationsChecks(
                 assert.equal((await operate(1, 'CHECK_IN', 5)).status, 200);
                 assert.equal((await operate(1, 'CHECK_OUT', 6)).status, 200);
                 assert.equal((await parent()).status, 'CHECKED_OUT');
+                await expectInQueue(false);
                 assert.equal((await parent()).totalVnd, booking.totalVnd);
                 assert.equal(
                     await db.bookingEvent.count({

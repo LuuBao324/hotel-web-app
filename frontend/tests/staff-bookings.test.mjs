@@ -59,11 +59,16 @@ test('staff booking reads send bounded applied filters, a cursor and the private
             return Response.json({ data: [booking], pagination: { nextCursor: cursor } });
         };
         const result = await staffBookingsApi.list('private-access', filters, cursor);
+        await staffBookingsApi.list('private-access', { ...filters, needsRoom: true }, cursor);
+        const queueUrl = new URL(calls[1].url, 'http://localhost');
+        assert.equal(queueUrl.searchParams.get('needsRoom'), 'true');
+        assert.equal(queueUrl.searchParams.get('cursor'), cursor);
         assert.equal(result.data[0].totalVnd, '2147483647');
         const url = new URL(calls[0].url, 'http://localhost');
         assert.equal(url.searchParams.get('cursor'), cursor);
         assert.equal(url.searchParams.get('arrivalTo'), filters.arrivalTo);
         assert.equal(url.searchParams.get('reference'), booking.reference);
+        assert.equal(url.searchParams.has('needsRoom'), false);
         assert.equal(url.searchParams.get('limit'), '20');
         assert.equal(calls[0].headers.Authorization, 'Bearer private-access');
         assert.equal(calls[0].cache, 'no-store');

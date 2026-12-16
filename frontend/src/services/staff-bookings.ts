@@ -77,6 +77,7 @@ export interface BookingFilters {
     arrivalTo: string;
     status?: string;
     reference?: string;
+    needsRoom?: boolean;
 }
 export interface CancellationPreview {
     bookingId: string;
@@ -413,6 +414,7 @@ export const staffBookingsApi = {
         });
         if (filters.status) query.set('status', filters.status);
         if (filters.reference) query.set('reference', filters.reference);
+        if (filters.needsRoom) query.set('needsRoom', 'true');
         if (cursor) query.set('cursor', cursor);
         const result = await request(token, `?${query}`);
         if (

@@ -92,7 +92,7 @@ Select active units of the reserved type in a stable order, respecting dated mai
 - [ ] **A2. Employee activation and self-service recovery.** Test one-time onboarding, current-password change, code delivery to the verified mailbox, expiry, replay, disabled-account behavior and session revocation after a self-service reset.
 - [ ] **A3. Permission groups.** Verify UI visibility and direct API authorization for each sensitive action.
 - [ ] **A4. Customer-linked desk reservations.** Find or create a customer and confirm a stay using the shared booking flow.
-- [ ] **A5. Room calendar and assignment.** Deliver the calendar and unassigned queue first, then automatic and manual allocation as separate changes.
+- [ ] **A5. Room calendar and assignment.** The physical room timeline, unassigned arrivals queue and manual assignment are implemented. Automatic allocation remains planned.
 - [ ] **A6. Status and language settings.** Edit labels, publish locale content and preserve valid transitions and historical documents.
 - [ ] **A7. Hotel readiness.** Complete departure → clean → readiness and dated maintenance.
 - [ ] **A8. Catalogue, services and rate plans.** Carry one published service and a dated rate plan through public and desk checkout.

@@ -162,6 +162,8 @@ Normal flow is Vue view/component → API client → HTTP middleware → control
 
 ## 6 Booking correctness and security boundaries
 
+The staff reservation list uses the booking-room relation to filter arrivals with a confirmed unit lacking a physical assignment. This includes partially assigned group bookings and uses the existing arrival range and cursor.
+
 Staff desk reservations enter through the authenticated staff booking router and use the same create-booking transaction as public checkout. The request accepts a walk-in or phone source and pay-at-hotel terms. The creation event records the staff actor and source. The idempotency digest binds both fields to the reviewed request.
 
 A stay is arrival-inclusive/departure-exclusive in `Asia/Ho_Chi_Minh`. Prices are whole VND; accepted totals use exact arithmetic. Search and room-option endpoints are advisory. Booking confirmation, cancellation, early departure, no-show and amendment use database transactions; each path rechecks current state/authority and locks relevant supply consistently.
