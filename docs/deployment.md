@@ -379,3 +379,13 @@ if ($message) {
 5. For a negative check, reissue before activating and try the older pair. Use the latest pair within 30 minutes.
 
 For production, this feature shares the staff recovery email provider controlled by `STAFF_RECOVERY_EMAIL_ENABLED`, `NOTIFICATION_CHANNEL` and the Resend sender configuration. Successful activation verifies the mailbox for later password resets. Send real invitations only after confirming provider delivery on the intended deployment.
+
+## Test the hotel services catalogue
+
+Build and start local Compose from the updated checkout. The backend applies migration `20261216000300_add_hotel_service_catalogue` at startup. It creates an empty table and does not change prior bookings or payment totals.
+
+1. As ADMIN, open **Staff → Services → New service**. Use a fictional item such as **Breakfast in the courtyard**, **175000** VND per guest, and a short description. Choose **Create draft**.
+2. Open **Services** on the guest site. The draft should stay hidden. Back in the staff workspace, publish the service and refresh the guest page. The public catalogue shows the name, description, price and unit.
+3. Edit the price, then hide the service. The guest list reflects both changes on its next load. A receptionist visiting the staff route returns to the workspace.
+
+The catalogue helps guests review available options and contact the front desk. Adding services to a reservation and charging them through checkout remain separate increments.

@@ -20,6 +20,7 @@ import { runStaffOverviewChecks } from './staff-overview.checks.js';
 import { runConversationChecks } from './conversations.checks.js';
 import { runRealtimeChecks } from './conversations-realtime.checks.js';
 import { runPhysicalRoomChecks } from './physical-rooms.checks.js';
+import { runHotelServicesChecks } from './hotel-services.checks.js';
 import { runBookingOperationsChecks } from './booking-operations.checks.js';
 import { runBookingChangesChecks } from './booking-changes.checks.js';
 import { runPaymentChecks } from './payments.checks.js';
@@ -730,4 +731,8 @@ test('booking date amendments preserve agreements and atomically reallocate nigh
 });
 test('booking payments enforce balances, authorization, retry safety and sandbox IPN integrity', async (context) => {
     await runPaymentChecks(context, database.prisma, baseUrl);
+});
+
+test('hotel service catalogue protects drafts and applies versioned publication', async () => {
+    await runHotelServicesChecks(database.prisma, baseUrl);
 });

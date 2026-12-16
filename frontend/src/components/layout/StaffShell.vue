@@ -67,6 +67,11 @@ async function signOut(): Promise<void> {
                 :to="{ name: 'staff-employees' }"
                 ><StaffIcon name="employees" /> Employees</RouterLink
             >
+            <RouterLink
+                v-if="session.state.staff?.role === 'ADMIN'"
+                :to="{ name: 'staff-hotel-services' }"
+                ><StaffIcon name="services" /> Services</RouterLink
+            >
             <RouterLink :to="{ name: 'staff-conversations' }"
                 ><StaffIcon name="chat" /> Conversations</RouterLink
             >

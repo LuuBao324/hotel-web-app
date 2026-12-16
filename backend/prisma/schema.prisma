@@ -8,6 +8,26 @@ datasource db {
   provider = "postgresql"
 }
 
+enum HotelServiceUnit {
+  PER_GUEST
+  PER_STAY
+}
+
+model HotelService {
+  id          Int              @id @default(autoincrement())
+  name        String           @db.VarChar(100)
+  description String           @db.VarChar(1000)
+  priceVnd    Int              @map("price_vnd")
+  unit        HotelServiceUnit
+  isPublished Boolean          @default(false) @map("is_published")
+  version     Int              @default(1)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isPublished, id])
+  @@map("hotel_services")
+}
+
 model RoomType {
   id            Int                @id @default(autoincrement())
   slug          String             @unique @db.VarChar(100)

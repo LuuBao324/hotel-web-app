@@ -860,7 +860,8 @@
                     "staff-bookings:session",
                     "staff-chat:session",
                     "staff-room-timeline:session",
-                    "staff-employees:session"
+                    "staff-employees:session",
+                    "staff-hotel-services:session"
                 ]
             }
         },
@@ -954,7 +955,8 @@
                     "staff-bookings:session",
                     "staff-chat:session",
                     "staff-room-timeline:session",
-                    "staff-employees:session"
+                    "staff-employees:session",
+                    "staff-hotel-services:session"
                 ]
             }
         },
@@ -1021,7 +1023,8 @@
                     "staff-bookings:session",
                     "staff-chat:session",
                     "staff-room-timeline:session",
-                    "staff-employees:session"
+                    "staff-employees:session",
+                    "staff-hotel-services:session"
                 ]
             }
         },
@@ -7044,6 +7047,655 @@
                 "x-web-origin-required": false,
                 "x-ui-features": ["checkout:confirm", "room-cart:confirm", "payment-result:return"]
             }
+        },
+        "/hotel-services": {
+            "get": {
+                "operationId": "listPublicHotelServices",
+                "tags": ["Hotel services"],
+                "summary": "Read published hotel services",
+                "security": [],
+                "x-user-stories": ["US-26"],
+                "x-roles": [],
+                "x-web-origin-required": false,
+                "x-ui-features": ["hotel-services:browse"],
+                "parameters": [
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "Return IDs below the cursor.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Up to 24 services in descending ID order.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data", "pagination"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "maxItems": 24,
+                                            "items": {
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                    "id",
+                                                    "name",
+                                                    "description",
+                                                    "priceVnd",
+                                                    "unit"
+                                                ],
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "minimum": 1,
+                                                        "maximum": 2147483647
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 100
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 1000
+                                                    },
+                                                    "priceVnd": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 2147483647
+                                                    },
+                                                    "unit": {
+                                                        "type": "string",
+                                                        "enum": ["PER_GUEST", "PER_STAY"]
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "pagination": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": ["nextCursor"],
+                                            "properties": {
+                                                "nextCursor": {
+                                                    "type": ["integer", "null"],
+                                                    "minimum": 1
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                }
+            }
+        },
+        "/staff/hotel-services": {
+            "get": {
+                "operationId": "listStaffHotelServices",
+                "tags": ["Hotel services"],
+                "summary": "Read all hotel services",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": false,
+                "x-ui-features": ["staff-hotel-services:browse"],
+                "parameters": [
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "Return IDs below the cursor.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Up to 24 services in descending ID order.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data", "pagination"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "maxItems": 24,
+                                            "items": {
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                    "id",
+                                                    "name",
+                                                    "description",
+                                                    "priceVnd",
+                                                    "unit",
+                                                    "isPublished",
+                                                    "version"
+                                                ],
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer",
+                                                        "minimum": 1,
+                                                        "maximum": 2147483647
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 100
+                                                    },
+                                                    "description": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "maxLength": 1000
+                                                    },
+                                                    "priceVnd": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 2147483647
+                                                    },
+                                                    "unit": {
+                                                        "type": "string",
+                                                        "enum": ["PER_GUEST", "PER_STAY"]
+                                                    },
+                                                    "isPublished": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "version": {
+                                                        "type": "integer",
+                                                        "minimum": 1,
+                                                        "maximum": 2147483647
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "pagination": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": ["nextCursor"],
+                                            "properties": {
+                                                "nextCursor": {
+                                                    "type": ["integer", "null"],
+                                                    "minimum": 1
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "createHotelService",
+                "tags": ["Hotel services"],
+                "summary": "Create an unpublished hotel service",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-hotel-services:edit"],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["name", "description", "priceVnd", "unit"],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 1000
+                                    },
+                                    "priceVnd": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                    },
+                                    "unit": {
+                                        "type": "string",
+                                        "enum": ["PER_GUEST", "PER_STAY"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Saved staff catalogue item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                                "id",
+                                                "name",
+                                                "description",
+                                                "priceVnd",
+                                                "unit",
+                                                "isPublished",
+                                                "version"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 2147483647
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 100
+                                                },
+                                                "description": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 1000
+                                                },
+                                                "priceVnd": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 2147483647
+                                                },
+                                                "unit": {
+                                                    "type": "string",
+                                                    "enum": ["PER_GUEST", "PER_STAY"]
+                                                },
+                                                "isPublished": {
+                                                    "type": "boolean"
+                                                },
+                                                "version": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 2147483647
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                }
+            }
+        },
+        "/staff/hotel-services/{id}": {
+            "put": {
+                "operationId": "updateHotelService",
+                "tags": ["Hotel services"],
+                "summary": "Save an existing hotel service",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-hotel-services:edit"],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "name",
+                                    "description",
+                                    "priceVnd",
+                                    "unit",
+                                    "expectedVersion"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 1000
+                                    },
+                                    "priceVnd": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                    },
+                                    "unit": {
+                                        "type": "string",
+                                        "enum": ["PER_GUEST", "PER_STAY"]
+                                    },
+                                    "expectedVersion": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 2147483646
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved staff catalogue item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                                "id",
+                                                "name",
+                                                "description",
+                                                "priceVnd",
+                                                "unit",
+                                                "isPublished",
+                                                "version"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 2147483647
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 100
+                                                },
+                                                "description": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 1000
+                                                },
+                                                "priceVnd": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 2147483647
+                                                },
+                                                "unit": {
+                                                    "type": "string",
+                                                    "enum": ["PER_GUEST", "PER_STAY"]
+                                                },
+                                                "isPublished": {
+                                                    "type": "boolean"
+                                                },
+                                                "version": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 2147483647
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                }
+            }
+        },
+        "/staff/hotel-services/{id}/publication": {
+            "patch": {
+                "operationId": "setHotelServicePublication",
+                "tags": ["Hotel services"],
+                "summary": "Publish or hide a hotel service",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-hotel-services:publish"],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["expectedVersion", "isPublished"],
+                                "properties": {
+                                    "expectedVersion": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 2147483646
+                                    },
+                                    "isPublished": {
+                                        "type": "boolean"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved staff catalogue item.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                                "id",
+                                                "name",
+                                                "description",
+                                                "priceVnd",
+                                                "unit",
+                                                "isPublished",
+                                                "version"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 2147483647
+                                                },
+                                                "name": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 100
+                                                },
+                                                "description": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "maxLength": 1000
+                                                },
+                                                "priceVnd": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 2147483647
+                                                },
+                                                "unit": {
+                                                    "type": "string",
+                                                    "enum": ["PER_GUEST", "PER_STAY"]
+                                                },
+                                                "isPublished": {
+                                                    "type": "boolean"
+                                                },
+                                                "version": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 2147483647
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -10282,6 +10934,18 @@
             "router": "router",
             "export": "createBookingEmailRouter",
             "mount": "/booking-email"
+        },
+        {
+            "file": "backend/src/modules/hotel-services/hotel-services.routes.ts",
+            "export": "createHotelServicesRouter",
+            "router": "router",
+            "mount": "/hotel-services"
+        },
+        {
+            "file": "backend/src/modules/hotel-services/hotel-services.routes.ts",
+            "export": "createStaffHotelServicesRouter",
+            "router": "router",
+            "mount": "/staff/hotel-services"
         }
     ],
     "x-ui-screens": [
@@ -11087,6 +11751,47 @@
                         "getGuestPayments"
                     ],
                     "userStories": ["US-04"]
+                }
+            ]
+        },
+        {
+            "id": "hotel-services",
+            "route": "/services",
+            "source": "frontend/src/views/public/HotelServicesView.vue",
+            "kind": "screen",
+            "features": [
+                {
+                    "id": "browse",
+                    "label": "Browse published services and unit prices",
+                    "operationIds": ["listPublicHotelServices"],
+                    "userStories": ["US-26"]
+                }
+            ]
+        },
+        {
+            "id": "staff-hotel-services",
+            "route": "/staff/hotel-services",
+            "source": "frontend/src/views/admin/StaffHotelServicesView.vue",
+            "kind": "screen",
+            "sharedOperationIds": ["refreshStaffSession", "getCurrentStaff", "logoutStaff"],
+            "features": [
+                {
+                    "id": "browse",
+                    "label": "Browse the administrator service catalogue",
+                    "operationIds": ["listStaffHotelServices"],
+                    "userStories": ["US-26"]
+                },
+                {
+                    "id": "edit",
+                    "label": "Create a draft and save service details",
+                    "operationIds": ["createHotelService", "updateHotelService"],
+                    "userStories": ["US-26"]
+                },
+                {
+                    "id": "publish",
+                    "label": "Publish or hide a service",
+                    "operationIds": ["setHotelServicePublication"],
+                    "userStories": ["US-26"]
                 }
             ]
         }

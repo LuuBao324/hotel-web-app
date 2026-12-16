@@ -182,6 +182,8 @@ An administrator confirms their current password to invite an employee. The appl
 
 An administrator can disable another active staff account after confirming their current password. The transaction locks both accounts in ID order, rechecks the actor, stores the actor and timestamp on the target account, clears pending password resets and revokes the target refresh sessions. The standard identity check denies disabled accounts, including chat reauthorization.
 
+Hotel services use a shared catalogue with separate public and ADMIN routes. Public reads expose published item details and current unit prices. Staff writes recheck authority under the existing staff row lock and compare catalogue versions before changing a row. Booking amounts and payment balances are unaffected by catalogue edits.
+
 An active staff member can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
 
 Staff recovery uses an ADMIN-issued code that expires after 15 minutes. Its SHA-256 digest is stored on the target account. Reissuing replaces the old code. Redemption atomically consumes the code, changes the password hash and revokes refresh sessions. The code is shown once and handed over directly by the administrator.

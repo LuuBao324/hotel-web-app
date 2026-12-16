@@ -77,6 +77,8 @@ Each story is mapped to actual screens and API operation IDs in [the contract gu
 
 **US-25 — Manage employee invitations.** An active administrator can review employee accounts, invite with current-password confirmation reissue a pending invitation and disable another active staff account. The employee receives a separate work-email challenge, enters both codes before expiry and sets a permanent password. Activation consumes the invitation and verifies the mailbox. Receptionists cannot manage invitations or view the employee directory.
 
+**US-26 — Publish and browse hotel services.** ADMIN can create a draft, set an exact VND price per guest or per stay, edit the description, and publish or hide the service. Guests can view published options from the site navigation. Choosing a service in checkout and reserving service capacity remain separate workflows.
+
 ## 4 Booking lifecycle and commercial rules
 
 For booking occupancy, children are ages 0–11 and guests aged 12 or older count as adults. Every selected room needs at least one adult. Children count toward the room's existing maximum occupancy. Rates remain per room per night.

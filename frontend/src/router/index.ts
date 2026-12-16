@@ -41,6 +41,12 @@ export const router = createRouter({
             component: () => import('../views/public/PaymentResultView.vue'),
         },
         {
+            path: '/staff/hotel-services',
+            name: 'staff-hotel-services',
+            component: () => import('../views/admin/StaffHotelServicesView.vue'),
+            meta: { staffArea: true, requiresStaff: true, requiresAdmin: true },
+        },
+        {
             path: '/staff/employees',
             name: 'staff-employees',
             component: () => import('../views/admin/StaffEmployeesView.vue'),
@@ -133,6 +139,11 @@ export const router = createRouter({
             path: '/rooms/compare',
             name: 'compare-rooms',
             component: () => import('../views/public/RoomCompareView.vue'),
+        },
+        {
+            path: '/services',
+            name: 'hotel-services',
+            component: () => import('../views/public/HotelServicesView.vue'),
         },
         {
             path: '/hotel-guide',

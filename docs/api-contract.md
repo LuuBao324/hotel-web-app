@@ -155,6 +155,22 @@ Signed-in employees can change their own password through
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
+### hotel-services
+
+Route `/services`. The guest catalogue reads published services and their current VND prices through `listPublicHotelServices`. Offers can be arranged with the front desk.
+
+### staff-hotel-services
+
+Route `/staff/hotel-services`. ADMIN can read all rows, create a draft, edit details and publish or hide each service.
+
+| Feature                      | Story | Operations                                 |
+| ---------------------------- | ----- | ------------------------------------------ |
+| Browse the service catalogue | US-26 | `listStaffHotelServices`                   |
+| Create or update a service   | US-26 | `createHotelService`, `updateHotelService` |
+| Publish or hide a service    | US-26 | `setHotelServicePublication`               |
+
+Shared session operations are `refreshStaffSession`, `getCurrentStaff` and `logoutStaff`.
+
 ### staff-employees
 
 Route `/staff/employees`. See [StaffEmployeesView.vue](../frontend/src/views/admin/StaffEmployeesView.vue).
@@ -290,6 +306,11 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | POST   | `/staff/auth/activations`                   | `activateStaffEmployee`        | Public                            | Required                |
 | POST   | `/staff/employees/{id}/deactivations`       | `deactivateStaffEmployee`      | StaffBearer · ADMIN               | Required                |
 | POST   | `/staff/employees/invitations`              | `inviteStaffEmployee`          | StaffBearer · ADMIN               | Required                |
+| GET    | `/hotel-services`                           | `listPublicHotelServices`      | Public                            | —                       |
+| GET    | `/staff/hotel-services`                     | `listStaffHotelServices`       | StaffBearer · ADMIN               | —                       |
+| POST   | `/staff/hotel-services`                     | `createHotelService`           | StaffBearer · ADMIN               | Required                |
+| PUT    | `/staff/hotel-services/{id}`                | `updateHotelService`           | StaffBearer · ADMIN               | Required                |
+| PATCH  | `/staff/hotel-services/{id}/publication`    | `setHotelServicePublication`   | StaffBearer · ADMIN               | Required                |
 | GET    | `/staff/employees`                          | `listStaffEmployees`           | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/physical-rooms/timeline`            | `getStaffRoomTimeline`         | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                       |

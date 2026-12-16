@@ -45,6 +45,7 @@ watch(
             </RouterLink>
             <nav class="desktop-nav" aria-label="Main navigation">
                 <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
+                <RouterLink :to="{ name: 'hotel-services' }">Services</RouterLink>
                 <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
             </nav>
             <div class="header-actions">
@@ -108,6 +109,7 @@ watch(
             @click="menuOpen = false"
         >
             <RouterLink :to="{ name: 'rooms' }">Rooms &amp; suites</RouterLink>
+            <RouterLink :to="{ name: 'hotel-services' }">Services</RouterLink>
             <RouterLink :to="{ name: 'hotel-guide' }">At the hotel</RouterLink>
             <RouterLink :to="stayLink">Find your stay</RouterLink>
         </nav>

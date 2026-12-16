@@ -5,6 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { mountFrontend } from './middleware/frontend.js';
 import { createBookingThrottle } from './middleware/booking-throttle.js';
 import { errorHandler } from './middleware/error-handler.js';
+import {
+    createHotelServicesRouter,
+    createStaffHotelServicesRouter,
+} from './modules/hotel-services/hotel-services.routes.js';
 import { roomTypesRouter } from './modules/room-types/room-types.routes.js';
 import { availabilityRouter } from './modules/availability/availability.routes.js';
 import { prisma } from './config/database.js';
@@ -72,6 +76,11 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '8kb' }));
 
 app.use('/api/v1/room-types', roomTypesRouter);
+app.use('/api/v1/hotel-services', createHotelServicesRouter(prisma));
+app.use(
+    '/api/v1/staff/hotel-services',
+    createStaffHotelServicesRouter(prisma, identityService, env.WEB_ORIGIN),
+);
 app.use('/api/v1/availability', availabilityRouter);
 app.get('/api/v1/conversations/status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
