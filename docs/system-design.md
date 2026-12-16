@@ -176,6 +176,8 @@ Staff JWTs use HS256 with issuer, audience, type and expiry checks. Browser acce
 
 Guest management uses a 15-minute booking-scoped `bm1_` credential kept in browser memory. Guest chat uses a separate 24-hour `hc1_` capability. Request and reference identifiers alone do not authorize private reads or cancellation. A signed-in guest account uses an opaque HttpOnly session cookie with its hash stored in PostgreSQL. The authenticated, same-origin profile endpoint updates only the account's contact defaults. Booking records retain their contact snapshot.
 
+The employee directory reads the existing staff table through an ADMIN-only API. The query selects only ID, email, role and active status and uses an exclusive ID cursor.
+
 An ADMIN can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
 
 Staff recovery uses an ADMIN-issued code that expires after 15 minutes. Its SHA-256 digest is stored on the target account. Reissuing replaces the old code. Redemption atomically consumes the code, changes the password hash and revokes refresh sessions. The code is shown once and handed over directly by the administrator.

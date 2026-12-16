@@ -22,6 +22,7 @@ import { availabilityCache } from './modules/availability/availability.controlle
 import { createIdentityService } from './modules/identity/identity.service.js';
 import { createStaffRecoveryMail } from './modules/identity/identity-recovery-mail.js';
 import { createIdentityRouter } from './modules/identity/identity.routes.js';
+import { createStaffEmployeesRouter } from './modules/identity/staff-employees.routes.js';
 import { createStaffRoomTypesRouter } from './modules/room-types/staff-room-types.routes.js';
 import { createPhysicalRoomsRouter } from './modules/physical-rooms/physical-rooms.routes.js';
 import { createStaffBookingsRouter } from './modules/bookings/staff-bookings.routes.js';
@@ -105,6 +106,7 @@ if (env.CHAT_ENABLED) {
 }
 app.use('/api/v1/booking-email', createBookingEmailRouter());
 app.use('/api/v1/guest', createGuestAccountRouter());
+app.use('/api/v1/staff/employees', createStaffEmployeesRouter(identityService));
 app.use('/api/v1/bookings', bookingRouter);
 app.use(
     '/api/v1/payments',

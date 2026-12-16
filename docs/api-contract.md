@@ -154,6 +154,16 @@ Signed-in administrators can change their own password through
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
+### staff-employees
+
+Route `/staff/employees`. See [StaffEmployeesView.vue](../frontend/src/views/admin/StaffEmployeesView.vue).
+
+| Feature                                              | Stories | Backend operation    |
+| ---------------------------------------------------- | ------- | -------------------- |
+| Filter and page employee accounts by role and status | US-25   | `listStaffEmployees` |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. The API independently requires a current ADMIN account.
+
 ### staff-catalogue
 
 Route: `/staff/room-types`. Source: [StaffRoomTypesView.vue](../frontend/src/views/admin/StaffRoomTypesView.vue).
@@ -273,6 +283,7 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | PATCH  | `/staff/room-types/{id}/publication`        | `setRoomTypePublication`       | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                       |
 | PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/employees`                          | `listStaffEmployees`           | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/physical-rooms/timeline`            | `getStaffRoomTimeline`         | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | POST   | `/staff/physical-rooms`                     | `createPhysicalRoom`           | StaffBearer · ADMIN               | —                       |

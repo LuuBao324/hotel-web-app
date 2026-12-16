@@ -22,7 +22,7 @@ Code completion, enabled demo configuration and observed production behavior are
 | Physical rooms               | Number, floor, type, active state and weekly assignment timeline                                                         | Cleaning/readiness, maintenance and housekeeping tasks                                    |
 | Messaging                    | Private guest/staff messages, closure and authenticated realtime hints with fallback reads                               | Production chat activation/QA; attachments, presence and persistent guest history         |
 | Notifications                | Durable PostgreSQL intent, local workers, opt-in Resend and processors                                                   | Ordinary inbox verification, delivery webhooks and operational failure UI                 |
-| Accounts and administration  | Google guest identity and sessions; staff roles, protected operations and CLI provisioning                               | Staff account-management UI, granular roles and expanded audit                            |
+| Accounts and administration  | Google guest identity and sessions; staff roles, protected operations, employee directory and CLI provisioning           | Staff account-management UI, granular roles and expanded audit                            |
 | Finance/reporting            | Manual actual-fund collection/refund records, exact balances, VNPAY Sandbox attempts/IPN and daily reservation dashboard | Real provider activation/refunds, reconciliation and financial reports; invoices deferred |
 | Knowledge/AI                 | Opt-in AI intent classification and read-only availability                                                               | Deferred RAG and conversational booking with explicit confirmation                        |
 
@@ -74,6 +74,8 @@ Each story is mapped to actual screens and API operation IDs in [the contract gu
 | US-20 | Staff: inspect activity and accepted agreements | Readable events and retained original/new dates, rates and policies; bounded latest records with overflow indicators; no silent agreement rewrite                                                                                                                                                                                                                                             |
 | US-21 | Staff: record hotel funds                       | ADMIN/RECEPTIONIST record actual cash/verified transfer collections; ADMIN records actual refunds. Exact VND, locked booking/version, immutable entries, saved same-actor retry receipts, bounded amounts and private history. Cancellation is not settlement; no invoices.                                                                                                                   |
 | US-22 | Guest/staff: VNPAY Sandbox checkout             | Verified booking capability/current staff access; server-calculated balance, one pending attempt, expiring signed test-host URL, verified HMAC/merchant/amount/IPN and replay safety. Return never settles. Late/changed-booking successes require review. Sandbox amounts remain separate from real money.                                                                                   |
+
+**US-25 — Read the employee directory.** An active administrator can review work emails, existing roles and account status in a paginated table. Receptionist accounts receive no employee directory data.
 
 ## 4 Booking lifecycle and commercial rules
 

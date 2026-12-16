@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+export const staffEmployeesQuery = z
+    .object({
+        role: z.enum(['ADMIN', 'RECEPTIONIST']).optional(),
+        status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+        cursor: z.uuid().optional(),
+    })
+    .strict();
+export type StaffEmployeesQuery = z.infer<typeof staffEmployeesQuery>;
+
 export const sessionActionSchema = z.object({}).strict();
 
 export const issueRecoverySchema = z

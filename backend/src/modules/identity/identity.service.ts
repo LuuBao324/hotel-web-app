@@ -5,6 +5,7 @@ import type { PrismaClient, StaffRole } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import {
     changePasswordSchema,
+    type StaffEmployeesQuery,
     issueRecoverySchema,
     loginSchema,
     recoveryEmailSchema,
@@ -419,6 +420,25 @@ export function createIdentityService(
                     data: { revokedAt: clock[0].now },
                 });
             });
+        },
+
+        async listEmployees(query: StaffEmployeesQuery) {
+            const limit = 25;
+            const rows = await database.staffUser.findMany({
+                where: {
+                    ...(query.role ? { role: query.role } : {}),
+                    ...(query.status ? { isActive: query.status === 'ACTIVE' } : {}),
+                    ...(query.cursor ? { id: { gt: query.cursor } } : {}),
+                },
+                select: { ...publicStaff, isActive: true },
+                orderBy: { id: 'asc' },
+                take: limit + 1,
+            });
+            const data = rows.slice(0, limit);
+            return {
+                data,
+                pagination: { nextCursor: rows.length > limit ? data[limit - 1].id : null },
+            };
         },
 
         async authenticate(accessToken: string, allowedRoles: StaffRole[] = []) {

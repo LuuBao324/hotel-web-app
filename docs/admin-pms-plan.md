@@ -6,7 +6,7 @@ Serein manages one hotel's work from reservation through departure and reconcili
 
 ## Current baseline
 
-`main` has staff sign-in, the sidebar, a daily overview, reservation search, phone and walk-in bookings, a physical-room directory, manual assignment and moves, check-in/out, no-show, dated rates and inventory, payment records and admin-issued password recovery. Guest checkout reserves room-type inventory before a physical room is assigned. Staff provisioning uses a management command. Current roles are `ADMIN` and `RECEPTIONIST`. The employee editor, permission groups, auto-assignment, customer directory and expanded modules below are planned. [Delivery roadmap](roadmap.md) · [Current API contract](api-contract.md)
+`main` has staff sign-in, the sidebar, a daily overview, reservation search, phone and walk-in bookings, a physical-room directory, manual assignment and moves, check-in/out, no-show, dated rates and inventory, payment records and admin-issued password recovery. Guest checkout reserves room-type inventory before a physical room is assigned. Admins can read the employee directory. Staff provisioning uses a management command. Current roles are `ADMIN` and `RECEPTIONIST`. The employee editor, permission groups, auto-assignment, customer directory and expanded modules below are planned. [Delivery roadmap](roadmap.md) · [Current API contract](api-contract.md)
 
 ## Workspace and list patterns
 
@@ -88,7 +88,7 @@ Select active units of the reserved type in a stable order, respecting dated mai
 
 ## Delivery sequence
 
-- [ ] **A1. Employee directory.** Verify role-scoped table, filters and account status.
+- [x] **A1. Employee directory.** The ADMIN-only table, role and status filters, and pagination are implemented and verified locally.
 - [ ] **A2. Employee activation and self-service recovery.** Test one-time onboarding, current-password change, code delivery to the verified mailbox, expiry, replay, disabled-account behavior and session revocation after a self-service reset.
 - [ ] **A3. Permission groups.** Verify UI visibility and direct API authorization for each sensitive action.
 - [ ] **A4. Customer-linked desk reservations.** Find or create a customer and confirm a stay using the shared booking flow.

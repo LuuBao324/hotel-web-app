@@ -787,7 +787,8 @@
                     "staff-physical-rooms:session",
                     "staff-bookings:session",
                     "staff-chat:session",
-                    "staff-room-timeline:session"
+                    "staff-room-timeline:session",
+                    "staff-employees:session"
                 ]
             }
         },
@@ -880,7 +881,8 @@
                     "staff-physical-rooms:session",
                     "staff-bookings:session",
                     "staff-chat:session",
-                    "staff-room-timeline:session"
+                    "staff-room-timeline:session",
+                    "staff-employees:session"
                 ]
             }
         },
@@ -946,7 +948,8 @@
                     "staff-physical-rooms:session",
                     "staff-bookings:session",
                     "staff-chat:session",
-                    "staff-room-timeline:session"
+                    "staff-room-timeline:session",
+                    "staff-employees:session"
                 ]
             }
         },
@@ -1600,6 +1603,132 @@
                 "x-ui-features": ["staff-calendar:save"]
             }
         },
+        "/staff/employees": {
+            "get": {
+                "operationId": "listStaffEmployees",
+                "tags": ["Staff employees"],
+                "summary": "List employee accounts",
+                "description": "ADMIN-only staff directory. Reads up to 25 accounts per page and returns only staff ID, work email, role and active status.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "headers": {
+                            "X-Request-Id": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "description": "Request correlation ID."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data", "pagination"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "maxItems": 25,
+                                            "items": {
+                                                "type": "object",
+                                                "required": [
+                                                    "id",
+                                                    "normalizedEmail",
+                                                    "role",
+                                                    "isActive"
+                                                ],
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "normalizedEmail": {
+                                                        "type": "string",
+                                                        "format": "email"
+                                                    },
+                                                    "role": {
+                                                        "type": "string",
+                                                        "enum": ["ADMIN", "RECEPTIONIST"]
+                                                    },
+                                                    "isActive": {
+                                                        "type": "boolean"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "pagination": {
+                                            "type": "object",
+                                            "required": ["nextCursor"],
+                                            "properties": {
+                                                "nextCursor": {
+                                                    "type": ["string", "null"],
+                                                    "format": "uuid"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-25"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": false,
+                "parameters": [
+                    {
+                        "name": "role",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["ADMIN", "RECEPTIONIST"]
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["ACTIVE", "DISABLED"]
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "Return employee IDs after this exclusive cursor.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "x-ui-features": ["staff-employees:browse"]
+            }
+        },
         "/staff/physical-rooms/timeline": {
             "get": {
                 "operationId": "getStaffRoomTimeline",
@@ -2233,7 +2362,10 @@
                         "in": "query",
                         "required": false,
                         "description": "Include only confirmed or checked-in reservations that contain a confirmed room with no physical room assignment.",
-                        "schema": { "type": "string", "const": "true" }
+                        "schema": {
+                            "type": "string",
+                            "const": "true"
+                        }
                     },
                     {
                         "name": "cursor",
@@ -9802,6 +9934,12 @@
             "mount": "/staff/auth"
         },
         {
+            "file": "backend/src/modules/identity/staff-employees.routes.ts",
+            "export": "createStaffEmployeesRouter",
+            "router": "router",
+            "mount": "/staff/employees"
+        },
+        {
             "file": "backend/src/modules/room-types/staff-room-types.routes.ts",
             "export": "createStaffRoomTypesRouter",
             "router": "router",
@@ -10234,6 +10372,21 @@
                     "userStories": ["US-06"],
                     "localOnly": true,
                     "localBehavior": "Vue navigation exposes all staff sections, including ADMIN-only catalogue/calendar; active sections remain visible in a contained narrow-screen navigation strip. Backend checks authorize every request."
+                }
+            ]
+        },
+        {
+            "id": "staff-employees",
+            "route": "/staff/employees",
+            "source": "frontend/src/views/admin/StaffEmployeesView.vue",
+            "kind": "screen",
+            "sharedOperationIds": ["refreshStaffSession", "getCurrentStaff", "logoutStaff"],
+            "features": [
+                {
+                    "id": "browse",
+                    "label": "Filter and page employee accounts by role and active status",
+                    "operationIds": ["listStaffEmployees"],
+                    "userStories": ["US-25"]
                 }
             ]
         },

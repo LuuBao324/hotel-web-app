@@ -83,6 +83,94 @@ export async function runIdentityChecks(
 
     try {
         await context.test(
+            'only current administrators can filter and page employee accounts',
+            async () => {
+                await resetLimits();
+                const session = await signIn();
+                const receptionist = await database.staffUser.create({
+                    data: {
+                        normalizedEmail: 'directory-desk@example.test',
+                        passwordHash: admin.passwordHash,
+                        role: 'RECEPTIONIST',
+                    },
+                });
+                const deskSession = await service.login(
+                    { email: receptionist.normalizedEmail, password },
+                    'directory-test',
+                );
+                const disabled = Array.from({ length: 26 }, (_, i) => ({
+                    normalizedEmail: `directory-disabled-${i}@example.test`,
+                    passwordHash: admin.passwordHash,
+                    role: 'RECEPTIONIST' as const,
+                    isActive: false,
+                }));
+                await database.staffUser.createMany({ data: disabled });
+
+                const directory = `${baseUrl}/api/v1/staff/employees`;
+                const headers = { Authorization: `Bearer ${session.access}` };
+                assert.equal((await fetch(directory)).status, 401);
+                assert.equal(
+                    (
+                        await fetch(directory, {
+                            headers: { Authorization: `Bearer ${deskSession.accessToken}` },
+                        })
+                    ).status,
+                    403,
+                );
+                for (const query of [
+                    'role=OWNER',
+                    'status=unknown',
+                    'cursor=invalid',
+                    'limit=1000',
+                ]) {
+                    assert.equal((await fetch(`${directory}?${query}`, { headers })).status, 422);
+                }
+                const filtered = `${directory}?role=RECEPTIONIST&status=DISABLED`;
+                const first = await fetch(filtered, { headers });
+                assert.equal(first.status, 200);
+                assert.equal(first.headers.get('cache-control'), 'no-store');
+                const firstPage = await first.json();
+                assert.equal(firstPage.data.length, 25);
+                assert.ok(firstPage.pagination.nextCursor);
+                const second = await fetch(
+                    `${filtered}&cursor=${firstPage.pagination.nextCursor}`,
+                    { headers },
+                );
+                assert.equal(second.status, 200);
+                const secondPage = await second.json();
+                assert.equal(secondPage.pagination.nextCursor, null);
+                const rows = [...firstPage.data, ...secondPage.data];
+                assert.equal(rows.length, 26);
+                assert.equal(new Set(rows.map((row) => row.id)).size, 26);
+                assert.deepEqual(
+                    new Set(rows.map((row) => row.normalizedEmail)),
+                    new Set(disabled.map((row) => row.normalizedEmail)),
+                );
+                for (const row of rows) {
+                    assert.deepEqual(Object.keys(row).sort(), [
+                        'id',
+                        'isActive',
+                        'normalizedEmail',
+                        'role',
+                    ]);
+                    assert.equal(row.role, 'RECEPTIONIST');
+                    assert.equal(row.isActive, false);
+                }
+                await database.staffUser.update({
+                    where: { id: admin.id },
+                    data: { role: 'RECEPTIONIST' },
+                });
+                try {
+                    assert.equal((await fetch(directory, { headers })).status, 403);
+                } finally {
+                    await database.staffUser.update({
+                        where: { id: admin.id },
+                        data: { role: 'ADMIN' },
+                    });
+                }
+            },
+        );
+        await context.test(
             'staff verify their mailbox and reset their own password through an emailed code',
             async () => {
                 const target = await database.staffUser.create({

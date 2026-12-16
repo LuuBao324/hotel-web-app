@@ -140,6 +140,58 @@ export const staffApi: StaffTransport = {
     },
 };
 
+export interface EmployeeFilters {
+    role: StaffIdentity['role'] | '';
+    status: 'ACTIVE' | 'DISABLED' | '';
+}
+export interface Employee extends StaffIdentity {
+    isActive: boolean;
+}
+function isEmployee(value: unknown): value is Employee {
+    return staffIdentity(value) && record(value) && typeof value.isActive === 'boolean';
+}
+
+export async function listStaffEmployees(
+    token: string,
+    filters: EmployeeFilters,
+    cursor: string | null,
+    signal: AbortSignal,
+) {
+    const query = new URLSearchParams({
+        ...(filters.role ? { role: filters.role } : {}),
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(cursor ? { cursor } : {}),
+    });
+    const response = await fetch(`/api/v1/staff/employees?${query}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    });
+    if (!response.ok)
+        throw new StaffApiError(
+            response.status,
+            response.status === 403
+                ? 'Only administrators can view employees.'
+                : 'Could not load employees.',
+        );
+    const result: unknown = await response.json();
+    if (
+        !record(result) ||
+        !Array.isArray(result.data) ||
+        result.data.length > 25 ||
+        !result.data.every(isEmployee) ||
+        !record(result.pagination) ||
+        !(
+            result.pagination.nextCursor === null ||
+            (typeof result.pagination.nextCursor === 'string' &&
+                /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.pagination.nextCursor))
+        )
+    )
+        throw new StaffApiError(0, 'The employee directory response could not be read.');
+    return { data: result.data, nextCursor: result.pagination.nextCursor };
+}
+
 export async function issueStaffRecovery(token: string, email: string, currentPassword: string) {
     const data = await request(
         'password-recovery-codes',
