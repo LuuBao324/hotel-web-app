@@ -13,13 +13,13 @@ const error = ref('');
 const busy = ref(false);
 
 async function submit() {
-    if (busy.value || session.state.staff?.role !== 'ADMIN') return;
+    const accountId = session.state.staff?.id;
+    if (busy.value || !session.authenticated || !accountId) return;
     error.value = '';
     if (next.value !== confirmation.value || current.value === next.value) {
         error.value = 'Enter a different new password and repeat it exactly.';
         return;
     }
-    const accountId = session.state.staff.id;
     busy.value = true;
     try {
         await session.authorized((token) => changeStaffPassword(token, current.value, next.value));

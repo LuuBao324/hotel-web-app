@@ -145,7 +145,7 @@ Staff verify their work mailbox once in Overview via `requestStaffRecoveryEmailV
 
 Route: `/staff`. Source: [StaffHomeView.vue](../frontend/src/views/admin/StaffHomeView.vue).
 
-Signed-in administrators can change their own password through
+Signed-in employees can change their own password through
 `changeStaffPassword`. The API requires the current password and revokes all refresh sessions.
 
 | Feature                                            | Stories | Backend operations or local behavior                                         |
@@ -277,7 +277,7 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | POST   | `/staff/auth/refresh`                       | `refreshStaffSession`          | StaffRefreshCookie                | —                       |
 | POST   | `/staff/auth/logout`                        | `logoutStaff`                  | StaffRefreshCookie                | —                       |
 | GET    | `/staff/auth/me`                            | `getCurrentStaff`              | StaffBearer                       | —                       |
-| POST   | `/staff/auth/change-password`               | `changeStaffPassword`          | StaffBearer (ADMIN), Origin       | —                       |
+| POST   | `/staff/auth/change-password`               | `changeStaffPassword`          | StaffBearer, Origin               | —                       |
 | GET    | `/staff/room-types`                         | `listStaffRoomTypes`           | StaffBearer · ADMIN               | —                       |
 | POST   | `/staff/room-types`                         | `createRoomType`               | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/room-types/{id}`                    | `getStaffRoomType`             | StaffBearer · ADMIN               | —                       |

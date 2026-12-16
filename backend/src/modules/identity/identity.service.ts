@@ -275,7 +275,7 @@ export function createIdentityService(
                 where: { id: staffId },
                 select: { role: true, isActive: true, passwordHash: true },
             });
-            assertStaffPermissions(staff, ['ADMIN']);
+            assertStaffPermissions(staff);
             if (!(await verify(staff.passwordHash, parsed.data.currentPassword)))
                 throw new HttpError(
                     422,
@@ -290,7 +290,7 @@ export function createIdentityService(
                     where: { id: staffId },
                     select: { role: true, isActive: true, passwordHash: true },
                 });
-                assertStaffPermissions(current, ['ADMIN']);
+                assertStaffPermissions(current);
                 if (current.passwordHash !== staff.passwordHash)
                     throw new HttpError(
                         409,

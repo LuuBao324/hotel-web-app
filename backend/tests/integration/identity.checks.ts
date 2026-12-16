@@ -506,7 +506,7 @@ export async function runIdentityChecks(
             await resetLimits();
         });
         await context.test(
-            'admin changes their own password and revokes every refresh session',
+            'both staff roles change only their own password and revoke their own refresh sessions',
             async () => {
                 const account = await database.staffUser.create({
                     data: {
@@ -546,7 +546,38 @@ export async function runIdentityChecks(
                     { email: receptionist.normalizedEmail, password },
                     'change-test',
                 );
-                assert.equal((await change(password, desk.accessToken)).status, 403);
+                const secondDeskSession = await service.login(
+                    { email: receptionist.normalizedEmail, password },
+                    'change-test',
+                );
+                assert.equal((await change('wrong-password', desk.accessToken)).status, 422);
+                const deskChange = await change(password, desk.accessToken);
+                assert.equal(deskChange.status, 204);
+                assert.match(deskChange.headers.get('set-cookie') ?? '', /hotel_staff_refresh=;/);
+                for (const credential of [desk, secondDeskSession]) {
+                    await assert.rejects(service.refresh(credential.refreshToken, 'change-test'), {
+                        status: 401,
+                    });
+                }
+                assert.equal(
+                    await database.refreshSession.count({
+                        where: { staffUserId: account.id, revokedAt: null },
+                    }),
+                    2,
+                );
+                assert.equal(
+                    (await post('login', { email: receptionist.normalizedEmail, password })).status,
+                    401,
+                );
+                assert.equal(
+                    (
+                        await post('login', {
+                            email: receptionist.normalizedEmail,
+                            password: nextPassword,
+                        })
+                    ).status,
+                    200,
+                );
                 assert.equal(
                     (await change(password, first.accessToken, 'https://other.example')).status,
                     403,

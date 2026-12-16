@@ -35,12 +35,7 @@ export function createIdentityRouter(service: IdentityService, origin: string, s
         requireStaff(service),
         controller.verifyRecoveryEmail,
     );
-    router.post(
-        '/change-password',
-        webOrigin,
-        requireStaff(service, ['ADMIN']),
-        controller.changePassword,
-    );
+    router.post('/change-password', webOrigin, requireStaff(service), controller.changePassword);
     router.get('/me', requireStaff(service), controller.me);
     return router;
 }

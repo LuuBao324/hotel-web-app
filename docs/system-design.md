@@ -180,7 +180,7 @@ The employee directory reads the existing staff table through an ADMIN-only API.
 
 An administrator confirms their current password to invite an employee. The application saves the actor, display name, role, combined HMAC and expiry in PostgreSQL. After commit it delivers the mailbox code and returns the distinct handoff code. Reissuing a pending invitation replaces both codes. Activation atomically sets the password hash, marks the mailbox verified and consumes the invitation before the employee signs in.
 
-An ADMIN can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
+An active staff member can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
 
 Staff recovery uses an ADMIN-issued code that expires after 15 minutes. Its SHA-256 digest is stored on the target account. Reissuing replaces the old code. Redemption atomically consumes the code, changes the password hash and revokes refresh sessions. The code is shown once and handed over directly by the administrator.
 

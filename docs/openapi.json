@@ -5365,7 +5365,7 @@
             "post": {
                 "operationId": "changeStaffPassword",
                 "tags": ["Staff identity"],
-                "summary": "Change the signed-in administrator password",
+                "summary": "Change the signed-in employee password",
                 "description": "Requires the current password and revokes all refresh sessions. Issued access tokens keep their original expiration.",
                 "security": [
                     {
@@ -5416,7 +5416,7 @@
                         "description": "Sign-in required"
                     },
                     "403": {
-                        "description": "Origin or role rejected"
+                        "description": "Origin or account access rejected"
                     },
                     "409": {
                         "description": "Password changed concurrently"
@@ -5434,6 +5434,9 @@
                         "description": "Unexpected failure"
                     }
                 },
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "x-user-stories": ["US-06"],
                 "x-ui-features": ["staff-overview:change-password"]
             }
         },
@@ -10500,7 +10503,7 @@
                 },
                 {
                     "id": "change-password",
-                    "label": "Change own password as ADMIN",
+                    "label": "Change own password",
                     "operationIds": ["changeStaffPassword"],
                     "userStories": ["US-06"]
                 },

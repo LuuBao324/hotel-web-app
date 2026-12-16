@@ -221,7 +221,7 @@ void load(true);
                     }}</span
                 >
             </div>
-            <StaffChangePassword v-if="session.state.staff?.role === 'ADMIN'" />
+            <StaffChangePassword v-if="session.authenticated" />
             <StaffRecoveryEmail verify />
             <StaffRecovery v-if="session.state.staff?.role === 'ADMIN'" issue />
         </main>

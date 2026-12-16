@@ -89,7 +89,7 @@ Select active units of the reserved type in a stable order, respecting dated mai
 ## Delivery sequence
 
 - [x] **A1. Employee directory.** The ADMIN-only table, role and status filters, and pagination are implemented and verified locally.
-- [ ] **A2. Employee activation and self-service recovery.** Invitations and mailbox activation are implemented. The existing work-email reset can be used after activation. Employee-wide signed-in password changes and production email acceptance remain open.
+- [ ] **A2. Employee activation and self-service recovery.** Invitations and mailbox activation are implemented. The existing work-email reset can be used after activation. Both staff roles can change their own password. Production email acceptance remains open.
 - [ ] **A3. Permission groups.** Verify UI visibility and direct API authorization for each sensitive action.
 - [ ] **A4. Customer-linked desk reservations.** Find or create a customer and confirm a stay using the shared booking flow.
 - [ ] **A5. Room calendar and assignment.** The physical room timeline, unassigned arrivals queue and manual assignment are implemented. Automatic allocation remains planned.

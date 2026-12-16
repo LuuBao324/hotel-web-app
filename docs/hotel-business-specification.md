@@ -136,7 +136,7 @@ After confirmation, guests open their owned booking from My reservations. For le
 actions record payments received and refunds issued. The latter requires ADMIN.
 Sandbox checkout is displayed separately from the hotel balance. The result tab displays success only after reading the IPN-confirmed status through the authorized booking tab.
 
-Signed-in administrators can change their password from the staff overview by providing the current password and confirming a new one. After the change, staff sign in again. Admin-assisted recovery remains separate.
+Signed-in employees can change their own password from the staff overview by providing the current password and confirming a new one. After the change, staff sign in again. Admin-assisted recovery remains separate.
 
 Staff who forget a password request a recovery code from an administrator. An ADMIN reauthenticates and generates a single-use code for another active staff account. Staff redeem the code on the sign-in page. The last administrator still requires infrastructure recovery.
 
