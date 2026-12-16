@@ -136,3 +136,5 @@ Express selects the approved response and uses the existing availability service
 for dated searches. The assistant has no provider SDK or vector-store dependency.
 
 Guest authentication uses Google OpenID Connect, server-side code exchange with PKCE and jose JWKS verification. PostgreSQL stores guest profiles and session hashes. See [local configuration](guest-booking-flow.md#local-google-setup).
+
+The staff room timeline uses the existing Express API, Prisma and PostgreSQL room-night allocations. Vue renders a bounded weekly table with room pagination.

@@ -786,7 +786,8 @@
                     "staff-calendar:session",
                     "staff-physical-rooms:session",
                     "staff-bookings:session",
-                    "staff-chat:session"
+                    "staff-chat:session",
+                    "staff-room-timeline:session"
                 ]
             }
         },
@@ -878,7 +879,8 @@
                     "staff-calendar:session",
                     "staff-physical-rooms:session",
                     "staff-bookings:session",
-                    "staff-chat:session"
+                    "staff-chat:session",
+                    "staff-room-timeline:session"
                 ]
             }
         },
@@ -943,7 +945,8 @@
                     "staff-calendar:session",
                     "staff-physical-rooms:session",
                     "staff-bookings:session",
-                    "staff-chat:session"
+                    "staff-chat:session",
+                    "staff-room-timeline:session"
                 ]
             }
         },
@@ -1597,6 +1600,170 @@
                 "x-ui-features": ["staff-calendar:save"]
             }
         },
+        "/staff/physical-rooms/timeline": {
+            "get": {
+                "operationId": "getStaffRoomTimeline",
+                "tags": ["Physical rooms"],
+                "summary": "Read seven nights of physical room assignments",
+                "description": "Read unreleased room-night assignments. A blank date only means no physical room assignment. Results contain no guest contact details.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "headers": {
+                            "X-Request-Id": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "description": "Request correlation ID."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["dates", "data", "pagination"],
+                                    "properties": {
+                                        "dates": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "minItems": 7,
+                                            "maxItems": 7
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "maxItems": 30,
+                                            "items": {
+                                                "type": "object",
+                                                "required": [
+                                                    "id",
+                                                    "number",
+                                                    "floor",
+                                                    "isActive",
+                                                    "roomType",
+                                                    "assignments"
+                                                ],
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "number": {
+                                                        "type": "string"
+                                                    },
+                                                    "floor": {
+                                                        "type": "integer"
+                                                    },
+                                                    "isActive": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "roomType": {
+                                                        "type": "object",
+                                                        "required": ["name"],
+                                                        "properties": {
+                                                            "name": {
+                                                                "type": "string"
+                                                            }
+                                                        }
+                                                    },
+                                                    "assignments": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "date",
+                                                                "reference",
+                                                                "checkIn",
+                                                                "checkOut"
+                                                            ],
+                                                            "properties": {
+                                                                "date": {
+                                                                    "type": "string",
+                                                                    "format": "date"
+                                                                },
+                                                                "reference": {
+                                                                    "type": "string"
+                                                                },
+                                                                "checkIn": {
+                                                                    "type": "string",
+                                                                    "format": "date"
+                                                                },
+                                                                "checkOut": {
+                                                                    "type": "string",
+                                                                    "format": "date"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "pagination": {
+                                            "type": "object",
+                                            "required": ["nextCursor"],
+                                            "properties": {
+                                                "nextCursor": {
+                                                    "type": ["integer", "null"]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-17"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": false,
+                "parameters": [
+                    {
+                        "name": "start",
+                        "in": "query",
+                        "description": "First hotel date. Defaults to today in Asia/Ho_Chi_Minh.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "Load rooms with IDs below the previous nextCursor.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "x-ui-features": ["staff-room-timeline:week"]
+            }
+        },
         "/staff/physical-rooms": {
             "get": {
                 "operationId": "listPhysicalRooms",
@@ -2093,7 +2260,11 @@
                 "tags": ["Staff bookings"],
                 "summary": "Confirm a walk-in or phone reservation",
                 "description": "Creates a pay-at-hotel reservation using the accepted price and policy version. Records the authenticated staff actor and booking source in activity. An exact retry by the same actor returns the original receipt.",
-                "security": [{ "StaffBearer": [] }],
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
                 "x-roles": ["ADMIN", "RECEPTIONIST"],
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-24"],
@@ -2103,7 +2274,10 @@
                         "name": "Idempotency-Key",
                         "in": "header",
                         "required": true,
-                        "schema": { "type": "string", "format": "uuid" }
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "requestBody": {
@@ -2115,14 +2289,20 @@
                                 "additionalProperties": false,
                                 "required": ["source", "booking"],
                                 "properties": {
-                                    "source": { "enum": ["WALK_IN", "PHONE"] },
+                                    "source": {
+                                        "enum": ["WALK_IN", "PHONE"]
+                                    },
                                     "booking": {
                                         "allOf": [
-                                            { "$ref": "#/components/schemas/BookingInput" },
+                                            {
+                                                "$ref": "#/components/schemas/BookingInput"
+                                            },
                                             {
                                                 "required": ["paymentChoice"],
                                                 "properties": {
-                                                    "paymentChoice": { "const": "HOTEL" }
+                                                    "paymentChoice": {
+                                                        "const": "HOTEL"
+                                                    }
                                                 }
                                             }
                                         ]
@@ -2141,20 +2321,38 @@
                                     "type": "object",
                                     "required": ["data"],
                                     "properties": {
-                                        "data": { "$ref": "#/components/schemas/BookingReceipt" }
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookingReceipt"
+                                        }
                                     }
                                 }
                             }
                         }
                     },
-                    "400": { "$ref": "#/components/responses/Http400" },
-                    "401": { "$ref": "#/components/responses/Http401" },
-                    "403": { "$ref": "#/components/responses/Http403" },
-                    "409": { "$ref": "#/components/responses/Http409" },
-                    "413": { "$ref": "#/components/responses/Http413" },
-                    "415": { "$ref": "#/components/responses/Http415" },
-                    "422": { "$ref": "#/components/responses/Http422" },
-                    "500": { "$ref": "#/components/responses/Http500" }
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
                 }
             }
         },
@@ -5022,12 +5220,20 @@
                                 "oneOf": [
                                     {
                                         "required": ["email"],
-                                        "properties": { "code": { "pattern": "^[0-9]{6}$" } }
+                                        "properties": {
+                                            "code": {
+                                                "pattern": "^[0-9]{6}$"
+                                            }
+                                        }
                                     },
                                     {
-                                        "not": { "required": ["email"] },
+                                        "not": {
+                                            "required": ["email"]
+                                        },
                                         "properties": {
-                                            "code": { "pattern": "^sr1_[A-Za-z0-9_-]{43}$" }
+                                            "code": {
+                                                "pattern": "^sr1_[A-Za-z0-9_-]{43}$"
+                                            }
                                         }
                                     }
                                 ],
@@ -5568,7 +5774,11 @@
             "patch": {
                 "operationId": "updateGuestProfile",
                 "summary": "Update the signed-in guest's contact defaults",
-                "security": [{ "GuestSessionCookie": [] }],
+                "security": [
+                    {
+                        "GuestSessionCookie": []
+                    }
+                ],
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-23"],
                 "x-ui-features": ["guest-profile:contact"],
@@ -5579,7 +5789,11 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
-                                    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+                                    "name": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                    },
                                     "phone": {
                                         "type": "string",
                                         "maxLength": 32,
@@ -5605,10 +5819,20 @@
                                             "type": "object",
                                             "required": ["id", "name", "email", "phone"],
                                             "properties": {
-                                                "id": { "type": "string", "format": "uuid" },
-                                                "name": { "type": "string" },
-                                                "email": { "type": "string", "format": "email" },
-                                                "phone": { "type": "string" }
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "email": {
+                                                    "type": "string",
+                                                    "format": "email"
+                                                },
+                                                "phone": {
+                                                    "type": "string"
+                                                }
                                             }
                                         }
                                     }
@@ -5616,10 +5840,18 @@
                             }
                         }
                     },
-                    "401": { "description": "Guest session missing or expired" },
-                    "403": { "description": "Untrusted origin" },
-                    "422": { "description": "Invalid contact information or extra fields" },
-                    "429": { "description": "Profile edit rate limit exceeded" }
+                    "401": {
+                        "description": "Guest session missing or expired"
+                    },
+                    "403": {
+                        "description": "Untrusted origin"
+                    },
+                    "422": {
+                        "description": "Invalid contact information or extra fields"
+                    },
+                    "429": {
+                        "description": "Profile edit rate limit exceeded"
+                    }
                 }
             }
         },
@@ -5678,7 +5910,10 @@
                                                         "minimum": 1,
                                                         "maximum": 20
                                                     },
-                                                    "children": { "type": "integer", "minimum": 0 },
+                                                    "children": {
+                                                        "type": "integer",
+                                                        "minimum": 0
+                                                    },
                                                     "roomCount": {
                                                         "type": "integer",
                                                         "minimum": 1,
@@ -5686,7 +5921,9 @@
                                                     },
                                                     "checkout": {
                                                         "oneOf": [
-                                                            { "type": "null" },
+                                                            {
+                                                                "type": "null"
+                                                            },
                                                             {
                                                                 "type": "object",
                                                                 "required": [
@@ -5695,7 +5932,9 @@
                                                                     "expiresInMs"
                                                                 ],
                                                                 "properties": {
-                                                                    "state": { "const": "READY" },
+                                                                    "state": {
+                                                                        "const": "READY"
+                                                                    },
                                                                     "expiresAt": {
                                                                         "type": "string",
                                                                         "format": "date-time"
@@ -5756,7 +5995,11 @@
             "post": {
                 "operationId": "resumeGuestCheckout",
                 "summary": "Open the original active checkout for an owned reservation",
-                "security": [{ "GuestSessionCookie": [] }],
+                "security": [
+                    {
+                        "GuestSessionCookie": []
+                    }
+                ],
                 "x-web-origin-required": true,
                 "x-user-stories": ["US-22", "US-23"],
                 "x-ui-features": ["account:resume-payment"],
@@ -5764,7 +6007,9 @@
                     "required": true,
                     "content": {
                         "application/json": {
-                            "schema": { "type": "object" },
+                            "schema": {
+                                "type": "object"
+                            },
                             "example": {}
                         }
                     }
@@ -5774,7 +6019,10 @@
                         "name": "id",
                         "in": "path",
                         "required": true,
-                        "schema": { "type": "string", "format": "uuid" }
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
@@ -5792,7 +6040,9 @@
                                                     "type": "object",
                                                     "required": ["state", "paymentUrl"],
                                                     "properties": {
-                                                        "state": { "const": "READY" },
+                                                        "state": {
+                                                            "const": "READY"
+                                                        },
                                                         "paymentUrl": {
                                                             "type": "string",
                                                             "format": "uri"
@@ -5821,11 +6071,21 @@
                             }
                         }
                     },
-                    "401": { "description": "Guest session required" },
-                    "403": { "description": "Untrusted origin" },
-                    "404": { "description": "Reservation unavailable to this session" },
-                    "415": { "description": "The request must use JSON" },
-                    "429": { "description": "Too many checkout resume requests" }
+                    "401": {
+                        "description": "Guest session required"
+                    },
+                    "403": {
+                        "description": "Untrusted origin"
+                    },
+                    "404": {
+                        "description": "Reservation unavailable to this session"
+                    },
+                    "415": {
+                        "description": "The request must use JSON"
+                    },
+                    "429": {
+                        "description": "Too many checkout resume requests"
+                    }
                 }
             }
         },
@@ -9967,6 +10227,21 @@
                     "userStories": ["US-06"],
                     "localOnly": true,
                     "localBehavior": "Vue navigation exposes all staff sections, including ADMIN-only catalogue/calendar; active sections remain visible in a contained narrow-screen navigation strip. Backend checks authorize every request."
+                }
+            ]
+        },
+        {
+            "id": "staff-room-timeline",
+            "route": "/staff/room-timeline",
+            "source": "frontend/src/views/admin/StaffRoomTimelineView.vue",
+            "kind": "screen",
+            "sharedOperationIds": ["refreshStaffSession", "getCurrentStaff", "logoutStaff"],
+            "features": [
+                {
+                    "id": "week",
+                    "label": "Read and page seven nights of room assignments",
+                    "operationIds": ["getStaffRoomTimeline"],
+                    "userStories": ["US-17"]
                 }
             ]
         },

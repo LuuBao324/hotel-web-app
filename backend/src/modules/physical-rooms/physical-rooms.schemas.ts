@@ -14,6 +14,15 @@ export const physicalRoomQuery = z
         roomTypeId: id.optional(),
     })
     .strict();
+export const roomTimelineQuery = z
+    .object({
+        start: z.iso
+            .date()
+            .refine((date) => date >= '0001-01-01' && date <= '9999-12-24')
+            .optional(),
+        cursor: id.optional(),
+    })
+    .strict();
 export const physicalRoomInput = z
     .object({
         number: z

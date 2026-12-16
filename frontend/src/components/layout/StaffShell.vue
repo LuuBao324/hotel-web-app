@@ -43,6 +43,9 @@ async function signOut(): Promise<void> {
             <RouterLink :to="{ name: 'staff-bookings' }"
                 ><StaffIcon name="reservations" /> Reservations</RouterLink
             >
+            <RouterLink :to="{ name: 'staff-room-timeline' }"
+                ><StaffIcon name="rates" /> Room timeline</RouterLink
+            >
             <RouterLink :to="{ name: 'staff-physical-rooms' }"
                 ><StaffIcon name="rooms" /> Physical rooms</RouterLink
             >

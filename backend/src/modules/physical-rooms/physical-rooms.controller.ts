@@ -6,6 +6,7 @@ import {
     physicalRoomParams,
     physicalRoomQuery,
     physicalRoomUpdate,
+    roomTimelineQuery,
 } from './physical-rooms.schemas.js';
 import type { createPhysicalRoomsService } from './physical-rooms.service.js';
 
@@ -30,6 +31,9 @@ export function createPhysicalRoomsController(
     return {
         async list(req: Request, res: Response) {
             res.json(await service.list(validate(physicalRoomQuery, req.query)));
+        },
+        async timeline(req: Request, res: Response) {
+            res.json(await service.timeline(validate(roomTimelineQuery, req.query)));
         },
         async detail(req: Request, res: Response) {
             validate(z.object({}).strict(), req.query);

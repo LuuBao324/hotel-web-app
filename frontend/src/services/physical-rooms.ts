@@ -120,7 +120,68 @@ function item(result: unknown): PhysicalRoom {
     if (!record(result) || !isRoom(result.data)) unknownResult();
     return result.data;
 }
+interface TimelineAssignment {
+    date: string;
+    reference: string;
+    checkIn: string;
+    checkOut: string;
+}
+interface TimelineRoom {
+    id: number;
+    number: string;
+    floor: number;
+    isActive: boolean;
+    roomType: { name: string };
+    assignments: TimelineAssignment[];
+}
+
+function isTimelineDate(value: unknown): value is string {
+    return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function isTimelineRoom(value: unknown): value is TimelineRoom {
+    return (
+        record(value) &&
+        positive(value.id) &&
+        typeof value.number === 'string' &&
+        Number.isInteger(value.floor) &&
+        typeof value.isActive === 'boolean' &&
+        record(value.roomType) &&
+        typeof value.roomType.name === 'string' &&
+        Array.isArray(value.assignments) &&
+        value.assignments.every(
+            (assignment: unknown) =>
+                record(assignment) &&
+                isTimelineDate(assignment.date) &&
+                isTimelineDate(assignment.checkIn) &&
+                isTimelineDate(assignment.checkOut) &&
+                typeof assignment.reference === 'string',
+        )
+    );
+}
+
 export const physicalRoomsApi = {
+    async timeline(token: string, start: string, cursor: number | null, signal: AbortSignal) {
+        const query = new URLSearchParams({
+            ...(start ? { start } : {}),
+            ...(cursor ? { cursor: String(cursor) } : {}),
+        });
+        const result = await request(token, `/timeline?${query}`, 'GET', undefined, signal);
+        const dates: unknown = record(result) ? result.dates : null;
+        const data: unknown = record(result) ? result.data : null;
+        if (
+            !record(result) ||
+            !Array.isArray(dates) ||
+            dates.length !== 7 ||
+            !dates.every(isTimelineDate) ||
+            !Array.isArray(data) ||
+            !data.every(isTimelineRoom) ||
+            !record(result.pagination) ||
+            !(result.pagination.nextCursor === null || positive(result.pagination.nextCursor))
+        )
+            throw new StaffApiError(0, 'The room timeline response could not be read.');
+        return { dates, data, nextCursor: result.pagination.nextCursor };
+    },
     async list(token: string, state: RoomState, cursor?: number, signal?: AbortSignal) {
         const query = new URLSearchParams({
             state,

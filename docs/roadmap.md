@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Room timeline — implemented and verified locally.** ADMIN and RECEPTIONIST can page through a seven-night physical room assignment table and follow an assigned night to its filtered reservation. The endpoint reads unreleased room-night allocations and omits guest contacts. HTTP/PostgreSQL checks covered authentication, invalid dates, the exclusive departure night and release after unassignment. Chrome fixture checks covered week navigation, pagination, the reservation link and contained scrolling at a 390px viewport. The timeline does not represent room-type inventory, housekeeping status or unassigned sales.
+
 **Filtered reservation CSV — implemented and verified locally.** Staff can download reference, arrival, departure, room, party size, status and total from all pages matching the applied filters. The browser downloaded a two-page fixture while the list displayed only the first page. Tests covered pagination, duplicate rows, permission loss and CSV escaping. Occupancy and finance reports remain planned.
 
 **Room comparison — implemented and verified locally.** Guests can compare two or three published room types from the catalogue. The browser check covered keyboard selection, the three-room limit, restoring the selection after reload, the scrollable table at 375px and opening the chosen room detail. Frontend build, tests and the screen contract passed.
@@ -40,7 +42,7 @@
 
 **PMS reservations layout — implemented and verified locally.** The reservations page uses compact rows and one filter bar. New reservations open in a two-step dialog. Browser checks covered 13 fixture reservations, exact-reference search and detail at 1440px, Escape focus restoration, and successful creation without horizontal overflow at 390px. The frontend build, 105 frontend tests and API documentation gate passed.
 
-**PMS desk reservations — implemented and verified locally.** Reception can create walk-in or phone reservations for up to four rooms from the staff workspace. Checkout reuses public pricing and atomic allocation. The creation event records the staff actor and source, and the same request can be retried safely. An authenticated browser confirmed a mixed two-room phone reservation and opened its detail. PostgreSQL integration covered authorization, quote rejection, the audit event and duplicate submission. The room timeline remains the next PMS increment.
+**PMS desk reservations — implemented and verified locally.** Reception can create walk-in or phone reservations for up to four rooms from the staff workspace. Checkout reuses public pricing and atomic allocation. The creation event records the staff actor and source, and the same request can be retried safely. An authenticated browser confirmed a mixed two-room phone reservation and opened its detail. PostgreSQL integration covered authorization, quote rejection, the audit event and duplicate submission.
 
 **Booking email and verification layout.** The booking access code, confirmation and cancellation messages use branded HTML with plain-text fallbacks. The guest enters one digit per field, can paste a full code and can move through digits with the keyboard.
 

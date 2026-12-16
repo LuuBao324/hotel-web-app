@@ -124,7 +124,7 @@ Controllers translate HTTP and validate input. Services own business rules and t
 | availability   | Eligible capacity/rates across the complete stay                                                             | Reads rates, inventory and active nightly allocations                  |
 | identity       | Argon2id credentials, five-minute JWTs, rotating refresh families, current staff checks                      | Staff, refresh sessions, rate counters                                 |
 | bookings       | Confirm, retrieve, cancel, assign/move, arrive/depart, no-show, date quotes/amendments and agreement history | Bookings, nights, room nights, events, agreements, grants, idempotency |
-| physical-rooms | Unique room numbers, floor/type/active state and versioned ADMIN edits                                       | Physical rooms; checks active assignments                              |
+| physical-rooms | Room directory, versioned ADMIN edits and seven-night assignment reads                                       | Physical rooms; unreleased physical room nights                        |
 | conversations  | Scoped guest capabilities, staff inbox, ordered messages, idempotent append and close                        | Conversations and messages                                             |
 | notifications  | Durable intent, leases, retry classification, stable provider requests and acceptance receipts               | Outbox and verification deliveries                                     |
 

@@ -1,5 +1,11 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
+import {
+    addCalendarDays,
+    getPropertyDate,
+    getStayDates,
+    toCalendarDate,
+} from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import type {
     PhysicalRoomInput,
@@ -67,6 +73,54 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                 pagination: {
                     nextCursor: rows.length > query.limit ? data[data.length - 1].id : null,
                 },
+            };
+        },
+        async timeline(query: { start?: string; cursor?: number }) {
+            const start = query.start ?? getPropertyDate();
+            const end = addCalendarDays(start, 7);
+            const limit = 30;
+            const rows = await database.physicalRoom.findMany({
+                where: query.cursor ? { id: { lt: query.cursor } } : {},
+                orderBy: { id: 'desc' },
+                take: limit + 1,
+                select: {
+                    id: true,
+                    number: true,
+                    floor: true,
+                    isActive: true,
+                    roomType: { select: { name: true } },
+                    roomNights: {
+                        where: {
+                            stayDate: { gte: toCalendarDate(start), lt: toCalendarDate(end) },
+                            releasedAt: null,
+                        },
+                        orderBy: { stayDate: 'asc' },
+                        select: {
+                            stayDate: true,
+                            bookingNight: {
+                                select: {
+                                    booking: {
+                                        select: { reference: true, checkIn: true, checkOut: true },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+            const data = rows.slice(0, limit).map(({ roomNights, ...room }) => ({
+                ...room,
+                assignments: roomNights.map(({ stayDate, bookingNight: { booking } }) => ({
+                    date: stayDate.toISOString().slice(0, 10),
+                    reference: booking.reference,
+                    checkIn: booking.checkIn.toISOString().slice(0, 10),
+                    checkOut: booking.checkOut.toISOString().slice(0, 10),
+                })),
+            }));
+            return {
+                dates: getStayDates(start, end),
+                data,
+                pagination: { nextCursor: rows.length > limit ? data[limit - 1].id : null },
             };
         },
         async detail(id: number) {

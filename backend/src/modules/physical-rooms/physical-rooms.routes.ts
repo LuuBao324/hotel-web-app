@@ -19,6 +19,7 @@ export function createPhysicalRoomsRouter(
     });
     router.use(requireStaff(identity, ['ADMIN', 'RECEPTIONIST']));
     router.get('/', controller.list);
+    router.get('/timeline', controller.timeline);
     router.get('/:id', controller.detail);
     router.use(requireStaff(identity, ['ADMIN']), requireWebOrigin(origin));
     router.post('/', controller.create);

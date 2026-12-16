@@ -323,6 +323,39 @@ export async function runBookingOperationsChecks(
             },
         );
         await context.test(
+            'the staff timeline shows assigned nights only and clears released nights',
+            async () => {
+                const f = await fixture();
+                const path = `${baseUrl}/api/v1/staff/physical-rooms/timeline`;
+                const headers = { Authorization: `Bearer ${receptionToken}` };
+                assert.equal((await fetch(path)).status, 401);
+                assert.equal((await fetch(`${path}?start=2026-02-30`, { headers })).status, 422);
+
+                await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
+                const read = async () => {
+                    const response = await fetch(`${path}?start=${today}`, { headers });
+                    assert.equal(response.status, 200);
+                    assert.equal(response.headers.get('cache-control'), 'no-store');
+                    const result = await response.json();
+                    assert.deepEqual(result.dates, getStayDates(today, addCalendarDays(today, 7)));
+                    const row = result.data.find((room: { id: number }) => room.id === f.room.id);
+                    assert.ok(row);
+                    return row.assignments;
+                };
+                assert.deepEqual(
+                    await read(),
+                    f.dates.map((date) => ({
+                        date,
+                        reference: f.booking.reference,
+                        checkIn: today,
+                        checkOut: addCalendarDays(today, 2),
+                    })),
+                );
+                await service.apply(f.booking.id, input('UNASSIGN_ROOM', 2), admin.id);
+                assert.deepEqual(await read(), []);
+            },
+        );
+        await context.test(
             'two bookings racing for the same physical room have one winner and no partial allocation',
             async () => {
                 const f = await fixture();

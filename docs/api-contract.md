@@ -176,6 +176,16 @@ Route: `/staff/room-types/:id/calendar`. Source: [StaffCalendarView.vue](../fron
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
+### staff-room-timeline
+
+Route `/staff/room-timeline`. See [StaffRoomTimelineView.vue](../frontend/src/views/admin/StaffRoomTimelineView.vue).
+
+| Feature                                                 | Stories | Backend operation      |
+| ------------------------------------------------------- | ------- | ---------------------- |
+| Read seven nights of assignments and page through rooms | US-17   | `getStaffRoomTimeline` |
+
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. An assignment links to Reservations with the booking reference and arrival range applied.
+
 ### staff-physical-rooms
 
 Route: `/staff/physical-rooms`. Source: [StaffPhysicalRoomsView.vue](../frontend/src/views/admin/StaffPhysicalRoomsView.vue).
@@ -261,6 +271,7 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | PATCH  | `/staff/room-types/{id}/publication`        | `setRoomTypePublication`       | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                       |
 | PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/physical-rooms/timeline`            | `getStaffRoomTimeline`         | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | POST   | `/staff/physical-rooms`                     | `createPhysicalRoom`           | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/physical-rooms/{id}`                | `getPhysicalRoom`              | StaffBearer · ADMIN, RECEPTIONIST | —                       |
