@@ -106,7 +106,7 @@ if (env.CHAT_ENABLED) {
 }
 app.use('/api/v1/booking-email', createBookingEmailRouter());
 app.use('/api/v1/guest', createGuestAccountRouter());
-app.use('/api/v1/staff/employees', createStaffEmployeesRouter(identityService));
+app.use('/api/v1/staff/employees', createStaffEmployeesRouter(identityService, env.WEB_ORIGIN));
 app.use('/api/v1/bookings', bookingRouter);
 app.use(
     '/api/v1/payments',

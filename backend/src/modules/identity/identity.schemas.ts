@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const staffEmployeesQuery = z
     .object({
         role: z.enum(['ADMIN', 'RECEPTIONIST']).optional(),
-        status: z.enum(['ACTIVE', 'DISABLED']).optional(),
+        status: z.enum(['ACTIVE', 'PENDING', 'DISABLED']).optional(),
         cursor: z.uuid().optional(),
     })
     .strict();
@@ -27,6 +27,24 @@ const email = z
     .transform((value) => value.toLowerCase());
 const emailCode = z.string().regex(/^\d{6}$/);
 const newPassword = z.string().min(12).max(128);
+
+export const staffInviteSchema = z.strictObject({
+    displayName: z.string().trim().min(1).max(120),
+    email,
+    role: z.enum(['ADMIN', 'RECEPTIONIST']),
+    currentPassword: z.string().min(1).max(128),
+});
+
+export const staffActivationSchema = z.strictObject({
+    email,
+    invitationCode: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-HJ-NP-Z2-9]{8}$/),
+    emailCode,
+    newPassword,
+});
 
 export const recoveryEmailSchema = z.strictObject({ email });
 export const verifyRecoveryEmailSchema = z.strictObject({ code: emailCode });

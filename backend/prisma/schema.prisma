@@ -326,6 +326,12 @@ model StaffUser {
   passwordResetHash String?        @unique @map("password_reset_hash") @db.VarChar(64)
   passwordResetExpiresAt DateTime? @map("password_reset_expires_at") @db.Timestamptz(3)
   recoveryEmailVerifiedAt DateTime? @map("recovery_email_verified_at") @db.Timestamptz(3)
+  displayName     String?          @map("display_name") @db.VarChar(120)
+  activationHash  String?          @map("activation_hash") @db.VarChar(64)
+  activationExpiresAt DateTime?    @map("activation_expires_at") @db.Timestamptz(3)
+  invitedById     String?          @map("invited_by_id") @db.Uuid
+  invitedBy       StaffUser?       @relation("StaffInvitationActor", fields: [invitedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  invitedStaff    StaffUser[]      @relation("StaffInvitationActor")
   role            StaffRole
   isActive        Boolean          @default(true) @map("is_active")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)

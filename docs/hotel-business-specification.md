@@ -75,7 +75,7 @@ Each story is mapped to actual screens and API operation IDs in [the contract gu
 | US-21 | Staff: record hotel funds                       | ADMIN/RECEPTIONIST record actual cash/verified transfer collections; ADMIN records actual refunds. Exact VND, locked booking/version, immutable entries, saved same-actor retry receipts, bounded amounts and private history. Cancellation is not settlement; no invoices.                                                                                                                   |
 | US-22 | Guest/staff: VNPAY Sandbox checkout             | Verified booking capability/current staff access; server-calculated balance, one pending attempt, expiring signed test-host URL, verified HMAC/merchant/amount/IPN and replay safety. Return never settles. Late/changed-booking successes require review. Sandbox amounts remain separate from real money.                                                                                   |
 
-**US-25 — Read the employee directory.** An active administrator can review work emails, existing roles and account status in a paginated table. Receptionist accounts receive no employee directory data.
+**US-25 — Manage employee invitations.** An active administrator can review employee accounts, invite with current-password confirmation and reissue a pending invitation. The employee receives a separate work-email challenge, enters both codes before expiry and sets a permanent password. Activation consumes the invitation and verifies the mailbox. Receptionists cannot manage invitations or view the employee directory.
 
 ## 4 Booking lifecycle and commercial rules
 

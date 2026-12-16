@@ -134,6 +134,7 @@ Route: `/staff/login`. Source: [StaffLoginView.vue](../frontend/src/views/admin/
 | Feature                      | Stories | Backend operations or local behavior |
 | ---------------------------- | ------- | ------------------------------------ |
 | Staff credentials            | US-06   | `loginStaff`                         |
+| Activate an invited account  | US-25   | `activateStaffEmployee`              |
 | Show/hide the password field | US-06   | Local input presentation only.       |
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
@@ -158,9 +159,10 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 Route `/staff/employees`. See [StaffEmployeesView.vue](../frontend/src/views/admin/StaffEmployeesView.vue).
 
-| Feature                                              | Stories | Backend operation    |
-| ---------------------------------------------------- | ------- | -------------------- |
-| Filter and page employee accounts by role and status | US-25   | `listStaffEmployees` |
+| Feature                                              | Stories | Backend operation     |
+| ---------------------------------------------------- | ------- | --------------------- |
+| Filter and page employee accounts by role and status | US-25   | `listStaffEmployees`  |
+| Invite or reissue a pending employee                 | US-25   | `inviteStaffEmployee` |
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. The API independently requires a current ADMIN account.
 
@@ -283,6 +285,8 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | PATCH  | `/staff/room-types/{id}/publication`        | `setRoomTypePublication`       | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/room-types/{id}/calendar`           | `getRoomCalendar`              | StaffBearer · ADMIN               | —                       |
 | PUT    | `/staff/room-types/{id}/calendar`           | `updateRoomCalendar`           | StaffBearer · ADMIN               | —                       |
+| POST   | `/staff/auth/activations`                   | `activateStaffEmployee`        | Public                            | Required                |
+| POST   | `/staff/employees/invitations`              | `inviteStaffEmployee`          | StaffBearer · ADMIN               | Required                |
 | GET    | `/staff/employees`                          | `listStaffEmployees`           | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/physical-rooms/timeline`            | `getStaffRoomTimeline`         | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | GET    | `/staff/physical-rooms`                     | `listPhysicalRooms`            | StaffBearer · ADMIN, RECEPTIONIST | —                       |

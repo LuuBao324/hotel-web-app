@@ -5,6 +5,8 @@ import type { PrismaClient, StaffRole } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import {
     changePasswordSchema,
+    staffActivationSchema,
+    staffInviteSchema,
     type StaffEmployeesQuery,
     issueRecoverySchema,
     loginSchema,
@@ -21,6 +23,14 @@ import {
 } from './identity.tokens.js';
 
 const publicStaff = { id: true, normalizedEmail: true, role: true } as const;
+const invitationAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function invalidActivation(): HttpError {
+    return new HttpError(
+        422,
+        'STAFF_ACTIVATION_INVALID',
+        'Check your email and both activation codes.',
+    );
+}
 
 function denied(): never {
     throw new HttpError(401, 'INVALID_CREDENTIALS', 'The credentials or session are invalid.');
@@ -30,7 +40,7 @@ type EmailCodePurpose = 'verify' | 'reset';
 export type StaffRecoveryMail = (
     email: string,
     code: string,
-    purpose: EmailCodePurpose,
+    purpose: EmailCodePurpose | 'activate',
 ) => Promise<void>;
 
 function invalidRecovery(): HttpError {
@@ -54,6 +64,12 @@ export function createIdentityService(
     function emailCodeHash(email: string, code: string, purpose: EmailCodePurpose) {
         return createHmac('sha256', secret)
             .update(JSON.stringify(['staff-recovery-email', purpose, email, code]))
+            .digest('hex');
+    }
+
+    function activationDigest(email: string, invitationCode: string, emailCode: string) {
+        return createHmac('sha256', secret)
+            .update(JSON.stringify(['staff-activation', email, invitationCode, emailCode]))
             .digest('hex');
     }
 
@@ -422,19 +438,144 @@ export function createIdentityService(
             });
         },
 
+        async inviteStaff(staffId: string, raw: unknown, ip: string) {
+            if (!deliverCode)
+                throw new HttpError(
+                    503,
+                    'STAFF_INVITE_EMAIL_UNAVAILABLE',
+                    'Staff activation email is unavailable.',
+                );
+            await rateLimit('staff-invite-ip', ip, 30);
+            await rateLimit('staff-invite-actor', staffId, 10);
+            const parsed = staffInviteSchema.safeParse(raw);
+            if (!parsed.success)
+                throw new HttpError(
+                    422,
+                    'VALIDATION_ERROR',
+                    'Enter a name, work email, role and your current password.',
+                );
+            const { displayName, email, role, currentPassword } = parsed.data;
+            const actor = await database.staffUser.findUnique({ where: { id: staffId } });
+            assertStaffPermissions(actor, ['ADMIN']);
+            if (!(await verify(actor.passwordHash, currentPassword)))
+                throw new HttpError(
+                    422,
+                    'CURRENT_PASSWORD_INVALID',
+                    'Your current password is incorrect.',
+                );
+
+            await rateLimit('staff-invite-recipient', email, 3);
+            const invitationCode = Array.from(
+                { length: 8 },
+                () => invitationAlphabet[randomInt(invitationAlphabet.length)],
+            ).join('');
+            const emailCode = String(randomInt(1000000)).padStart(6, '0');
+            const activationHash = activationDigest(email, invitationCode, emailCode);
+            const placeholder = await dummyHash;
+            const expiresAt = await database.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR SHARE`;
+                const currentActor = await tx.staffUser.findUnique({ where: { id: staffId } });
+                assertStaffPermissions(currentActor, ['ADMIN']);
+                if (currentActor.passwordHash !== actor.passwordHash) denied();
+                const [clock] = await tx.$queryRaw<{ expiry: Date }[]>`
+                    SELECT clock_timestamp() + interval '30 minutes' AS expiry`;
+                const data = {
+                    displayName,
+                    role,
+                    activationHash,
+                    activationExpiresAt: clock.expiry,
+                    invitedById: staffId,
+                };
+                const inserted = await tx.staffUser.createMany({
+                    data: {
+                        ...data,
+                        normalizedEmail: email,
+                        passwordHash: placeholder,
+                        isActive: false,
+                    },
+                    skipDuplicates: true,
+                });
+                if (!inserted.count) {
+                    const refreshed = await tx.staffUser.updateMany({
+                        where: {
+                            normalizedEmail: email,
+                            isActive: false,
+                            activationHash: { not: null },
+                        },
+                        data,
+                    });
+                    if (!refreshed.count)
+                        throw new HttpError(
+                            409,
+                            'STAFF_ACCOUNT_EXISTS',
+                            'This email already belongs to a staff account.',
+                        );
+                }
+                return clock.expiry.toISOString();
+            });
+            try {
+                await deliverCode(email, emailCode, 'activate');
+            } catch {
+                throw new HttpError(
+                    503,
+                    'STAFF_INVITE_EMAIL_UNAVAILABLE',
+                    'Activation email could not be sent. Reissue the invitation to try again.',
+                );
+            }
+            return { email, invitationCode, expiresAt };
+        },
+
+        async activateStaff(raw: unknown, ip: string) {
+            await rateLimit('staff-activate-ip', ip, 20);
+            const parsed = staffActivationSchema.safeParse(raw);
+            if (!parsed.success) throw invalidActivation();
+            const { email, invitationCode, emailCode, newPassword } = parsed.data;
+            await rateLimit('staff-activate-account', email, 5);
+            const digest = activationDigest(email, invitationCode, emailCode);
+            const pending = await database.staffUser.findFirst({
+                where: { normalizedEmail: email, activationHash: digest, isActive: false },
+                select: { id: true },
+            });
+            if (!pending) throw invalidActivation();
+
+            const passwordHash = await hash(newPassword, { type: argon2id });
+            const changed = await database.$executeRaw`
+                UPDATE staff_users
+                SET password_hash = ${passwordHash}, is_active = true,
+                    activation_hash = NULL, activation_expires_at = NULL,
+                    recovery_email_verified_at = clock_timestamp(), updated_at = clock_timestamp()
+                WHERE id = ${pending.id}::uuid AND NOT is_active
+                  AND activation_hash = ${digest} AND activation_expires_at > clock_timestamp()`;
+            if (changed !== 1) throw invalidActivation();
+        },
+
         async listEmployees(query: StaffEmployeesQuery) {
             const limit = 25;
             const rows = await database.staffUser.findMany({
                 where: {
                     ...(query.role ? { role: query.role } : {}),
-                    ...(query.status ? { isActive: query.status === 'ACTIVE' } : {}),
+                    ...(query.status === 'ACTIVE' ? { isActive: true } : {}),
+                    ...(query.status === 'PENDING'
+                        ? { isActive: false, activationExpiresAt: { not: null } }
+                        : {}),
+                    ...(query.status === 'DISABLED'
+                        ? { isActive: false, activationExpiresAt: null }
+                        : {}),
                     ...(query.cursor ? { id: { gt: query.cursor } } : {}),
                 },
-                select: { ...publicStaff, isActive: true },
+                select: {
+                    ...publicStaff,
+                    isActive: true,
+                    displayName: true,
+                    activationExpiresAt: true,
+                },
                 orderBy: { id: 'asc' },
                 take: limit + 1,
             });
-            const data = rows.slice(0, limit);
+            const data = rows.slice(0, limit).map(({ activationExpiresAt, ...row }) => ({
+                ...row,
+                isPendingActivation: activationExpiresAt !== null,
+            }));
             return {
                 data,
                 pagination: { nextCursor: rows.length > limit ? data[limit - 1].id : null },

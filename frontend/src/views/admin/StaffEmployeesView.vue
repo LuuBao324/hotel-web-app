@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onScopeDispose, reactive, ref, watch } from 'vue';
 import StaffShell from '../../components/layout/StaffShell.vue';
+import StaffInvitation from '../../components/layout/StaffInvitation.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     listStaffEmployees,
@@ -84,6 +85,7 @@ onScopeDispose(() => controller.abort());
                     <p>Staff accounts, workspace roles and account access.</p>
                 </div>
             </header>
+            <StaffInvitation v-if="session.state.staff?.role === 'ADMIN'" @invited="load()" />
             <form class="employee-filters" @submit.prevent="load()">
                 <label>
                     Role
@@ -98,6 +100,7 @@ onScopeDispose(() => controller.abort());
                     <select v-model="form.status" :disabled="loading">
                         <option value="">All statuses</option>
                         <option value="ACTIVE">Active</option>
+                        <option value="PENDING">Pending activation</option>
                         <option value="DISABLED">Disabled</option>
                     </select>
                 </label>
@@ -119,16 +122,29 @@ onScopeDispose(() => controller.abort());
                     </caption>
                     <thead>
                         <tr>
-                            <th scope="col">Email</th>
+                            <th scope="col">Employee</th>
                             <th scope="col">Role</th>
                             <th scope="col">Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr v-for="row in rows" :key="row.id">
-                            <th scope="row">{{ row.normalizedEmail }}</th>
+                            <th scope="row">
+                                <template v-if="row.displayName">
+                                    {{ row.displayName }}<small>{{ row.normalizedEmail }}</small>
+                                </template>
+                                <template v-else>{{ row.normalizedEmail }}</template>
+                            </th>
                             <td>{{ row.role === 'ADMIN' ? 'Administrator' : 'Receptionist' }}</td>
-                            <td>{{ row.isActive ? 'Active' : 'Disabled' }}</td>
+                            <td>
+                                {{
+                                    row.isActive
+                                        ? 'Active'
+                                        : row.isPendingActivation
+                                          ? 'Pending activation'
+                                          : 'Disabled'
+                                }}
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -180,6 +196,10 @@ td {
 }
 thead {
     background: #e9eee7;
+}
+tbody th small {
+    display: block;
+    font-weight: normal;
 }
 tbody th {
     overflow-wrap: anywhere;

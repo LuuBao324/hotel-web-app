@@ -685,6 +685,78 @@
                 "x-ui-features": ["staff-login:login"]
             }
         },
+        "/staff/auth/activations": {
+            "post": {
+                "operationId": "activateStaffEmployee",
+                "tags": ["Staff identity"],
+                "summary": "Activate an invited employee account",
+                "description": "Atomically consumes both invitation codes, verifies the work mailbox and stores the chosen password hash. A separate sign-in is required.",
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["email", "invitationCode", "emailCode", "newPassword"],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 254
+                                    },
+                                    "invitationCode": {
+                                        "type": "string",
+                                        "pattern": "^[A-HJ-NP-Z2-9]{8}$"
+                                    },
+                                    "emailCode": {
+                                        "type": "string",
+                                        "pattern": "^[0-9]{6}$"
+                                    },
+                                    "newPassword": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "minLength": 12,
+                                        "maxLength": 128
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Employee activated."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Http429"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-25"],
+                "x-roles": [],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-login:activation"]
+            }
+        },
         "/staff/auth/refresh": {
             "post": {
                 "operationId": "refreshStaffSession",
@@ -1608,7 +1680,7 @@
                 "operationId": "listStaffEmployees",
                 "tags": ["Staff employees"],
                 "summary": "List employee accounts",
-                "description": "ADMIN-only staff directory. Reads up to 25 accounts per page and returns only staff ID, work email, role and active status.",
+                "description": "ADMIN-only staff directory. Reads up to 25 accounts per page with work email, role, display name and account status.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -1641,7 +1713,9 @@
                                                     "id",
                                                     "normalizedEmail",
                                                     "role",
-                                                    "isActive"
+                                                    "isActive",
+                                                    "displayName",
+                                                    "isPendingActivation"
                                                 ],
                                                 "properties": {
                                                     "id": {
@@ -1657,6 +1731,13 @@
                                                         "enum": ["ADMIN", "RECEPTIONIST"]
                                                     },
                                                     "isActive": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "displayName": {
+                                                        "type": ["string", "null"],
+                                                        "maxLength": 120
+                                                    },
+                                                    "isPendingActivation": {
                                                         "type": "boolean"
                                                     }
                                                 }
@@ -1713,7 +1794,7 @@
                         "in": "query",
                         "schema": {
                             "type": "string",
-                            "enum": ["ACTIVE", "DISABLED"]
+                            "enum": ["ACTIVE", "PENDING", "DISABLED"]
                         }
                     },
                     {
@@ -1727,6 +1808,123 @@
                     }
                 ],
                 "x-ui-features": ["staff-employees:browse"]
+            }
+        },
+        "/staff/employees/invitations": {
+            "post": {
+                "operationId": "inviteStaffEmployee",
+                "tags": ["Staff employees"],
+                "summary": "Issue or replace a pending employee invitation",
+                "description": "Checks current administrator password. Returns the private handoff code once and sends a separate work-email code. An existing active or disabled account is never overwritten.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["displayName", "email", "role", "currentPassword"],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "displayName": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 254
+                                    },
+                                    "role": {
+                                        "type": "string",
+                                        "enum": ["ADMIN", "RECEPTIONIST"]
+                                    },
+                                    "currentPassword": {
+                                        "type": "string",
+                                        "format": "password",
+                                        "minLength": 1,
+                                        "maxLength": 128
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The work-email delivery was accepted and both codes expire at the returned time.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["email", "invitationCode", "expiresAt"],
+                                            "additionalProperties": false,
+                                            "properties": {
+                                                "email": {
+                                                    "type": "string",
+                                                    "format": "email",
+                                                    "maxLength": 254
+                                                },
+                                                "invitationCode": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-HJ-NP-Z2-9]{8}$"
+                                                },
+                                                "expiresAt": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Http429"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    },
+                    "503": {
+                        "$ref": "#/components/responses/Http503"
+                    }
+                },
+                "x-user-stories": ["US-25"],
+                "x-roles": ["ADMIN"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-employees:invite"]
             }
         },
         "/staff/physical-rooms/timeline": {
@@ -10270,6 +10468,12 @@
                     "label": "Reset a staff password with a one-time recovery code",
                     "operationIds": ["requestStaffEmailReset", "redeemStaffRecoveryCode"],
                     "userStories": ["US-06"]
+                },
+                {
+                    "id": "activation",
+                    "label": "Activate an invited employee with both codes",
+                    "operationIds": ["activateStaffEmployee"],
+                    "userStories": ["US-25"]
                 }
             ]
         },
@@ -10386,6 +10590,12 @@
                     "id": "browse",
                     "label": "Filter and page employee accounts by role and active status",
                     "operationIds": ["listStaffEmployees"],
+                    "userStories": ["US-25"]
+                },
+                {
+                    "id": "invite",
+                    "label": "Invite or reissue an employee with administrator password confirmation",
+                    "operationIds": ["inviteStaffEmployee"],
                     "userStories": ["US-25"]
                 }
             ]

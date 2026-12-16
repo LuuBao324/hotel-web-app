@@ -6,7 +6,7 @@ Serein manages one hotel's work from reservation through departure and reconcili
 
 ## Current baseline
 
-`main` has staff sign-in, the sidebar, a daily overview, reservation search, phone and walk-in bookings, a physical-room directory, manual assignment and moves, check-in/out, no-show, dated rates and inventory, payment records and admin-issued password recovery. Guest checkout reserves room-type inventory before a physical room is assigned. Admins can read the employee directory. Staff provisioning uses a management command. Current roles are `ADMIN` and `RECEPTIONIST`. The employee editor, permission groups, auto-assignment, customer directory and expanded modules below are planned. [Delivery roadmap](roadmap.md) · [Current API contract](api-contract.md)
+`main` has staff sign-in, the sidebar, a daily overview, reservation search, phone and walk-in bookings, a physical-room directory, manual assignment and moves, check-in/out, no-show, dated rates and inventory, payment records and admin-issued password recovery. Guest checkout reserves room-type inventory before a physical room is assigned. Admins can read the employee directory and invite employees through the workspace. The management command remains available for initial provisioning. Current roles are `ADMIN` and `RECEPTIONIST`. The employee editor, permission groups, auto-assignment, customer directory and expanded modules below are planned. [Delivery roadmap](roadmap.md) · [Current API contract](api-contract.md)
 
 ## Workspace and list patterns
 
@@ -89,7 +89,7 @@ Select active units of the reserved type in a stable order, respecting dated mai
 ## Delivery sequence
 
 - [x] **A1. Employee directory.** The ADMIN-only table, role and status filters, and pagination are implemented and verified locally.
-- [ ] **A2. Employee activation and self-service recovery.** Test one-time onboarding, current-password change, code delivery to the verified mailbox, expiry, replay, disabled-account behavior and session revocation after a self-service reset.
+- [ ] **A2. Employee activation and self-service recovery.** Invitations and mailbox activation are implemented. The existing work-email reset can be used after activation. Employee-wide signed-in password changes and production email acceptance remain open.
 - [ ] **A3. Permission groups.** Verify UI visibility and direct API authorization for each sensitive action.
 - [ ] **A4. Customer-linked desk reservations.** Find or create a customer and confirm a stay using the shared booking flow.
 - [ ] **A5. Room calendar and assignment.** The physical room timeline, unassigned arrivals queue and manual assignment are implemented. Automatic allocation remains planned.

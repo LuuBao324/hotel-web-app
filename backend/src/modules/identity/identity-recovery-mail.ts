@@ -18,8 +18,10 @@ export function createStaffRecoveryMail(channel: 'LOCAL' | 'RESEND'): StaffRecov
         const subject =
             purpose === 'verify'
                 ? 'Verify your Serein staff email'
-                : 'Reset your Serein staff password';
-        const text = `${subject}\n\nYour one-time code is ${code}. It expires in 10 minutes.\nIf you did not request this code, you can ignore this message.`;
+                : purpose === 'activate'
+                  ? 'Activate your Serein staff account'
+                  : 'Reset your Serein staff password';
+        const text = `${subject}\n\nYour one-time code is ${code}. It expires in ${purpose === 'activate' ? 30 : 10} minutes.\nIf you did not request this code, you can ignore this message.`;
         const id = randomUUID();
         const message = { to: [email], subject, text };
         if (resend) {

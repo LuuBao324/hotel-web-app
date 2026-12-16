@@ -11,6 +11,7 @@ import { provisionStaffSchema } from '../../src/modules/identity/identity.schema
 import { tokenHash } from '../../src/modules/identity/identity.tokens.js';
 import express from 'express';
 import { createIdentityRouter } from '../../src/modules/identity/identity.routes.js';
+import { createStaffEmployeesRouter } from '../../src/modules/identity/staff-employees.routes.js';
 import { errorHandler } from '../../src/middleware/error-handler.js';
 import { requireStaff } from '../../src/modules/identity/identity.middleware.js';
 import { execFileSync } from 'node:child_process';
@@ -148,13 +149,17 @@ export async function runIdentityChecks(
                 );
                 for (const row of rows) {
                     assert.deepEqual(Object.keys(row).sort(), [
+                        'displayName',
                         'id',
                         'isActive',
+                        'isPendingActivation',
                         'normalizedEmail',
                         'role',
                     ]);
                     assert.equal(row.role, 'RECEPTIONIST');
                     assert.equal(row.isActive, false);
+                    assert.equal(row.isPendingActivation, false);
+                    assert.equal(row.displayName, null);
                 }
                 await database.staffUser.update({
                     where: { id: admin.id },
@@ -170,6 +175,163 @@ export async function runIdentityChecks(
                 }
             },
         );
+        await context.test(
+            'employee activation requires both fresh codes and consumes them once',
+            async () => {
+                await resetLimits();
+                const administrator = await signIn();
+                const email = 'invited-desk@example.test';
+                const deliveries: string[] = [];
+                const invitationService = createIdentityService(
+                    database,
+                    secret,
+                    async (recipient, code, purpose) => {
+                        assert.equal(recipient, email);
+                        assert.equal(purpose, 'activate');
+                        deliveries.push(code);
+                    },
+                );
+                const app = express();
+                app.use(express.json({ limit: '8kb' }));
+                app.use('/employees', createStaffEmployeesRouter(invitationService, origin));
+                app.use('/auth', createIdentityRouter(invitationService, origin, false));
+                app.use(errorHandler);
+                const server = app.listen(0, '127.0.0.1');
+                try {
+                    await new Promise<void>((resolve) => server.once('listening', resolve));
+                    const address = server.address();
+                    assert.ok(address && typeof address === 'object');
+                    const target = `http://127.0.0.1:${address.port}`;
+                    const body = {
+                        email: email.toUpperCase(),
+                        displayName: 'New Desk Employee',
+                        role: 'RECEPTIONIST',
+                        currentPassword: password,
+                    };
+                    const send = (
+                        path: string,
+                        data: unknown,
+                        token?: string,
+                        requestOrigin = origin,
+                    ) =>
+                        fetch(target + path, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Origin: requestOrigin,
+                                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                            },
+                            body: JSON.stringify(data),
+                        });
+                    const invite = () => send('/employees/invitations', body, administrator.access);
+                    const activate = (invitationCode: string, emailCode: string) =>
+                        send('/auth/activations', {
+                            email,
+                            invitationCode,
+                            emailCode,
+                            newPassword: 'Fictional-permanent-password-2027',
+                        });
+                    assert.equal((await send('/employees/invitations', body)).status, 401);
+                    assert.equal(
+                        (
+                            await send(
+                                '/employees/invitations',
+                                body,
+                                administrator.access,
+                                'https://untrusted.example',
+                            )
+                        ).status,
+                        403,
+                    );
+                    assert.equal(
+                        (
+                            await send(
+                                '/employees/invitations',
+                                { ...body, currentPassword: 'wrong' },
+                                administrator.access,
+                            )
+                        ).status,
+                        422,
+                    );
+
+                    const first = await invite();
+                    assert.equal(first.status, 201);
+                    const firstCode = (await first.json()).data.invitationCode;
+                    assert.match(firstCode, /^[A-HJ-NP-Z2-9]{8}$/);
+                    assert.equal(deliveries.length, 1);
+                    const pending = await database.staffUser.findUniqueOrThrow({
+                        where: { normalizedEmail: email },
+                    });
+                    assert.equal(pending.isActive, false);
+                    assert.equal(pending.invitedById, admin.id);
+                    assert.equal(pending.displayName, body.displayName);
+                    assert.equal(pending.recoveryEmailVerifiedAt, null);
+                    assert.match(pending.activationHash ?? '', /^[0-9a-f]{64}$/);
+                    const pendingList = await fetch(target + '/employees?status=PENDING', {
+                        headers: { Authorization: `Bearer ${administrator.access}` },
+                    });
+                    assert.equal(pendingList.status, 200);
+                    assert.deepEqual((await pendingList.json()).data, [
+                        {
+                            id: pending.id,
+                            normalizedEmail: email,
+                            role: 'RECEPTIONIST',
+                            isActive: false,
+                            displayName: body.displayName,
+                            isPendingActivation: true,
+                        },
+                    ]);
+                    assert.equal(
+                        (await send('/auth/login', { email, password: firstCode })).status,
+                        401,
+                    );
+                    const wrongMailCode = deliveries[0] === '000000' ? '000001' : '000000';
+                    assert.equal((await activate(firstCode, wrongMailCode)).status, 422);
+                    await database.staffUser.update({
+                        where: { id: pending.id },
+                        data: { activationExpiresAt: new Date(0) },
+                    });
+                    assert.equal((await activate(firstCode, deliveries[0])).status, 422);
+
+                    const renewed = await invite();
+                    assert.equal(renewed.status, 201);
+                    const currentCode = (await renewed.json()).data.invitationCode;
+                    assert.equal(deliveries.length, 2);
+                    assert.notEqual(currentCode, firstCode);
+                    assert.equal((await activate(firstCode, deliveries[0])).status, 422);
+                    const race = await Promise.all([
+                        activate(currentCode, deliveries[1]),
+                        activate(currentCode, deliveries[1]),
+                    ]);
+                    assert.deepEqual(race.map((response) => response.status).sort(), [204, 422]);
+                    assert.equal(
+                        race.find((response) => response.status === 204)?.headers.get('set-cookie'),
+                        null,
+                    );
+                    const activated = await database.staffUser.findUniqueOrThrow({
+                        where: { id: pending.id },
+                    });
+                    assert.equal(activated.isActive, true);
+                    assert.equal(activated.activationHash, null);
+                    assert.equal(activated.activationExpiresAt, null);
+                    assert.ok(activated.recoveryEmailVerifiedAt);
+                    assert.equal((await invite()).status, 409);
+                    await resetLimits();
+                    assert.equal((await activate(currentCode, deliveries[1])).status, 422);
+                    const login = await send('/auth/login', {
+                        email,
+                        password: 'Fictional-permanent-password-2027',
+                    });
+                    assert.equal(login.status, 200);
+                    assert.equal((await login.json()).data.staff.role, 'RECEPTIONIST');
+                } finally {
+                    await new Promise<void>((resolve, reject) =>
+                        server.close((error) => (error ? reject(error) : resolve())),
+                    );
+                }
+            },
+        );
+
         await context.test(
             'staff verify their mailbox and reset their own password through an emailed code',
             async () => {

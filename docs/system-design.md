@@ -176,7 +176,9 @@ Staff JWTs use HS256 with issuer, audience, type and expiry checks. Browser acce
 
 Guest management uses a 15-minute booking-scoped `bm1_` credential kept in browser memory. Guest chat uses a separate 24-hour `hc1_` capability. Request and reference identifiers alone do not authorize private reads or cancellation. A signed-in guest account uses an opaque HttpOnly session cookie with its hash stored in PostgreSQL. The authenticated, same-origin profile endpoint updates only the account's contact defaults. Booking records retain their contact snapshot.
 
-The employee directory reads the existing staff table through an ADMIN-only API. The query selects only ID, email, role and active status and uses an exclusive ID cursor.
+The employee directory reads the existing staff table through an ADMIN-only API. The query selects directory fields and uses an exclusive ID cursor. It distinguishes a pending invitation from a disabled account.
+
+An administrator confirms their current password to invite an employee. The application saves the actor, display name, role, combined HMAC and expiry in PostgreSQL. After commit it delivers the mailbox code and returns the distinct handoff code. Reissuing a pending invitation replaces both codes. Activation atomically sets the password hash, marks the mailbox verified and consumes the invitation before the employee signs in.
 
 An ADMIN can change their own password from the staff overview. The server verifies the current Argon2id hash, locks the staff row and commits the new hash with revocation of all refresh sessions. Existing access tokens retain their original expiry.
 

@@ -11,6 +11,7 @@ export function createIdentityRouter(service: IdentityService, origin: string, s
         res.setHeader('Cache-Control', 'no-store');
         next();
     });
+    router.post('/activations', webOrigin, controller.activateStaff);
     router.post('/login', webOrigin, controller.login);
     router.post('/refresh', webOrigin, controller.refresh);
     router.post('/logout', webOrigin, controller.logout);

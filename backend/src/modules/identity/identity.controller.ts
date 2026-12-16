@@ -49,6 +49,10 @@ export function createIdentityController(service: IdentityService, secure: boole
     }
 
     return {
+        async activateStaff(req: Request, res: Response): Promise<void> {
+            await service.activateStaff(req.body, req.ip ?? 'unknown');
+            res.status(204).end();
+        },
         async requestEmailReset(req: Request, res: Response): Promise<void> {
             await service.requestEmailReset(req.body, req.ip ?? 'unknown');
             res.status(202).end();

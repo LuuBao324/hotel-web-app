@@ -44,10 +44,11 @@ async function request(
     method: 'GET' | 'POST',
     body?: unknown,
     accessToken?: string,
+    section: 'auth' | 'employees' = 'auth',
 ): Promise<unknown> {
     let response: Response;
     try {
-        response = await fetch(`/api/v1/staff/auth/${path}`, {
+        response = await fetch(`/api/v1/staff/${section}/${path}`, {
             method,
             credentials: 'same-origin',
             cache: 'no-store',
@@ -62,6 +63,23 @@ async function request(
         throw new StaffApiError(0, 'We could not reach the staff service. Please try again.');
     }
     if (!response.ok) {
+        if (path === 'invitations' || path === 'activations') {
+            const issue = path === 'invitations';
+            const errors: Record<number, string> = {
+                401: 'Sign in again before inviting an employee.',
+                403: 'The request is not allowed from this session or website.',
+                409: 'This work email already belongs to an existing staff account.',
+                422: issue
+                    ? 'Check the employee details and your current password.'
+                    : 'Check your email, both codes and new password. Ask your administrator for new codes if they expired.',
+                429: 'Too many attempts. Try again in 15 minutes.',
+                503: 'Activation email is unavailable. Ask your administrator to reissue the invitation after email delivery is restored.',
+            };
+            throw new StaffApiError(
+                response.status,
+                errors[response.status] ?? 'The operation could not be confirmed. Try again.',
+            );
+        }
         const messages: Record<number, string> = {
             401:
                 path === 'login'
@@ -142,13 +160,21 @@ export const staffApi: StaffTransport = {
 
 export interface EmployeeFilters {
     role: StaffIdentity['role'] | '';
-    status: 'ACTIVE' | 'DISABLED' | '';
+    status: 'ACTIVE' | 'PENDING' | 'DISABLED' | '';
 }
 export interface Employee extends StaffIdentity {
     isActive: boolean;
+    displayName: string | null;
+    isPendingActivation: boolean;
 }
 function isEmployee(value: unknown): value is Employee {
-    return staffIdentity(value) && record(value) && typeof value.isActive === 'boolean';
+    return (
+        staffIdentity(value) &&
+        record(value) &&
+        typeof value.isActive === 'boolean' &&
+        (value.displayName === null || typeof value.displayName === 'string') &&
+        typeof value.isPendingActivation === 'boolean'
+    );
 }
 
 export async function listStaffEmployees(
@@ -190,6 +216,40 @@ export async function listStaffEmployees(
     )
         throw new StaffApiError(0, 'The employee directory response could not be read.');
     return { data: result.data, nextCursor: result.pagination.nextCursor };
+}
+
+export async function inviteStaffEmployee(
+    token: string,
+    input: {
+        displayName: string;
+        email: string;
+        role: StaffIdentity['role'];
+        currentPassword: string;
+    },
+) {
+    const data = await request('invitations', 'POST', input, token, 'employees');
+    if (
+        !record(data) ||
+        typeof data.email !== 'string' ||
+        typeof data.invitationCode !== 'string' ||
+        !/^[A-HJ-NP-Z2-9]{8}$/.test(data.invitationCode) ||
+        typeof data.expiresAt !== 'string' ||
+        !Number.isFinite(Date.parse(data.expiresAt))
+    )
+        throw new StaffApiError(
+            0,
+            'The invitation could not be confirmed. Reissue it to obtain fresh codes.',
+        );
+    return { email: data.email, invitationCode: data.invitationCode, expiresAt: data.expiresAt };
+}
+
+export async function activateStaffEmployee(input: {
+    email: string;
+    invitationCode: string;
+    emailCode: string;
+    newPassword: string;
+}) {
+    return request('activations', 'POST', input);
 }
 
 export async function issueStaffRecovery(token: string, email: string, currentPassword: string) {

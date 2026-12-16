@@ -353,3 +353,29 @@ Try a cancellation question, then ask for a room using two future YYYY-MM-DD
 dates and a count such as `2 guests`. The availability result links to the
 regular booking UI. To activate on a hosted service, set the same variables in
 its private environment after reviewing provider usage limits.
+
+## Test an employee invitation with Docker
+
+Run these commands from the checkout containing the employee activation change. Set the variable to your existing local Compose environment file. The backend applies migration `20261216000100_add_staff_activation` on startup. It adds nullable columns and an invitation-state constraint to `staff_users`. Existing password hashes, roles and sessions remain intact. Local Compose uses the file mailbox for activation emails.
+
+```powershell
+$composeEnv = 'infra/compose/.env'
+docker compose --env-file $composeEnv -f infra/compose/compose.yaml up -d --build
+```
+
+1. Sign in as ADMIN. Open **Employees → Invite employee** and enter a fictional work email, a name, a role and your current staff password.
+2. Save the displayed eight-character invitation code. The account appears as **Pending activation**. Reissuing to the same pending work email replaces both codes.
+3. From the same PowerShell session, open the newest local message and check the recipient. The activation subject is **Activate your Serein staff account**.
+
+```powershell
+$mailbox = "/app/.local/staff-recovery-mailbox"
+$message = docker compose --env-file $composeEnv -f infra/compose/compose.yaml exec -T backend ls -t $mailbox | Select-Object -First 1
+if ($message) {
+    docker compose --env-file $composeEnv -f infra/compose/compose.yaml exec -T backend cat "$mailbox/$($message.Trim())"
+}
+```
+
+4. Sign out or open a private window. At **Staff sign in → Activate staff account**, enter the work email, the invitation code and the six-digit email code. Set a password with at least 12 characters, then sign in.
+5. For a negative check, reissue before activating and try the older pair. Use the latest pair within 30 minutes.
+
+For production, this feature shares the staff recovery email provider controlled by `STAFF_RECOVERY_EMAIL_ENABLED`, `NOTIFICATION_CHANNEL` and the Resend sender configuration. Successful activation verifies the mailbox for later password resets. Send real invitations only after confirming provider delivery on the intended deployment.
