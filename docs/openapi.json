@@ -7696,6 +7696,452 @@
                     }
                 }
             }
+        },
+        "/staff/bookings/{id}/services": {
+            "get": {
+                "operationId": "listBookingServiceRequests",
+                "tags": ["Hotel services"],
+                "summary": "Read requests attached to a reservation",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reservation service data.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                    "id",
+                                                    "serviceId",
+                                                    "name",
+                                                    "unit",
+                                                    "serviceDate",
+                                                    "quantity",
+                                                    "unitPriceVnd",
+                                                    "estimatedTotalVnd",
+                                                    "status"
+                                                ],
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    "serviceId": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    },
+                                                    "unit": {
+                                                        "type": "string",
+                                                        "enum": ["PER_GUEST", "PER_STAY"]
+                                                    },
+                                                    "serviceDate": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "quantity": {
+                                                        "type": "integer",
+                                                        "minimum": 1
+                                                    },
+                                                    "unitPriceVnd": {
+                                                        "type": "integer",
+                                                        "minimum": 0,
+                                                        "maximum": 2147483647
+                                                    },
+                                                    "estimatedTotalVnd": {
+                                                        "type": "string",
+                                                        "pattern": "^[0-9]+$"
+                                                    },
+                                                    "status": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "REQUESTED",
+                                                            "SCHEDULED",
+                                                            "FULFILLED",
+                                                            "CANCELLED"
+                                                        ]
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": false,
+                "x-ui-features": ["staff-bookings:service-requests"]
+            },
+            "post": {
+                "operationId": "createBookingServiceRequest",
+                "tags": ["Hotel services"],
+                "summary": "Create or replay a reservation service request",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Reservation service data.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                                "id",
+                                                "serviceId",
+                                                "name",
+                                                "unit",
+                                                "serviceDate",
+                                                "quantity",
+                                                "unitPriceVnd",
+                                                "estimatedTotalVnd",
+                                                "status"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "serviceId": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "unit": {
+                                                    "type": "string",
+                                                    "enum": ["PER_GUEST", "PER_STAY"]
+                                                },
+                                                "serviceDate": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "quantity": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                },
+                                                "unitPriceVnd": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 2147483647
+                                                },
+                                                "estimatedTotalVnd": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9]+$"
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "REQUESTED",
+                                                        "SCHEDULED",
+                                                        "FULFILLED",
+                                                        "CANCELLED"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-bookings:service-requests"],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "requestId",
+                                    "serviceId",
+                                    "serviceDate",
+                                    "quantity",
+                                    "expectedUnitPriceVnd",
+                                    "expectedUnit"
+                                ],
+                                "properties": {
+                                    "requestId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "serviceId": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "serviceDate": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "quantity": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "expectedUnitPriceVnd": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                    },
+                                    "expectedUnit": {
+                                        "type": "string",
+                                        "enum": ["PER_GUEST", "PER_STAY"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/staff/bookings/{id}/services/{requestId}/actions": {
+            "post": {
+                "operationId": "applyBookingServiceAction",
+                "tags": ["Hotel services"],
+                "summary": "Schedule, fulfill or cancel a reservation service",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "requestId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Reservation service data.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                                "id",
+                                                "serviceId",
+                                                "name",
+                                                "unit",
+                                                "serviceDate",
+                                                "quantity",
+                                                "unitPriceVnd",
+                                                "estimatedTotalVnd",
+                                                "status"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "serviceId": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "unit": {
+                                                    "type": "string",
+                                                    "enum": ["PER_GUEST", "PER_STAY"]
+                                                },
+                                                "serviceDate": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "quantity": {
+                                                    "type": "integer",
+                                                    "minimum": 1
+                                                },
+                                                "unitPriceVnd": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "maximum": 2147483647
+                                                },
+                                                "estimatedTotalVnd": {
+                                                    "type": "string",
+                                                    "pattern": "^[0-9]+$"
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "REQUESTED",
+                                                        "SCHEDULED",
+                                                        "FULFILLED",
+                                                        "CANCELLED"
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "x-ui-features": ["staff-bookings:service-requests"],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["action"],
+                                "properties": {
+                                    "action": {
+                                        "type": "string",
+                                        "enum": ["SCHEDULE", "FULFILL", "CANCEL"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -11508,6 +11954,16 @@
                         "recordStaffRefund"
                     ],
                     "userStories": ["US-21", "US-22"]
+                },
+                {
+                    "id": "service-requests",
+                    "label": "Track and fulfill reservation service requests",
+                    "operationIds": [
+                        "listBookingServiceRequests",
+                        "createBookingServiceRequest",
+                        "applyBookingServiceAction"
+                    ],
+                    "userStories": ["US-26"]
                 }
             ]
         },

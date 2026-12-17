@@ -24,8 +24,40 @@ model HotelService {
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  requests   BookingServiceRequest[]
+
   @@index([isPublished, id])
   @@map("hotel_services")
+}
+
+enum BookingServiceStatus {
+  REQUESTED
+  SCHEDULED
+  FULFILLED
+  CANCELLED
+}
+
+model BookingServiceRequest {
+  id           String               @id @db.Uuid
+  bookingId    String               @map("booking_id") @db.Uuid
+  serviceId    Int                  @map("service_id")
+  serviceName  String               @map("service_name") @db.VarChar(100)
+  unit         HotelServiceUnit
+  unitPriceVnd Int                  @map("unit_price_vnd")
+  quantity     Int
+  serviceDate  DateTime             @map("service_date") @db.Date
+  status       BookingServiceStatus @default(REQUESTED)
+  createdById  String               @map("created_by_id") @db.Uuid
+  updatedById  String               @map("updated_by_id") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  booking      Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  service      HotelService         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  createdBy    StaffUser            @relation("ServiceRequester", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy    StaffUser            @relation("ServiceOperator", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, createdAt, id])
+  @@map("booking_service_requests")
 }
 
 model RoomType {
@@ -192,6 +224,7 @@ model Booking {
   rooms                  BookingRoom[]
   events                 BookingEvent[]
   idempotencyRequest     IdempotencyRequest?
+  serviceRequests        BookingServiceRequest[]
   outboxEvents           OutboxEvent[]
   accessGrants           BookingAccessGrant[]
   agreements             BookingAgreement[]
@@ -360,6 +393,8 @@ model StaffUser {
   isActive        Boolean          @default(true) @map("is_active")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  serviceRequestsCreated BookingServiceRequest[] @relation("ServiceRequester")
+  serviceRequestsUpdated BookingServiceRequest[] @relation("ServiceOperator")
   refreshSessions RefreshSession[]
   bookingEvents   BookingEvent[]
   chatMessages    ChatMessage[]

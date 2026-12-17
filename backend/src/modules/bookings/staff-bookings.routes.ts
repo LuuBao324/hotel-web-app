@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { createBookingServicesController } from '../hotel-services/booking-services.controller.js';
+import { createBookingServicesService } from '../hotel-services/booking-services.service.js';
 import type { PrismaClient, NotificationChannel } from '../../generated/prisma/client.js';
 import type { IdentityService } from '../identity/identity.service.js';
 import { requireStaff, requireWebOrigin } from '../identity/identity.middleware.js';
@@ -41,6 +43,10 @@ export function createStaffBookingsRouter(
         createOnlinePaymentsService(database, vnpayConfig),
     );
     router.post('/:id/payment-attempts', requireWebOrigin(origin), online.staffCreate);
+    const services = createBookingServicesController(createBookingServicesService(database));
+    router.get('/:id/services', services.list);
+    router.post('/:id/services', requireWebOrigin(origin), services.create);
+    router.post('/:id/services/:requestId/actions', requireWebOrigin(origin), services.action);
     router.get('/:id/payments', payments.read);
     router.post('/:id/payments', requireWebOrigin(origin), payments.collect);
     router.post(

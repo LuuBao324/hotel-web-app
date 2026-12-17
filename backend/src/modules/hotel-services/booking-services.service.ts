@@ -1,0 +1,186 @@
+import type { BookingServiceRequest, Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { HttpError } from '../../shared/errors/http-error.js';
+import { getPropertyDate, toCalendarDate } from '../../shared/utils/stay-dates.js';
+import { assertStaffPermissions } from '../identity/identity.permissions.js';
+
+export interface ServiceRequestInput {
+    requestId: string;
+    serviceId: number;
+    serviceDate: string;
+    quantity: number;
+    expectedUnitPriceVnd: number;
+    expectedUnit: BookingServiceRequest['unit'];
+}
+export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL';
+const resultingStatus = {
+    SCHEDULE: 'SCHEDULED',
+    FULFILL: 'FULFILLED',
+    CANCEL: 'CANCELLED',
+} as const;
+
+function unavailable(message: string): never {
+    throw new HttpError(409, 'SERVICE_REQUEST_UNAVAILABLE', message);
+}
+function missing(): never {
+    throw new HttpError(404, 'BOOKING_NOT_FOUND', 'The reservation could not be found.');
+}
+function dateOnly(date: Date): string {
+    return date.toISOString().slice(0, 10);
+}
+function toResponse(row: BookingServiceRequest) {
+    return {
+        id: row.id,
+        serviceId: row.serviceId,
+        name: row.serviceName,
+        unit: row.unit,
+        serviceDate: dateOnly(row.serviceDate),
+        quantity: row.quantity,
+        unitPriceVnd: row.unitPriceVnd,
+        estimatedTotalVnd: (BigInt(row.unitPriceVnd) * BigInt(row.quantity)).toString(),
+        status: row.status,
+    };
+}
+async function lockBooking(tx: Prisma.TransactionClient, bookingId: string, staffId: string) {
+    await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR SHARE`;
+    assertStaffPermissions(
+        await tx.staffUser.findUnique({
+            where: { id: staffId },
+            select: { isActive: true, role: true },
+        }),
+        ['ADMIN', 'RECEPTIONIST'],
+    );
+    await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
+    const booking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        select: { status: true, checkIn: true, checkOut: true, guests: true },
+    });
+    return booking ?? missing();
+}
+function validateStay(booking: Awaited<ReturnType<typeof lockBooking>>, date: string) {
+    if (booking.status !== 'CONFIRMED' && booking.status !== 'CHECKED_IN')
+        unavailable('This reservation cannot receive or fulfill service requests.');
+    if (date < dateOnly(booking.checkIn) || date > dateOnly(booking.checkOut))
+        unavailable('Choose a service date within the current stay.');
+}
+function replay(row: BookingServiceRequest | null, bookingId: string, input: ServiceRequestInput) {
+    if (
+        !row ||
+        row.bookingId !== bookingId ||
+        row.serviceId !== input.serviceId ||
+        dateOnly(row.serviceDate) !== input.serviceDate ||
+        row.quantity !== input.quantity ||
+        row.unitPriceVnd !== input.expectedUnitPriceVnd ||
+        row.unit !== input.expectedUnit
+    )
+        throw new HttpError(
+            409,
+            'IDEMPOTENCY_CONFLICT',
+            'This request ID was used for different details.',
+        );
+    return toResponse(row);
+}
+
+export function createBookingServicesService(database: PrismaClient) {
+    return {
+        async list(bookingId: string) {
+            const booking = await database.booking.findUnique({
+                where: { id: bookingId },
+                select: { id: true },
+            });
+            if (!booking) missing();
+            const rows = await database.bookingServiceRequest.findMany({
+                where: { bookingId },
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            });
+            return rows.map(toResponse);
+        },
+        create(bookingId: string, input: ServiceRequestInput, staffId: string) {
+            return database.$transaction(async (tx) => {
+                const booking = await lockBooking(tx, bookingId, staffId);
+                const existing = await tx.bookingServiceRequest.findUnique({
+                    where: { id: input.requestId },
+                });
+                if (existing) return replay(existing, bookingId, input);
+                validateStay(booking, input.serviceDate);
+                if (input.serviceDate < getPropertyDate())
+                    unavailable('Choose a service date from today onwards.');
+                const service = await tx.hotelService.findFirst({
+                    where: { id: input.serviceId, isPublished: true },
+                    select: { id: true, name: true, priceVnd: true, unit: true },
+                });
+                if (!service) unavailable('Select a published hotel service.');
+                if (
+                    service.priceVnd !== input.expectedUnitPriceVnd ||
+                    service.unit !== input.expectedUnit
+                )
+                    unavailable(
+                        'The service price changed. Reload the catalogue and review the new price.',
+                    );
+                const maximum = service.unit === 'PER_STAY' ? 1 : booking.guests;
+                if (input.quantity > maximum)
+                    unavailable('The quantity exceeds the allowed guests or stays.');
+                await tx.bookingServiceRequest.createMany({
+                    skipDuplicates: true,
+                    data: {
+                        id: input.requestId,
+                        bookingId,
+                        serviceId: service.id,
+                        serviceName: service.name,
+                        unit: service.unit,
+                        unitPriceVnd: service.priceVnd,
+                        quantity: input.quantity,
+                        serviceDate: toCalendarDate(input.serviceDate),
+                        createdById: staffId,
+                        updatedById: staffId,
+                    },
+                });
+                const saved = await tx.bookingServiceRequest.findUnique({
+                    where: { id: input.requestId },
+                });
+                return replay(saved, bookingId, input);
+            });
+        },
+        action(bookingId: string, requestId: string, action: ServiceAction, staffId: string) {
+            return database.$transaction(async (tx) => {
+                const booking = await lockBooking(tx, bookingId, staffId);
+                const request = await tx.bookingServiceRequest.findFirst({
+                    where: { id: requestId, bookingId },
+                });
+                if (!request)
+                    throw new HttpError(
+                        404,
+                        'SERVICE_REQUEST_NOT_FOUND',
+                        'The service request could not be found.',
+                    );
+                const status = resultingStatus[action];
+                if (status === request.status) return toResponse(request);
+                if (action !== 'CANCEL') validateStay(booking, dateOnly(request.serviceDate));
+                if (
+                    action === 'SCHEDULE' &&
+                    (request.status !== 'REQUESTED' ||
+                        dateOnly(request.serviceDate) < getPropertyDate())
+                )
+                    unavailable('Only an upcoming requested service can be scheduled.');
+                if (
+                    action === 'FULFILL' &&
+                    (request.status !== 'SCHEDULED' ||
+                        dateOnly(request.serviceDate) > getPropertyDate())
+                )
+                    unavailable(
+                        'Only a scheduled service due today or earlier can be marked fulfilled.',
+                    );
+                if (
+                    action === 'CANCEL' &&
+                    request.status !== 'REQUESTED' &&
+                    request.status !== 'SCHEDULED'
+                )
+                    unavailable('Only requested or scheduled services can be cancelled.');
+                const saved = await tx.bookingServiceRequest.update({
+                    where: { id: request.id },
+                    data: { status, updatedById: staffId },
+                });
+                return toResponse(saved);
+            });
+        },
+    };
+}

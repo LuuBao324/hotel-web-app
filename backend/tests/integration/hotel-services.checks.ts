@@ -72,7 +72,11 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     assert.deepEqual(await visible(), []);
     const staffList = await staffCall('GET');
     assert.equal(staffList.status, 200);
-    assert.deepEqual((await staffList.json()).data, [draft]);
+    const staffRows: { id: number }[] = (await staffList.json()).data;
+    assert.deepEqual(
+        staffRows.find((item) => item.id === draft.id),
+        draft,
+    );
 
     const id = `/${draft.id}`;
     const edit = { ...sample, priceVnd: 185000, expectedVersion: 1 };

@@ -389,3 +389,7 @@ Build and start local Compose from the updated checkout. The backend applies mig
 3. Edit the price, then hide the service. The guest list reflects both changes on its next load. A receptionist visiting the staff route returns to the workspace.
 
 The catalogue helps guests review available options and contact the front desk. Adding services to a reservation and charging them through checkout remain separate increments.
+
+## Test reservation service requests
+
+Local Compose adds `booking_service_requests` on startup. Use a confirmed reservation arriving today and a published service. Open a reservation from the staff workspace, choose **Services**, select the service and today's date, then add a request. Check the estimate, schedule the request and mark it fulfilled. Create another request to test cancellation. The reservation balance stays the same. The business date uses Asia/Ho_Chi_Minh.

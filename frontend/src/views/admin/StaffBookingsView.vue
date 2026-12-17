@@ -8,6 +8,7 @@ import StaffBookingCancellation from '../../components/bookings/StaffBookingCanc
 import StaffBookingOperations from '../../components/bookings/StaffBookingOperations.vue';
 import StaffBookingChange from '../../components/bookings/StaffBookingChange.vue';
 import StaffBookingPayments from '../../components/bookings/StaffBookingPayments.vue';
+import StaffBookingServices from '../../components/bookings/StaffBookingServices.vue';
 import StaffBookingCreate from '../../components/bookings/StaffBookingCreate.vue';
 import { bookingStatusLabel, isBookingStatus } from '../../services/booking-status';
 import { useStaffSession } from '../../stores/staff-session';
@@ -62,10 +63,11 @@ const selected = ref<StaffBookingDetail | null>(null);
 const activeRoom = ref<number | null>(null);
 const creating = ref(false);
 const createTrigger = ref<HTMLButtonElement | null>(null);
-const detailTab = ref<'overview' | 'operations' | 'payments' | 'history'>('overview');
+const detailTab = ref<'overview' | 'operations' | 'services' | 'payments' | 'history'>('overview');
 const detailTabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'operations', label: 'Operations' },
+    { id: 'services', label: 'Services' },
     { id: 'payments', label: 'Payments' },
     { id: 'history', label: 'History' },
 ] as const;
@@ -768,6 +770,9 @@ void load();
                                     @reload="open(selected.id)"
                                 />
                             </details>
+                        </div>
+                        <div v-if="detailTab === 'services'" class="booking-detail-panel">
+                            <StaffBookingServices :key="selected.id" :booking="selected" />
                         </div>
                         <div v-if="detailTab === 'payments'" class="booking-detail-panel">
                             <StaffBookingPayments

@@ -373,6 +373,103 @@ export async function runBookingOperationsChecks(
             },
         );
         await context.test(
+            'staff service requests keep accepted estimates and follow their reservation lifecycle',
+            async () => {
+                const f = await fixture();
+                const otherBooking = await f.book();
+                const service = await db.hotelService.create({
+                    data: {
+                        name: 'Service request breakfast',
+                        description: 'Fictional service.',
+                        priceVnd: 150000,
+                        unit: 'PER_GUEST',
+                        isPublished: true,
+                    },
+                });
+                const path = `${baseUrl}/api/v1/staff/bookings`;
+                const headers = {
+                    Authorization: `Bearer ${receptionToken}`,
+                    'Content-Type': 'application/json',
+                    Origin: 'http://127.0.0.1:5173',
+                };
+                function send(suffix: string, body: object, bookingId = f.booking.id) {
+                    return fetch(`${path}/${bookingId}/services${suffix}`, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify(body),
+                    });
+                }
+                const body = {
+                    requestId: randomUUID(),
+                    serviceId: service.id,
+                    serviceDate: today,
+                    quantity: 1,
+                    expectedUnitPriceVnd: 150000,
+                    expectedUnit: 'PER_GUEST',
+                };
+                assert.equal((await fetch(`${path}/${f.booking.id}/services`)).status, 401);
+                assert.equal(
+                    (await send('', { ...body, serviceDate: addCalendarDays(today, -1) })).status,
+                    409,
+                );
+                assert.equal((await send('', { ...body, quantity: 999 })).status, 409);
+                assert.equal((await send('', { ...body, expectedUnitPriceVnd: 1 })).status, 409);
+                assert.equal((await send('', { ...body, totalVnd: 1 })).status, 422);
+                const first = await send('', body);
+                assert.equal(first.status, 201);
+                const firstRow = (await first.json()).data;
+                assert.equal(firstRow.status, 'REQUESTED');
+                assert.equal(firstRow.estimatedTotalVnd, '150000');
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { priceVnd: 200000, isPublished: false },
+                });
+                const replay = await send('', body);
+                assert.equal(replay.status, 201);
+                assert.deepEqual((await replay.json()).data, firstRow);
+                assert.equal((await send('', { ...body, quantity: 2 })).status, 409);
+                assert.equal((await send('', { ...body, requestId: randomUUID() })).status, 409);
+                assert.equal((await send('', body, otherBooking.id)).status, 409);
+                const action = `/${body.requestId}/actions`;
+                assert.equal(
+                    (await send(action, { action: 'SCHEDULE' }, otherBooking.id)).status,
+                    404,
+                );
+                assert.equal((await send(action, { action: 'FULFILL' })).status, 409);
+                const scheduled = await send(action, { action: 'SCHEDULE' });
+                assert.equal(scheduled.status, 200);
+                assert.equal((await scheduled.json()).data.status, 'SCHEDULED');
+                const fulfilled = await send(action, { action: 'FULFILL' });
+                assert.equal(fulfilled.status, 200);
+                assert.equal((await fulfilled.json()).data.status, 'FULFILLED');
+                assert.equal((await send(action, { action: 'CANCEL' })).status, 409);
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { isPublished: true },
+                });
+                const cancelInput = {
+                    ...body,
+                    requestId: randomUUID(),
+                    expectedUnitPriceVnd: 200000,
+                };
+                assert.equal((await send('', cancelInput)).status, 201);
+                const cancelled = await send(`/${cancelInput.requestId}/actions`, {
+                    action: 'CANCEL',
+                });
+                assert.equal(cancelled.status, 200);
+                assert.equal((await cancelled.json()).data.status, 'CANCELLED');
+                const listing = await fetch(`${path}/${f.booking.id}/services`, { headers });
+                assert.equal(listing.status, 200);
+                assert.equal((await listing.json()).data.length, 2);
+                const booking = await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } });
+                assert.equal(booking.totalVnd, f.booking.totalVnd);
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { isPublished: false },
+                });
+            },
+        );
+        await context.test(
             'two bookings racing for the same physical room have one winner and no partial allocation',
             async () => {
                 const f = await fixture();

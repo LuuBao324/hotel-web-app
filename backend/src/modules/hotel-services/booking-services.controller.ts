@@ -1,0 +1,61 @@
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { HttpError } from '../../shared/errors/http-error.js';
+import type { createBookingServicesService } from './booking-services.service.js';
+
+const uuid = z.uuid().transform((value) => value.toLowerCase());
+const booking = z.strictObject({ id: uuid });
+const requestParams = booking.extend({ requestId: uuid });
+const newRequest = z.strictObject({
+    requestId: uuid,
+    serviceId: z.int().positive().max(2147483647),
+    quantity: z.int().positive().max(2147483647),
+    serviceDate: z.iso.date(),
+    expectedUnitPriceVnd: z.int().min(0).max(2147483647),
+    expectedUnit: z.enum(['PER_GUEST', 'PER_STAY']),
+});
+const requestedAction = z.strictObject({ action: z.enum(['SCHEDULE', 'FULFILL', 'CANCEL']) });
+function validate<T>(schema: z.ZodType<T>, raw: unknown): T {
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success)
+        throw new HttpError(
+            422,
+            'VALIDATION_ERROR',
+            'Check the service request details.',
+            z.flattenError(parsed.error).fieldErrors,
+        );
+    return parsed.data;
+}
+function actor(req: Request) {
+    if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+    return req.staff.id;
+}
+export function createBookingServicesController(
+    service: ReturnType<typeof createBookingServicesService>,
+) {
+    return {
+        async list(req: Request, res: Response) {
+            res.json({ data: await service.list(validate(booking, req.params).id) });
+        },
+        async create(req: Request, res: Response) {
+            res.status(201).json({
+                data: await service.create(
+                    validate(booking, req.params).id,
+                    validate(newRequest, req.body),
+                    actor(req),
+                ),
+            });
+        },
+        async action(req: Request, res: Response) {
+            const { id, requestId } = validate(requestParams, req.params);
+            res.json({
+                data: await service.action(
+                    id,
+                    requestId,
+                    validate(requestedAction, req.body).action,
+                    actor(req),
+                ),
+            });
+        },
+    };
+}
