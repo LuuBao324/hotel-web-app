@@ -230,7 +230,7 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 ### staff-bookings
 
-The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, fulfill or cancel actions. The estimate becomes payable after an explicit post-charge action on a fulfilled paid service. The payment read exposes the room agreement, posted charges and their combined total. Posting twice leaves one charge. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
+The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, fulfill or cancel actions. The estimate becomes payable after an explicit post-charge action on a fulfilled paid service. The payment read exposes the room agreement, posted charges and their combined total. Posting twice leaves one charge. An ADMIN can reverse a posted charge with a reason. An identical reversal preserves the first correction, while a changed reason or repost returns 409. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
 
 Overview links to the selected date's unassigned arrivals. The Reservations filter sends `needsRoom=true` to `listStaffBookings`. It includes active reservations with at least one confirmed room without a physical room assignment. The same filter applies to pagination and CSV export.
 

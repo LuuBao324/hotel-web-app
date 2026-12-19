@@ -5,6 +5,7 @@ import express from 'express';
 import { hash } from 'argon2';
 import type { TestContext } from 'node:test';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { createBookingServicesService } from '../../src/modules/hotel-services/booking-services.service.js';
 import { createPaymentsService } from '../../src/modules/payments/payments.service.js';
 import { createOnlinePaymentsService } from '../../src/modules/payments/online-payments.service.js';
 import { createPaymentsRouter } from '../../src/modules/payments/payments.routes.js';
@@ -510,7 +511,7 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
                 },
             });
             const staff = await db.staffUser.findUniqueOrThrow({ where: { id: admin.id } });
-            await db.bookingServiceRequest.create({
+            const request = await db.bookingServiceRequest.create({
                 data: {
                     id: randomUUID(),
                     bookingId: booking.id,
@@ -537,6 +538,25 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
                 '127.0.0.1',
             );
             assert.equal(attempt.amountVnd, '2150000');
+            await createBookingServicesService(db).action(
+                booking.id,
+                request.id,
+                {
+                    action: 'REVERSE_CHARGE',
+                    reason: 'Correct the sandbox reservation balance.',
+                },
+                admin.id,
+            );
+            const corrected = await online.guestSummary(booking.id, management);
+            assert.equal(corrected.serviceChargesVnd, '0');
+            assert.equal(corrected.totalVnd, '2000000');
+            const ipn = await online.ipn(callback(attempt.attemptId, '2150000', '123459991'));
+            assert.equal(ipn.RspCode, '00');
+            const result = await db.paymentAttempt.findUniqueOrThrow({
+                where: { id: attempt.attemptId },
+            });
+            assert.equal(result.requiresReview, true);
+            assert.equal(await db.bookingPayment.count({ where: { bookingId: booking.id } }), 0);
         },
     );
 

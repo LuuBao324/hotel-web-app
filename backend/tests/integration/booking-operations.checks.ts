@@ -392,10 +392,15 @@ export async function runBookingOperationsChecks(
                     'Content-Type': 'application/json',
                     Origin: 'http://127.0.0.1:5173',
                 };
-                function send(suffix: string, body: object, bookingId = f.booking.id) {
+                function send(
+                    suffix: string,
+                    body: object,
+                    bookingId = f.booking.id,
+                    bearer = receptionToken,
+                ) {
                     return fetch(`${path}/${bookingId}/services${suffix}`, {
                         method: 'POST',
-                        headers,
+                        headers: { ...headers, Authorization: `Bearer ${bearer}` },
                         body: JSON.stringify(body),
                     });
                 }
@@ -495,7 +500,51 @@ export async function runBookingOperationsChecks(
                     409,
                 );
                 assert.equal((await collect(afterCharge.bookingVersion, expectedDue)).status, 200);
-                assert.equal((await balance()).outstandingVnd, '0');
+                const settled = await balance();
+                assert.equal(settled.outstandingVnd, '0');
+                const reversal = {
+                    action: 'REVERSE_CHARGE',
+                    reason: 'Duplicate service recorded.',
+                };
+                assert.equal((await send(action, reversal)).status, 403);
+                assert.equal(
+                    (await send(action, { ...reversal, reason: '  ' }, f.booking.id, token)).status,
+                    422,
+                );
+                const reversals = await Promise.all([
+                    send(action, reversal, f.booking.id, token),
+                    send(action, reversal, f.booking.id, token),
+                ]);
+                for (const response of reversals) assert.equal(response.status, 200);
+                const [reversed, repeated] = await Promise.all(
+                    reversals.map(async (response) => (await response.json()).data),
+                );
+                assert.deepEqual(reversed, repeated);
+                assert.equal(reversed.chargedAt, charge.chargedAt);
+                assert.ok(reversed.reversedAt);
+                assert.equal(reversed.reversalReason, reversal.reason);
+                assert.equal(
+                    (
+                        await send(
+                            action,
+                            { ...reversal, reason: 'Different reason.' },
+                            f.booking.id,
+                            token,
+                        )
+                    ).status,
+                    409,
+                );
+                assert.equal((await send(action, { action: 'POST_CHARGE' })).status, 409);
+                const afterReversal = await balance();
+                assert.equal(afterReversal.bookingVersion, settled.bookingVersion + 1);
+                assert.equal(afterReversal.serviceChargesVnd, '0');
+                assert.equal(afterReversal.creditVnd, '150000');
+                assert.equal(afterReversal.netPaidVnd, expectedDue);
+                assert.deepEqual(afterReversal.entries, settled.entries);
+                const stored = await db.bookingServiceRequest.findUniqueOrThrow({
+                    where: { id: body.requestId },
+                });
+                assert.equal(stored.reversedById, admin.id);
                 assert.equal((await send(action, { action: 'CANCEL' })).status, 409);
                 await db.hotelService.update({
                     where: { id: service.id },

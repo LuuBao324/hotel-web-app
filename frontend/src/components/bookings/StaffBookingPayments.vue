@@ -216,7 +216,7 @@ onScopeDispose(() => {
                     <dd>{{ money(balance.outstandingVnd) }} VND</dd>
                 </div>
                 <div v-if="balance.creditVnd !== '0'">
-                    <dt>Credit after price change</dt>
+                    <dt>Credit balance</dt>
                     <dd>{{ money(balance.creditVnd) }} VND</dd>
                 </div>
             </dl>

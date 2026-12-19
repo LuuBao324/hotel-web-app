@@ -14,9 +14,13 @@ const newRequest = z.strictObject({
     expectedUnitPriceVnd: z.int().min(0).max(2147483647),
     expectedUnit: z.enum(['PER_GUEST', 'PER_STAY']),
 });
-const requestedAction = z.strictObject({
-    action: z.enum(['SCHEDULE', 'FULFILL', 'CANCEL', 'POST_CHARGE']),
-});
+const requestedAction = z.union([
+    z.strictObject({ action: z.enum(['SCHEDULE', 'FULFILL', 'CANCEL', 'POST_CHARGE']) }),
+    z.strictObject({
+        action: z.literal('REVERSE_CHARGE'),
+        reason: z.string().trim().min(1).max(300),
+    }),
+]);
 function validate<T>(schema: z.ZodType<T>, raw: unknown): T {
     const parsed = schema.safeParse(raw);
     if (!parsed.success)
@@ -54,7 +58,7 @@ export function createBookingServicesController(
                 data: await service.action(
                     id,
                     requestId,
-                    validate(requestedAction, req.body).action,
+                    validate(requestedAction, req.body),
                     actor(req),
                 ),
             });

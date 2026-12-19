@@ -32,6 +32,8 @@ const busy = ref(false);
 const error = ref('');
 const status = ref('');
 const chargeTarget = ref<string>();
+const reverseTarget = ref<string>();
+const reversalReason = ref('');
 let pending: { signature: string; request: ServiceRequestInput } | undefined;
 const estimate = computed(() =>
     service.value && Number.isSafeInteger(form.quantity)
@@ -108,21 +110,27 @@ function create() {
         status.value = 'Service request saved.';
     });
 }
-function act(row: BookingServiceRequest, action: ServiceAction) {
+function act(row: BookingServiceRequest, action: ServiceAction['action']) {
+    const input: ServiceAction =
+        action === 'REVERSE_CHARGE' ? { action, reason: reversalReason.value.trim() } : { action };
     return run(async () => {
         const saved = await session.authorized((token) =>
-            bookingServicesApi.act(token, props.booking.id, controller.signal, row, action),
+            bookingServicesApi.act(token, props.booking.id, controller.signal, row, input),
         );
         if (!permitted()) return;
         update(saved);
-        if (action === 'POST_CHARGE') {
+        if (action === 'POST_CHARGE' || action === 'REVERSE_CHARGE') {
             chargeTarget.value = undefined;
+            reverseTarget.value = undefined;
+            reversalReason.value = '';
             emit('charged');
         }
         status.value =
             action === 'POST_CHARGE'
                 ? 'Service charge posted.'
-                : `Service marked ${serviceStatusLabel[saved.status].toLowerCase()}.`;
+                : action === 'REVERSE_CHARGE'
+                  ? 'Service charge reversed.'
+                  : `Service marked ${serviceStatusLabel[saved.status].toLowerCase()}.`;
     });
 }
 onMounted(() => void refresh());
@@ -204,10 +212,64 @@ onScopeDispose(() => controller.abort());
                 <p>
                     {{ formatDate(row.serviceDate) }} ? Qty {{ row.quantity }} ?
                     {{ formatVnd(BigInt(row.estimatedTotalVnd)) }} VND ?
-                    {{ serviceStatusLabel[row.status]
-                    }}{{ row.chargedAt ? ' · Charge posted' : '' }}
+                    {{ serviceStatusLabel[row.status] }}
+                    <span v-if="row.reversedAt"> - Charge reversed</span>
+                    <span v-else-if="row.chargedAt"> - Charge posted</span>
                 </p>
+                <p v-if="row.reversalReason">Reversal reason: {{ row.reversalReason }}</p>
+                <form
+                    v-if="
+                        session.state.staff?.role === 'ADMIN' &&
+                        reverseTarget === row.id &&
+                        !row.reversedAt
+                    "
+                    class="service-form"
+                    @submit.prevent="act(row, 'REVERSE_CHARGE')"
+                >
+                    <p>
+                        Remove {{ formatVnd(BigInt(row.estimatedTotalVnd)) }} VND from the balance.
+                        Any payment remains recorded.
+                    </p>
+                    <label>
+                        Reversal reason
+                        <input v-model="reversalReason" required maxlength="300" :disabled="busy" />
+                    </label>
+                    <div class="service-actions">
+                        <button
+                            type="submit"
+                            class="button button-dark"
+                            :disabled="busy || !reversalReason.trim()"
+                        >
+                            Confirm reversal
+                        </button>
+                        <button
+                            type="button"
+                            class="button button-outline"
+                            :disabled="busy"
+                            @click="reverseTarget = undefined"
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </form>
                 <div class="service-actions">
+                    <button
+                        v-if="
+                            session.state.staff?.role === 'ADMIN' &&
+                            row.chargedAt &&
+                            !row.reversedAt &&
+                            reverseTarget !== row.id
+                        "
+                        type="button"
+                        class="button button-outline"
+                        :disabled="busy"
+                        @click="
+                            reverseTarget = row.id;
+                            reversalReason = '';
+                        "
+                    >
+                        Reverse charge
+                    </button>
                     <template
                         v-if="
                             row.status === 'FULFILLED' &&

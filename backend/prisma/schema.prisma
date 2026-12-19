@@ -56,6 +56,10 @@ model BookingServiceRequest {
   chargedAt    DateTime?            @map("charged_at") @db.Timestamptz(3)
   chargedById  String?              @map("charged_by_id") @db.Uuid
   chargedBy    StaffUser?           @relation("ServiceChargeActor", fields: [chargedById], references: [id], onDelete: Restrict)
+  reversedAt   DateTime?            @map("reversed_at") @db.Timestamptz(3)
+  reversedById String?              @map("reversed_by_id") @db.Uuid
+  reversalReason String?            @map("reversal_reason") @db.VarChar(300)
+  reversedBy   StaffUser?           @relation("ServiceReversalActor", fields: [reversedById], references: [id], onDelete: Restrict)
   createdBy    StaffUser            @relation("ServiceRequester", fields: [createdById], references: [id], onDelete: Restrict)
   updatedBy    StaffUser            @relation("ServiceOperator", fields: [updatedById], references: [id], onDelete: Restrict)
 
@@ -399,6 +403,7 @@ model StaffUser {
   serviceRequestsCreated BookingServiceRequest[] @relation("ServiceRequester")
   serviceRequestsUpdated BookingServiceRequest[] @relation("ServiceOperator")
   serviceChargesPosted BookingServiceRequest[] @relation("ServiceChargeActor")
+  serviceChargesReversed BookingServiceRequest[] @relation("ServiceReversalActor")
   refreshSessions RefreshSession[]
   bookingEvents   BookingEvent[]
   chatMessages    ChatMessage[]

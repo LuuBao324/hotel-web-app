@@ -2,7 +2,9 @@ import { StaffApiError } from './staff-api.ts';
 import type { HotelService } from './hotel-services.ts';
 
 export const serviceStatuses = ['REQUESTED', 'SCHEDULED', 'FULFILLED', 'CANCELLED'] as const;
-export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
+type StandardAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
+export type ServiceAction =
+    { action: StandardAction } | { action: 'REVERSE_CHARGE'; reason: string };
 type ServiceStatus = (typeof serviceStatuses)[number];
 export const serviceStatusLabel: Record<ServiceStatus, string> = {
     REQUESTED: 'Requested',
@@ -21,6 +23,8 @@ export interface BookingServiceRequest {
     estimatedTotalVnd: string;
     status: ServiceStatus;
     chargedAt?: string | null;
+    reversedAt?: string | null;
+    reversalReason?: string | null;
 }
 export interface ServiceRequestInput {
     requestId: string;
@@ -46,6 +50,13 @@ function isRequest(value: unknown): value is BookingServiceRequest {
         typeof value.estimatedTotalVnd === 'string' &&
         /^\d+$/.test(value.estimatedTotalVnd) &&
         serviceStatuses.some((status) => status === value.status) &&
+        (value.reversedAt === undefined ||
+            value.reversedAt === null ||
+            (typeof value.reversedAt === 'string' &&
+                Number.isFinite(Date.parse(value.reversedAt)))) &&
+        (value.reversalReason === undefined ||
+            value.reversalReason === null ||
+            typeof value.reversalReason === 'string') &&
         (value.chargedAt === undefined ||
             value.chargedAt === null ||
             (typeof value.chargedAt === 'string' && Number.isFinite(Date.parse(value.chargedAt))))
@@ -103,7 +114,7 @@ export const bookingServicesApi = {
         action: ServiceAction,
     ) {
         return item(
-            await send(token, id, signal, `/${encodeURIComponent(request.id)}/actions`, { action }),
+            await send(token, id, signal, `/${encodeURIComponent(request.id)}/actions`, action),
         );
     },
 };

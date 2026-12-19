@@ -24,7 +24,7 @@ Refund records cannot exceed net actual funds received. Cancellation/no-show do
 not calculate a penalty/settlement or automatically refund. A later accepted
 price change may produce a credit; ADMIN reviews any actual refund separately.
 
-A fulfilled paid service can be posted under **Services**. Posting records the saved estimate and actor, changes the payable total once and increments Booking.version without altering the room agreement. Unposted estimates are excluded. A posted charge cannot be reversed through the service workflow yet.
+A fulfilled paid service can be posted under **Services**. Posting records the saved estimate and actor, changes the payable total once and increments Booking.version without altering the room agreement. Unposted estimates are excluded. An ADMIN can reverse a posted charge under **Services** by entering a reason. The charge and correction remain visible, while only unreversed charges count toward the payable total. A reversal never records a refund. Actual overpayment appears as a credit. Sandbox results that exceed the corrected balance require review.
 
 Writes lock the current actor for permission review, then the booking row. All
 competing collections/refunds serialize there and increment Booking.version.

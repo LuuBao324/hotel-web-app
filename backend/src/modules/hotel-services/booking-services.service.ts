@@ -12,7 +12,9 @@ export interface ServiceRequestInput {
     expectedUnitPriceVnd: number;
     expectedUnit: BookingServiceRequest['unit'];
 }
-export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
+export type ServiceAction =
+    | { action: 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE' }
+    | { action: 'REVERSE_CHARGE'; reason: string };
 const resultingStatus = {
     SCHEDULE: 'SCHEDULED',
     FULFILL: 'FULFILLED',
@@ -40,16 +42,23 @@ function toResponse(row: BookingServiceRequest) {
         estimatedTotalVnd: (BigInt(row.unitPriceVnd) * BigInt(row.quantity)).toString(),
         status: row.status,
         chargedAt: row.chargedAt?.toISOString() ?? null,
+        reversedAt: row.reversedAt?.toISOString() ?? null,
+        reversalReason: row.reversalReason,
     };
 }
-async function lockBooking(tx: Prisma.TransactionClient, bookingId: string, staffId: string) {
+async function lockBooking(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+    staffId: string,
+    adminOnly = false,
+) {
     await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR SHARE`;
     assertStaffPermissions(
         await tx.staffUser.findUnique({
             where: { id: staffId },
             select: { isActive: true, role: true },
         }),
-        ['ADMIN', 'RECEPTIONIST'],
+        adminOnly ? ['ADMIN'] : ['ADMIN', 'RECEPTIONIST'],
     );
     await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
     const booking = await tx.booking.findUnique({
@@ -142,9 +151,15 @@ export function createBookingServicesService(database: PrismaClient) {
                 return replay(saved, bookingId, input);
             });
         },
-        action(bookingId: string, requestId: string, action: ServiceAction, staffId: string) {
+        action(bookingId: string, requestId: string, input: ServiceAction, staffId: string) {
+            const { action } = input;
             return database.$transaction(async (tx) => {
-                const booking = await lockBooking(tx, bookingId, staffId);
+                const booking = await lockBooking(
+                    tx,
+                    bookingId,
+                    staffId,
+                    action === 'REVERSE_CHARGE',
+                );
                 const request = await tx.bookingServiceRequest.findFirst({
                     where: { id: requestId, bookingId },
                 });
@@ -154,7 +169,36 @@ export function createBookingServicesService(database: PrismaClient) {
                         'SERVICE_REQUEST_NOT_FOUND',
                         'The service request could not be found.',
                     );
+                if (action === 'REVERSE_CHARGE') {
+                    if (request.reversedAt) {
+                        if (request.reversalReason !== input.reason)
+                            unavailable(
+                                'This charge was already reversed with a different reason.',
+                            );
+                        return toResponse(request);
+                    }
+                    if (!request.chargedAt)
+                        unavailable('Only a posted service charge can be reversed.');
+                    const [clock] = await tx.$queryRaw<
+                        { now: Date }[]
+                    >`SELECT clock_timestamp() AS now`;
+                    const saved = await tx.bookingServiceRequest.update({
+                        where: { id: request.id },
+                        data: {
+                            reversedAt: clock.now,
+                            reversedById: staffId,
+                            reversalReason: input.reason,
+                        },
+                    });
+                    await tx.booking.update({
+                        where: { id: bookingId },
+                        data: { version: { increment: 1 } },
+                    });
+                    return toResponse(saved);
+                }
                 if (action === 'POST_CHARGE') {
+                    if (request.reversedAt)
+                        unavailable('A reversed charge cannot be posted again.');
                     if (request.chargedAt) return toResponse(request);
                     if (request.status !== 'FULFILLED' || request.unitPriceVnd === 0)
                         unavailable('Only a fulfilled service with a price can be charged.');
