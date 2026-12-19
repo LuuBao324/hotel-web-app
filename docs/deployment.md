@@ -396,4 +396,4 @@ Local Compose adds `booking_service_requests` on startup. Use a confirmed reserv
 
 ## Test the daily service worklist
 
-Start local Compose from the updated checkout. The migration adds a date and ID index to service requests. As an ADMIN or RECEPTIONIST, open **Service requests** in the staff navigation. Pick a hotel date and filter by status. **Open requests** lists Requested and Scheduled items. When a date contains more than 25 results, use **Load more requests**. Select the reservation reference to open its **Services** tab.
+Start local Compose from the updated checkout. The migration adds a date and ID index to service requests. As an ADMIN or RECEPTIONIST, open **Service requests** in the staff navigation. Pick a hotel date and filter by status. **Open requests** lists Requested and Scheduled items. When a date contains more than 25 results, use **Load more requests**. Select the reservation reference to open its **Services** tab. To test rescheduling, use a stay that covers two hotel dates. Set a new service date under **Reschedule**, then check that the request moved to the new worklist date with its prior status and estimate.

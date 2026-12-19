@@ -5,7 +5,9 @@ import type { HotelService } from './hotel-services.ts';
 export const serviceStatuses = ['REQUESTED', 'SCHEDULED', 'FULFILLED', 'CANCELLED'] as const;
 type StandardAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
 export type ServiceAction =
-    { action: StandardAction } | { action: 'REVERSE_CHARGE'; reason: string };
+    | { action: StandardAction }
+    | { action: 'REVERSE_CHARGE'; reason: string }
+    | { action: 'RESCHEDULE'; serviceDate: string; expectedScheduleVersion: number };
 type ServiceStatus = (typeof serviceStatuses)[number];
 export type ServiceWorklistFilter = ServiceStatus | 'ALL' | 'OPEN';
 export interface ServiceWorklistItem {
@@ -26,6 +28,8 @@ export interface BookingServiceRequest {
     serviceId: number;
     name: string;
     serviceDate: string;
+    originalServiceDate?: string | null;
+    scheduleVersion?: number;
     unit: HotelService['unit'];
     quantity: number;
     unitPriceVnd: number;
@@ -52,7 +56,14 @@ function isRequest(value: unknown): value is BookingServiceRequest {
         typeof value.id === 'string' &&
         typeof value.serviceId === 'number' &&
         typeof value.name === 'string' &&
-        typeof value.serviceDate === 'string' &&
+        date(value.serviceDate) &&
+        (value.originalServiceDate === undefined ||
+            value.originalServiceDate === null ||
+            date(value.originalServiceDate)) &&
+        (value.scheduleVersion === undefined ||
+            (typeof value.scheduleVersion === 'number' &&
+                Number.isInteger(value.scheduleVersion) &&
+                value.scheduleVersion > 0)) &&
         (value.unit === 'PER_GUEST' || value.unit === 'PER_STAY') &&
         typeof value.quantity === 'number' &&
         typeof value.unitPriceVnd === 'number' &&

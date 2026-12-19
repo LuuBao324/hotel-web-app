@@ -20,7 +20,8 @@ export interface ServiceRequestInput {
 export type ServiceWorklistFilter = BookingServiceStatus | 'OPEN' | 'ALL';
 export type ServiceAction =
     | { action: 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE' }
-    | { action: 'REVERSE_CHARGE'; reason: string };
+    | { action: 'REVERSE_CHARGE'; reason: string }
+    | { action: 'RESCHEDULE'; serviceDate: string; expectedScheduleVersion: number };
 const resultingStatus = {
     SCHEDULE: 'SCHEDULED',
     FULFILL: 'FULFILLED',
@@ -43,6 +44,8 @@ function toResponse(row: BookingServiceRequest) {
         name: row.serviceName,
         unit: row.unit,
         serviceDate: dateOnly(row.serviceDate),
+        originalServiceDate: row.originalServiceDate ? dateOnly(row.originalServiceDate) : null,
+        scheduleVersion: row.scheduleVersion,
         quantity: row.quantity,
         unitPriceVnd: row.unitPriceVnd,
         estimatedTotalVnd: (BigInt(row.unitPriceVnd) * BigInt(row.quantity)).toString(),
@@ -84,7 +87,7 @@ function replay(row: BookingServiceRequest | null, bookingId: string, input: Ser
         !row ||
         row.bookingId !== bookingId ||
         row.serviceId !== input.serviceId ||
-        dateOnly(row.serviceDate) !== input.serviceDate ||
+        dateOnly(row.originalServiceDate ?? row.serviceDate) !== input.serviceDate ||
         row.quantity !== input.quantity ||
         row.unitPriceVnd !== input.expectedUnitPriceVnd ||
         row.unit !== input.expectedUnit
@@ -216,6 +219,31 @@ export function createBookingServicesService(database: PrismaClient) {
                         'SERVICE_REQUEST_NOT_FOUND',
                         'The service request could not be found.',
                     );
+                if (action === 'RESCHEDULE') {
+                    if (request.status !== 'REQUESTED' && request.status !== 'SCHEDULED')
+                        unavailable('Only requested or scheduled services can be rescheduled.');
+                    if (dateOnly(request.serviceDate) === input.serviceDate)
+                        return toResponse(request);
+                    if (request.scheduleVersion !== input.expectedScheduleVersion)
+                        throw new HttpError(
+                            409,
+                            'SERVICE_SCHEDULE_CHANGED',
+                            'This service date changed. Refresh the service list and try again.',
+                        );
+                    validateStay(booking, input.serviceDate);
+                    if (input.serviceDate < getPropertyDate())
+                        unavailable('Choose a service date from today onwards.');
+                    const saved = await tx.bookingServiceRequest.update({
+                        where: { id: request.id },
+                        data: {
+                            originalServiceDate: request.originalServiceDate ?? request.serviceDate,
+                            serviceDate: toCalendarDate(input.serviceDate),
+                            scheduleVersion: { increment: 1 },
+                            updatedById: staffId,
+                        },
+                    });
+                    return toResponse(saved);
+                }
                 if (action === 'REVERSE_CHARGE') {
                     if (request.reversedAt) {
                         if (request.reversalReason !== input.reason)

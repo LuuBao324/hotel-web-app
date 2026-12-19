@@ -511,6 +511,7 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
                 },
             });
             const staff = await db.staffUser.findUniqueOrThrow({ where: { id: admin.id } });
+            const [clock] = await db.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
             const request = await db.bookingServiceRequest.create({
                 data: {
                     id: randomUUID(),
@@ -525,7 +526,7 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
                     createdById: staff.id,
                     updatedById: staff.id,
                     chargedById: staff.id,
-                    chargedAt: new Date(),
+                    chargedAt: clock.now,
                 },
             });
             const summary = await online.guestSummary(booking.id, management);

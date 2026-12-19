@@ -46,6 +46,8 @@ model BookingServiceRequest {
   unitPriceVnd Int                  @map("unit_price_vnd")
   quantity     Int
   serviceDate  DateTime             @map("service_date") @db.Date
+  originalServiceDate DateTime?      @map("original_service_date") @db.Date
+  scheduleVersion Int                @default(1) @map("schedule_version")
   status       BookingServiceStatus @default(REQUESTED)
   createdById  String               @map("created_by_id") @db.Uuid
   updatedById  String               @map("updated_by_id") @db.Uuid

@@ -7748,7 +7748,9 @@
                                                     "status",
                                                     "chargedAt",
                                                     "reversedAt",
-                                                    "reversalReason"
+                                                    "reversalReason",
+                                                    "originalServiceDate",
+                                                    "scheduleVersion"
                                                 ],
                                                 "properties": {
                                                     "id": {
@@ -7803,6 +7805,14 @@
                                                     "reversalReason": {
                                                         "type": ["string", "null"],
                                                         "maxLength": 300
+                                                    },
+                                                    "originalServiceDate": {
+                                                        "type": ["string", "null"],
+                                                        "format": "date"
+                                                    },
+                                                    "scheduleVersion": {
+                                                        "type": "integer",
+                                                        "minimum": 1
                                                     }
                                                 }
                                             }
@@ -7878,7 +7888,9 @@
                                                 "status",
                                                 "chargedAt",
                                                 "reversedAt",
-                                                "reversalReason"
+                                                "reversalReason",
+                                                "originalServiceDate",
+                                                "scheduleVersion"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7933,6 +7945,14 @@
                                                 "reversalReason": {
                                                     "type": ["string", "null"],
                                                     "maxLength": 300
+                                                },
+                                                "originalServiceDate": {
+                                                    "type": ["string", "null"],
+                                                    "format": "date"
+                                                },
+                                                "scheduleVersion": {
+                                                    "type": "integer",
+                                                    "minimum": 1
                                                 }
                                             }
                                         }
@@ -8025,7 +8045,7 @@
             "post": {
                 "operationId": "applyBookingServiceAction",
                 "tags": ["Hotel services"],
-                "summary": "Manage services and post or reverse a service charge",
+                "summary": "Manage service schedules, status and charges",
                 "security": [
                     {
                         "StaffBearer": []
@@ -8076,7 +8096,9 @@
                                                 "status",
                                                 "chargedAt",
                                                 "reversedAt",
-                                                "reversalReason"
+                                                "reversalReason",
+                                                "originalServiceDate",
+                                                "scheduleVersion"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -8131,6 +8153,14 @@
                                                 "reversalReason": {
                                                     "type": ["string", "null"],
                                                     "maxLength": 300
+                                                },
+                                                "originalServiceDate": {
+                                                    "type": ["string", "null"],
+                                                    "format": "date"
+                                                },
+                                                "scheduleVersion": {
+                                                    "type": "integer",
+                                                    "minimum": 1
                                                 }
                                             }
                                         }
@@ -8208,13 +8238,37 @@
                                                 "maxLength": 300
                                             }
                                         }
+                                    },
+                                    {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "action",
+                                            "serviceDate",
+                                            "expectedScheduleVersion"
+                                        ],
+                                        "properties": {
+                                            "action": {
+                                                "type": "string",
+                                                "const": "RESCHEDULE"
+                                            },
+                                            "serviceDate": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "expectedScheduleVersion": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 2147483646
+                                            }
+                                        }
                                     }
                                 ]
                             }
                         }
                     }
                 },
-                "description": "Only an active administrator can reverse a posted charge. The action records a reason and preserves the original charge and payments. Repeating the same reversal is safe."
+                "description": "Only an active administrator can reverse a posted charge. The action records a reason and preserves the original charge and payments. Repeating the same reversal is safe. Open service requests can be rescheduled within the active stay by submitting their current schedule version and the new date."
             }
         },
         "/staff/bookings/service-worklist": {

@@ -25,6 +25,11 @@ const newRequest = z.strictObject({
 const requestedAction = z.union([
     z.strictObject({ action: z.enum(['SCHEDULE', 'FULFILL', 'CANCEL', 'POST_CHARGE']) }),
     z.strictObject({
+        action: z.literal('RESCHEDULE'),
+        serviceDate: z.iso.date(),
+        expectedScheduleVersion: z.int().positive().max(2147483646),
+    }),
+    z.strictObject({
         action: z.literal('REVERSE_CHARGE'),
         reason: z.string().trim().min(1).max(300),
     }),

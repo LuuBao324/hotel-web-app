@@ -642,6 +642,61 @@ export async function runBookingOperationsChecks(
                     [ids[25]],
                 );
                 assert.equal(nextPage.nextCursor, null);
+                const moveInput = {
+                    ...body,
+                    requestId: randomUUID(),
+                    expectedUnitPriceVnd: 200000,
+                };
+                const movable = await send('', moveInput);
+                assert.equal(movable.status, 201);
+                assert.equal((await movable.json()).data.scheduleVersion, 1);
+                const moveAction = `/${moveInput.requestId}/actions`;
+                assert.equal((await send(moveAction, { action: 'SCHEDULE' })).status, 200);
+                const change = {
+                    action: 'RESCHEDULE',
+                    serviceDate: tomorrow,
+                    expectedScheduleVersion: 1,
+                };
+                assert.equal(
+                    (await send(moveAction, { ...change, serviceDate: addCalendarDays(today, 3) }))
+                        .status,
+                    409,
+                );
+                assert.equal((await send(action, change)).status, 409);
+                const moved = await send(moveAction, change);
+                assert.equal(moved.status, 200);
+                const movedRow = (await moved.json()).data;
+                assert.equal(movedRow.serviceDate, tomorrow);
+                assert.equal(movedRow.originalServiceDate, today);
+                assert.equal(movedRow.status, 'SCHEDULED');
+                assert.equal(movedRow.unitPriceVnd, 200000);
+                assert.equal(movedRow.scheduleVersion, 2);
+                assert.deepEqual((await (await send(moveAction, change)).json()).data, movedRow);
+                const stale = await send(moveAction, { ...change, serviceDate: today });
+                assert.equal(stale.status, 409);
+                assert.equal((await stale.json()).code, 'SERVICE_SCHEDULE_CHANGED');
+                assert.deepEqual((await (await send('', moveInput)).json()).data, movedRow);
+                assert.equal((await send('', { ...moveInput, serviceDate: tomorrow })).status, 409);
+                const oldDay = (
+                    await (
+                        await fetch(`${worklistUrl}?date=${today}&status=SCHEDULED`, { headers })
+                    ).json()
+                ).data;
+                assert.equal(
+                    oldDay.items.some((item) => item.id === moveInput.requestId),
+                    false,
+                );
+                assert.equal(
+                    await db.bookingServiceRequest.count({
+                        where: {
+                            id: moveInput.requestId,
+                            serviceDate: toCalendarDate(tomorrow),
+                            status: 'SCHEDULED',
+                        },
+                    }),
+                    1,
+                );
+                assert.equal((await balance()).totalVnd, afterReversal.totalVnd);
                 const booking = await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } });
                 assert.equal(booking.totalVnd, f.booking.totalVnd);
                 await db.hotelService.update({

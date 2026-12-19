@@ -34,6 +34,8 @@ const status = ref('');
 const chargeTarget = ref<string>();
 const reverseTarget = ref<string>();
 const reversalReason = ref('');
+const rescheduleTarget = ref<string>();
+const rescheduleDate = ref('');
 let pending: { signature: string; request: ServiceRequestInput } | undefined;
 const estimate = computed(() =>
     service.value && Number.isSafeInteger(form.quantity)
@@ -75,7 +77,10 @@ function refresh(more = false) {
             const data = await session.authorized((token) =>
                 bookingServicesApi.list(token, props.booking.id, controller.signal),
             );
-            if (permitted()) requests.value = data;
+            if (permitted()) {
+                requests.value = data;
+                rescheduleTarget.value = undefined;
+            }
         }
     });
 }
@@ -112,7 +117,15 @@ function create() {
 }
 function act(row: BookingServiceRequest, action: ServiceAction['action']) {
     const input: ServiceAction =
-        action === 'REVERSE_CHARGE' ? { action, reason: reversalReason.value.trim() } : { action };
+        action === 'REVERSE_CHARGE'
+            ? { action, reason: reversalReason.value.trim() }
+            : action === 'RESCHEDULE'
+              ? {
+                    action,
+                    serviceDate: rescheduleDate.value,
+                    expectedScheduleVersion: row.scheduleVersion ?? 1,
+                }
+              : { action };
     return run(async () => {
         const saved = await session.authorized((token) =>
             bookingServicesApi.act(token, props.booking.id, controller.signal, row, input),
@@ -124,6 +137,11 @@ function act(row: BookingServiceRequest, action: ServiceAction['action']) {
             reverseTarget.value = undefined;
             reversalReason.value = '';
             emit('charged');
+        }
+        if (action === 'RESCHEDULE') {
+            rescheduleTarget.value = undefined;
+            status.value = 'Service date updated.';
+            return;
         }
         status.value =
             action === 'POST_CHARGE'
@@ -216,6 +234,49 @@ onScopeDispose(() => controller.abort());
                     <span v-if="row.reversedAt"> - Charge reversed</span>
                     <span v-else-if="row.chargedAt"> - Charge posted</span>
                 </p>
+                <p v-if="row.originalServiceDate && row.originalServiceDate !== row.serviceDate">
+                    Originally requested for {{ formatDate(row.originalServiceDate, true) }}.
+                </p>
+                <form
+                    v-if="
+                        active &&
+                        rescheduleTarget === row.id &&
+                        (row.status === 'REQUESTED' || row.status === 'SCHEDULED')
+                    "
+                    class="service-form"
+                    @submit.prevent="act(row, 'RESCHEDULE')"
+                >
+                    <label>
+                        New service date
+                        <input
+                            v-model="rescheduleDate"
+                            type="date"
+                            :min="minimum"
+                            :max="booking.checkOut"
+                            :disabled="busy"
+                            required
+                        />
+                    </label>
+                    <div class="service-actions">
+                        <button
+                            type="submit"
+                            class="button button-dark"
+                            :disabled="
+                                busy || !rescheduleDate || rescheduleDate === row.serviceDate
+                            "
+                        >
+                            Save date
+                        </button>
+                        <button
+                            type="button"
+                            class="button button-outline"
+                            :disabled="busy"
+                            @click="rescheduleTarget = undefined"
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </form>
                 <p v-if="row.reversalReason">Reversal reason: {{ row.reversalReason }}</p>
                 <form
                     v-if="
@@ -339,6 +400,23 @@ onScopeDispose(() => controller.abort());
                         @click="act(row, 'FULFILL')"
                     >
                         Mark fulfilled
+                    </button>
+                    <button
+                        v-if="
+                            active &&
+                            minimum <= booking.checkOut &&
+                            rescheduleTarget !== row.id &&
+                            (row.status === 'REQUESTED' || row.status === 'SCHEDULED')
+                        "
+                        type="button"
+                        class="button button-outline"
+                        :disabled="busy"
+                        @click="
+                            rescheduleTarget = row.id;
+                            rescheduleDate = row.serviceDate;
+                        "
+                    >
+                        Reschedule
                     </button>
                     <button
                         v-if="row.status === 'REQUESTED' || row.status === 'SCHEDULED'"
