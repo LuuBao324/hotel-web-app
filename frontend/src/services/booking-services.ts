@@ -1,6 +1,10 @@
 import { isBookingStatus, type BookingStatus } from './booking-status.ts';
 import { StaffApiError } from './staff-api.ts';
-import type { HotelService } from './hotel-services.ts';
+import {
+    isServiceDepartment,
+    type HotelService,
+    type ServiceDepartment,
+} from './hotel-services.ts';
 
 export const serviceStatuses = ['REQUESTED', 'SCHEDULED', 'FULFILLED', 'CANCELLED'] as const;
 type StandardAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
@@ -10,9 +14,11 @@ export type ServiceAction =
     | { action: 'RESCHEDULE'; serviceDate: string; expectedScheduleVersion: number };
 type ServiceStatus = (typeof serviceStatuses)[number];
 export type ServiceWorklistFilter = ServiceStatus | 'ALL' | 'OPEN';
+export type ServiceDepartmentFilter = ServiceDepartment | 'UNASSIGNED' | '';
 export interface ServiceWorklistItem {
     id: string;
     name: string;
+    department: ServiceDepartment | null;
     quantity: number;
     status: ServiceStatus;
     booking: { reference: string; checkIn: string; checkOut: string; status: BookingStatus };
@@ -129,6 +135,7 @@ function isWorklistItem(value: unknown): value is ServiceWorklistItem {
         typeof value.id === 'string' &&
         typeof value.name === 'string' &&
         typeof value.quantity === 'number' &&
+        (value.department === null || isServiceDepartment(value.department)) &&
         serviceStatuses.some((status) => status === value.status) &&
         record(value.booking) &&
         typeof value.booking.reference === 'string' &&
@@ -144,11 +151,13 @@ export const bookingServicesApi = {
         status: ServiceWorklistFilter,
         signal: AbortSignal,
         cursor?: string | null,
+        department?: ServiceDepartmentFilter,
     ) {
         const params = new URLSearchParams({
             date: selectedDate,
             status,
             ...(cursor ? { cursor } : {}),
+            ...(department ? { department } : {}),
         });
         const data = await send(token, `/service-worklist?${params}`, signal);
         if (!record(data) || data.date !== selectedDate)

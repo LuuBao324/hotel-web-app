@@ -13,6 +13,14 @@ enum HotelServiceUnit {
   PER_STAY
 }
 
+enum ServiceDepartment {
+  FRONT_DESK
+  FOOD_AND_BEVERAGE
+  HOUSEKEEPING
+  TRANSPORT
+  WELLNESS
+}
+
 model HotelService {
   id          Int              @id @default(autoincrement())
   name        String           @db.VarChar(100)
@@ -20,6 +28,7 @@ model HotelService {
   priceVnd    Int              @map("price_vnd")
   advanceNoticeDays Int @default(0) @map("advance_notice_days")
   dailyCapacity Int? @map("daily_capacity")
+  department ServiceDepartment?
   unit        HotelServiceUnit
   isPublished Boolean          @default(false) @map("is_published")
   version     Int              @default(1)

@@ -161,7 +161,7 @@ Route `/services`. The guest catalogue reads published services and their curren
 
 ### staff-hotel-services
 
-Route `/staff/hotel-services`. ADMIN can read all rows, create a draft, edit details and publish or hide each service. The catalogue accepts and returns advance notice in whole hotel calendar days (0 to 365). Omitting the field on creation defaults to zero, and omitting it on update preserves the current setting. Staff catalogue responses include optional daily capacity (1 to 10,000 units or null for unlimited). Pass null to clear the limit, or omit it on update to preserve it.
+Route `/staff/hotel-services`. ADMIN can read all rows, create a draft, edit details and publish or hide each service. The catalogue accepts and returns advance notice in whole hotel calendar days (0 to 365). Omitting the field on creation defaults to zero, and omitting it on update preserves the current setting. Staff catalogue responses include optional daily capacity (1 to 10,000 units or null for unlimited). Pass null to clear the limit, or omit it on update to preserve it. The same update semantics apply to the nullable department. Public catalogue responses omit the department.
 
 | Feature                      | Story | Operations                                 |
 | ---------------------------- | ----- | ------------------------------------------ |
@@ -230,7 +230,7 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 ### staff-service-worklist
 
-Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist` to filter service requests by property date and status. OPEN includes REQUESTED and SCHEDULED. Rows show quantity, request and reservation statuses and booking reference. Select the reservation link to open its Services tab.
+Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist` to filter service requests by property date, status and the service catalogue department. OPEN includes REQUESTED and SCHEDULED. Omit department for all departments, or pass UNASSIGNED for services without a department. Use the same filters when continuing with a cursor. Rows show department, quantity, request and reservation statuses and booking reference. Select the reservation link to open its Services tab.
 
 ### staff-bookings
 

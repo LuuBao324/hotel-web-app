@@ -1,5 +1,18 @@
 import { StaffApiError } from './staff-api.ts';
 
+export const serviceDepartmentLabels = {
+    FRONT_DESK: 'Front desk',
+    FOOD_AND_BEVERAGE: 'Food & beverage',
+    HOUSEKEEPING: 'Housekeeping',
+    TRANSPORT: 'Transport',
+    WELLNESS: 'Wellness',
+} as const;
+export type ServiceDepartment = keyof typeof serviceDepartmentLabels;
+
+export function isServiceDepartment(value: unknown): value is ServiceDepartment {
+    return typeof value === 'string' && Object.hasOwn(serviceDepartmentLabels, value);
+}
+
 export interface HotelServiceDraft {
     name: string;
     description: string;
@@ -7,12 +20,14 @@ export interface HotelServiceDraft {
     advanceNoticeDays: number;
     unit: 'PER_GUEST' | 'PER_STAY';
     dailyCapacity?: number | null;
+    department?: ServiceDepartment | null;
 }
-export interface HotelService extends Omit<HotelServiceDraft, 'dailyCapacity'> {
+export interface HotelService extends Omit<HotelServiceDraft, 'dailyCapacity' | 'department'> {
     id: number;
 }
 export interface StaffHotelService extends HotelService {
     dailyCapacity: number | null;
+    department: ServiceDepartment | null;
     version: number;
     isPublished: boolean;
 }
@@ -42,6 +57,7 @@ function isStaffService(value: unknown): value is StaffHotelService {
         isService(value) &&
         record(value) &&
         integer(value.version, 1) &&
+        (value.department === null || isServiceDepartment(value.department)) &&
         (value.dailyCapacity === null ||
             (integer(value.dailyCapacity, 1) && value.dailyCapacity <= 10000)) &&
         typeof value.isPublished === 'boolean'

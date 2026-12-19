@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Service departments — implemented and verified locally.** ADMIN can route catalogue entries to a department or leave them unassigned. ADMIN and RECEPTIONIST can filter the daily service worklist by its current department. PostgreSQL HTTP tests covered invalid departments, public catalogue field visibility, reassignment, unassigned results and department-filtered pagination. Chrome fixtures covered the editor and applied filters at 390px.
+
 **Daily service capacity — implemented and verified locally.** ADMIN can set a daily limit per service. PostgreSQL HTTP tests covered simultaneous requests for the last slot, retry, a full destination date, release after cancellation or moving, and capacity consumed by fulfillment. Chrome fixtures covered saving and displaying the limit and showing the conflict at 390px.
 
 **Service advance notice — implemented and verified locally.** ADMIN can require 0 to 365 hotel calendar days of notice per service. The public catalogue displays the rule. New or moved reservation requests must meet it, and existing requests keep their dates. PostgreSQL HTTP tests covered default values, invalid settings, rejected dates and a move on the first permitted date. Chrome fixtures covered public copy, the admin form, and date selection at 390px.

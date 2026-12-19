@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { ServiceDepartment } from '../../generated/prisma/enums.js';
 import { getPropertyDate } from '../../shared/utils/stay-dates.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import type { createBookingServicesService } from './booking-services.service.js';
@@ -11,6 +12,7 @@ const worklistQuery = z.strictObject({
     status: z
         .enum(['OPEN', 'ALL', 'REQUESTED', 'SCHEDULED', 'FULFILLED', 'CANCELLED'])
         .default('OPEN'),
+    department: z.union([z.enum(ServiceDepartment), z.literal('UNASSIGNED')]).optional(),
     cursor: uuid.optional(),
 });
 const requestParams = booking.extend({ requestId: uuid });
@@ -60,6 +62,7 @@ export function createBookingServicesController(
                     query.date ?? getPropertyDate(),
                     query.status,
                     query.cursor,
+                    query.department,
                 ),
             });
         },

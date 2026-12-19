@@ -5,6 +5,7 @@ import StaffShell from '../../components/layout/StaffShell.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     hotelServicesApi,
+    serviceDepartmentLabels,
     type HotelServiceDraft,
     type StaffHotelService,
 } from '../../services/hotel-services';
@@ -37,6 +38,7 @@ const draft = reactive<
     priceVnd: '',
     advanceNoticeDays: 0,
     dailyCapacity: '',
+    department: null,
     unit: 'PER_GUEST',
 });
 
@@ -105,6 +107,7 @@ async function openEditor(service?: StaffHotelService) {
         priceVnd: service?.priceVnd ?? '',
         advanceNoticeDays: service?.advanceNoticeDays ?? 0,
         dailyCapacity: service?.dailyCapacity ?? '',
+        department: service?.department ?? null,
     });
     editing.value = true;
     error.value = '';
@@ -263,6 +266,19 @@ onScopeDispose(() => controller.abort());
                             Leave blank for no limit.</small
                         >
                     </label>
+                    <label>
+                        Department
+                        <select v-model="draft.department">
+                            <option :value="null">Unassigned</option>
+                            <option
+                                v-for="(label, code) in serviceDepartmentLabels"
+                                :key="code"
+                                :value="code"
+                            >
+                                {{ label }}
+                            </option>
+                        </select>
+                    </label>
                     <label class="service-description"
                         >Description<textarea
                             v-model="draft.description"
@@ -315,7 +331,14 @@ onScopeDispose(() => controller.abort());
                     </thead>
                     <tbody>
                         <tr v-for="service in services" :key="service.id">
-                            <th scope="row">{{ service.name }}</th>
+                            <th scope="row">
+                                {{ service.name }}
+                                <small>{{
+                                    service.department
+                                        ? serviceDepartmentLabels[service.department]
+                                        : 'Unassigned'
+                                }}</small>
+                            </th>
                             <td>
                                 {{ formatVnd(service.priceVnd) }} VND
                                 <small>{{

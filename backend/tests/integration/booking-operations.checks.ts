@@ -592,6 +592,10 @@ export async function runBookingOperationsChecks(
                     422,
                 );
                 assert.equal((await fetch(`${worklistUrl}?status=BAD`, { headers })).status, 422);
+                assert.equal(
+                    (await fetch(worklistUrl + '?department=INVALID', { headers })).status,
+                    422,
+                );
                 const openToday = await fetch(`${worklistUrl}?date=${today}`, { headers });
                 assert.equal(openToday.status, 200);
                 assert.equal(openToday.headers.get('cache-control'), 'no-store');
@@ -613,6 +617,7 @@ export async function runBookingOperationsChecks(
                         name: service.name,
                         quantity: 1,
                         status: 'FULFILLED',
+                        department: null,
                         booking: {
                             reference: f.booking.reference,
                             checkIn: today,
@@ -639,9 +644,28 @@ export async function runBookingOperationsChecks(
                         status: 'SCHEDULED',
                     })),
                 });
-                const pageUrl = `${worklistUrl}?date=${tomorrow}&status=OPEN`;
+                const datedWorklist = worklistUrl + '?date=' + tomorrow;
+                const unassignedUrl = datedWorklist + '&department=UNASSIGNED';
+                const unassigned = (await (await fetch(unassignedUrl, { headers })).json()).data;
+                assert.equal(unassigned.items.length, 25);
+                assert.ok(unassigned.items.every((item) => item.department === null));
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { department: 'FOOD_AND_BEVERAGE' },
+                });
+                assert.deepEqual(
+                    (await (await fetch(unassignedUrl, { headers })).json()).data.items,
+                    [],
+                );
+                const unrelatedUrl = datedWorklist + '&department=TRANSPORT';
+                assert.deepEqual(
+                    (await (await fetch(unrelatedUrl, { headers })).json()).data.items,
+                    [],
+                );
+                const pageUrl = `${worklistUrl}?date=${tomorrow}&status=OPEN&department=FOOD_AND_BEVERAGE`;
                 const firstPage = (await (await fetch(pageUrl, { headers })).json()).data;
                 assert.equal(firstPage.date, tomorrow);
+                assert.ok(firstPage.items.every((item) => item.department === 'FOOD_AND_BEVERAGE'));
                 assert.deepEqual(
                     firstPage.items.map((item) => item.id),
                     ids.slice(0, 25),

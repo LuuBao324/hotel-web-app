@@ -3,6 +3,7 @@ import type {
     BookingServiceStatus,
     Prisma,
     PrismaClient,
+    ServiceDepartment,
 } from '../../generated/prisma/client.js';
 import { serviceChargesVnd } from './booking-service-charges.js';
 import { HttpError } from '../../shared/errors/http-error.js';
@@ -139,10 +140,22 @@ function replay(row: BookingServiceRequest | null, bookingId: string, input: Ser
 
 export function createBookingServicesService(database: PrismaClient) {
     return {
-        async worklist(date: string, status: ServiceWorklistFilter, cursor?: string) {
+        async worklist(
+            date: string,
+            status: ServiceWorklistFilter,
+            cursor?: string,
+            department?: ServiceDepartment | 'UNASSIGNED',
+        ) {
             const requests = await database.bookingServiceRequest.findMany({
                 where: {
                     serviceDate: toCalendarDate(date),
+                    ...(department
+                        ? {
+                              service: {
+                                  department: department === 'UNASSIGNED' ? null : department,
+                              },
+                          }
+                        : {}),
                     ...(cursor ? { id: { gt: cursor } } : {}),
                     ...(status === 'OPEN'
                         ? { status: { in: ['REQUESTED', 'SCHEDULED'] } }
@@ -153,6 +166,7 @@ export function createBookingServicesService(database: PrismaClient) {
                 select: {
                     id: true,
                     serviceName: true,
+                    service: { select: { department: true } },
                     quantity: true,
                     status: true,
                     booking: {
@@ -168,6 +182,7 @@ export function createBookingServicesService(database: PrismaClient) {
                 items: page.map((row) => ({
                     id: row.id,
                     name: row.serviceName,
+                    department: row.service.department,
                     quantity: row.quantity,
                     status: row.status,
                     booking: {

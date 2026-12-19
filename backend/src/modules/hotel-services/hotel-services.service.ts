@@ -15,6 +15,7 @@ const publicFields = {
 const staffFields = {
     ...publicFields,
     dailyCapacity: true,
+    department: true,
     version: true,
     isPublished: true,
 } as const;

@@ -7207,7 +7207,8 @@
                                                     "isPublished",
                                                     "version",
                                                     "advanceNoticeDays",
-                                                    "dailyCapacity"
+                                                    "dailyCapacity",
+                                                    "department"
                                                 ],
                                                 "properties": {
                                                     "id": {
@@ -7253,6 +7254,9 @@
                                                         "minimum": 1,
                                                         "maximum": 10000,
                                                         "description": "Maximum quantity per hotel calendar day. Null means unlimited."
+                                                    },
+                                                    "department": {
+                                                        "$ref": "#/components/schemas/ServiceDepartment"
                                                     }
                                                 }
                                             }
@@ -7339,6 +7343,9 @@
                                         "minimum": 1,
                                         "maximum": 10000,
                                         "description": "Maximum quantity per hotel calendar day. Null means unlimited."
+                                    },
+                                    "department": {
+                                        "$ref": "#/components/schemas/ServiceDepartment"
                                     }
                                 }
                             }
@@ -7367,7 +7374,8 @@
                                                 "isPublished",
                                                 "version",
                                                 "advanceNoticeDays",
-                                                "dailyCapacity"
+                                                "dailyCapacity",
+                                                "department"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7413,6 +7421,9 @@
                                                     "minimum": 1,
                                                     "maximum": 10000,
                                                     "description": "Maximum quantity per hotel calendar day. Null means unlimited."
+                                                },
+                                                "department": {
+                                                    "$ref": "#/components/schemas/ServiceDepartment"
                                                 }
                                             }
                                         }
@@ -7521,6 +7532,9 @@
                                         "minimum": 1,
                                         "maximum": 10000,
                                         "description": "Maximum quantity per hotel calendar day. Null means unlimited."
+                                    },
+                                    "department": {
+                                        "$ref": "#/components/schemas/ServiceDepartment"
                                     }
                                 }
                             }
@@ -7549,7 +7563,8 @@
                                                 "isPublished",
                                                 "version",
                                                 "advanceNoticeDays",
-                                                "dailyCapacity"
+                                                "dailyCapacity",
+                                                "department"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7595,6 +7610,9 @@
                                                     "minimum": 1,
                                                     "maximum": 10000,
                                                     "description": "Maximum quantity per hotel calendar day. Null means unlimited."
+                                                },
+                                                "department": {
+                                                    "$ref": "#/components/schemas/ServiceDepartment"
                                                 }
                                             }
                                         }
@@ -7703,7 +7721,8 @@
                                                 "isPublished",
                                                 "version",
                                                 "advanceNoticeDays",
-                                                "dailyCapacity"
+                                                "dailyCapacity",
+                                                "department"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7749,6 +7768,9 @@
                                                     "minimum": 1,
                                                     "maximum": 10000,
                                                     "description": "Maximum quantity per hotel calendar day. Null means unlimited."
+                                                },
+                                                "department": {
+                                                    "$ref": "#/components/schemas/ServiceDepartment"
                                                 }
                                             }
                                         }
@@ -8396,9 +8418,25 @@
                         }
                     },
                     {
+                        "name": "department",
+                        "in": "query",
+                        "description": "Filter by current department, or use UNASSIGNED. Omission returns all departments.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "FRONT_DESK",
+                                "FOOD_AND_BEVERAGE",
+                                "HOUSEKEEPING",
+                                "TRANSPORT",
+                                "WELLNESS",
+                                "UNASSIGNED"
+                            ]
+                        }
+                    },
+                    {
                         "name": "cursor",
                         "in": "query",
-                        "description": "Continuation for the same date and status.",
+                        "description": "Continuation for the same date, status and department.",
                         "schema": {
                             "type": "string",
                             "format": "uuid"
@@ -8432,7 +8470,8 @@
                                                             "name",
                                                             "quantity",
                                                             "status",
-                                                            "booking"
+                                                            "booking",
+                                                            "department"
                                                         ],
                                                         "properties": {
                                                             "id": {
@@ -8487,6 +8526,9 @@
                                                                         ]
                                                                     }
                                                                 }
+                                                            },
+                                                            "department": {
+                                                                "$ref": "#/components/schemas/ServiceDepartment"
                                                             }
                                                         }
                                                     }
@@ -11532,6 +11574,18 @@
                 ],
                 "additionalProperties": false,
                 "description": "Original checkout receipt for a 15-minute stock hold. Read checkout status before resuming the payment."
+            },
+            "ServiceDepartment": {
+                "type": ["string", "null"],
+                "enum": [
+                    "FRONT_DESK",
+                    "FOOD_AND_BEVERAGE",
+                    "HOUSEKEEPING",
+                    "TRANSPORT",
+                    "WELLNESS",
+                    null
+                ],
+                "description": "Current catalogue department. Null means unassigned."
             }
         },
         "responses": {

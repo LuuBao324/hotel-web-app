@@ -61,6 +61,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
         { ...sample, isPublished: true },
         { ...sample, advanceNoticeDays: -1 },
         { ...sample, dailyCapacity: 0 },
+        { ...sample, department: 'FINANCE' },
         { ...sample, dailyCapacity: 10001 },
         { ...sample, dailyCapacity: 1.5 },
         { ...sample, advanceNoticeDays: 366 },
@@ -76,6 +77,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     assert.equal(draft.version, 1);
     assert.equal(draft.advanceNoticeDays, 0);
     assert.equal(draft.dailyCapacity, null);
+    assert.equal(draft.department, null);
     assert.equal(draft.isPublished, false);
     assert.deepEqual(await visible(), []);
     const staffList = await staffCall('GET');
@@ -92,6 +94,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
         priceVnd: 185000,
         advanceNoticeDays: 2,
         dailyCapacity: 30,
+        department: 'FOOD_AND_BEVERAGE',
         expectedVersion: 1,
     };
     const edits = await Promise.all([
@@ -103,6 +106,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     assert.equal(winner.version, 2);
     assert.equal(winner.advanceNoticeDays, 2);
     assert.equal(winner.dailyCapacity, 30);
+    assert.equal(winner.department, 'FOOD_AND_BEVERAGE');
     assert.equal(
         (await staffCall('PATCH', id + '/publication', { isPublished: true, expectedVersion: 1 }))
             .status,
@@ -128,10 +132,13 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
         ...sample,
         priceVnd: winner.priceVnd,
         dailyCapacity: null,
+        department: null,
         expectedVersion: 4,
     });
     assert.equal(clear.status, 200);
-    assert.equal((await clear.json()).data.dailyCapacity, null);
+    const cleared = (await clear.json()).data;
+    assert.equal(cleared.dailyCapacity, null);
+    assert.equal(cleared.department, null);
     assert.equal(
         (await database.hotelService.findUniqueOrThrow({ where: { id: draft.id } })).priceVnd,
         winner.priceVnd,

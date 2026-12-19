@@ -3,9 +3,11 @@ import { onMounted, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import StaffShell from '../../components/layout/StaffShell.vue';
 import { bookingStatusLabel } from '../../services/booking-status';
+import { serviceDepartmentLabels } from '../../services/hotel-services';
 import {
     bookingServicesApi,
     serviceStatusLabel,
+    type ServiceDepartmentFilter,
     type ServiceWorklistFilter,
     type ServiceWorklistItem,
 } from '../../services/booking-services';
@@ -15,9 +17,14 @@ import { formatDate, hotelToday } from '../../utils/stay';
 const session = useStaffSession();
 const actorId = session.state.staff?.id;
 const controller = new AbortController();
-const form = reactive<{ date: string; status: ServiceWorklistFilter }>({
+const form = reactive<{
+    date: string;
+    status: ServiceWorklistFilter;
+    department: ServiceDepartmentFilter;
+}>({
     date: hotelToday(),
     status: 'OPEN',
+    department: '',
 });
 const applied = ref<typeof form>();
 const rows = ref<ServiceWorklistItem[]>([]);
@@ -59,6 +66,7 @@ async function load(more = false) {
                 filters.status,
                 controller.signal,
                 more ? cursor.value : null,
+                filters.department,
             ),
         );
         if (!permitted()) return;
@@ -105,6 +113,20 @@ onScopeDispose(() => controller.abort());
                         <option value="CANCELLED">Cancelled</option>
                     </select>
                 </label>
+                <label>
+                    Department
+                    <select v-model="form.department" :disabled="loading">
+                        <option value="">All departments</option>
+                        <option value="UNASSIGNED">Unassigned</option>
+                        <option
+                            v-for="(label, code) in serviceDepartmentLabels"
+                            :key="code"
+                            :value="code"
+                        >
+                            {{ label }}
+                        </option>
+                    </select>
+                </label>
                 <button type="submit" class="button button-dark" :disabled="loading">
                     Apply filters
                 </button>
@@ -121,6 +143,14 @@ onScopeDispose(() => controller.abort());
                               ? 'All statuses'
                               : serviceStatusLabel[applied.status]
                     }}
+                    <template v-if="applied.department">
+                        &#183;
+                        {{
+                            applied.department === 'UNASSIGNED'
+                                ? 'Unassigned'
+                                : serviceDepartmentLabels[applied.department]
+                        }}
+                    </template>
                 </p>
                 <p v-if="!rows.length && !loading">No service requests match these filters.</p>
             </template>
@@ -145,7 +175,14 @@ onScopeDispose(() => controller.abort());
                     </thead>
                     <tbody>
                         <tr v-for="row in rows" :key="row.id">
-                            <th scope="row">{{ row.name }}</th>
+                            <th scope="row">
+                                {{ row.name }}
+                                <small>{{
+                                    row.department
+                                        ? serviceDepartmentLabels[row.department]
+                                        : 'Unassigned'
+                                }}</small>
+                            </th>
                             <td>{{ row.quantity }}</td>
                             <td>{{ serviceStatusLabel[row.status] }}</td>
                             <td>
