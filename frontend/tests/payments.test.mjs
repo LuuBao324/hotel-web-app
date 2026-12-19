@@ -88,6 +88,14 @@ const data = {
 };
 test('payment projection checks exact ledger arithmetic and rejects duplicated or forged entries', () => {
     assert.equal(parsePaymentBalance({ data }, id).netPaidVnd, '500000');
+    const posted = {
+        ...data,
+        serviceChargesVnd: '150000',
+        totalVnd: '2150000',
+        outstandingVnd: '1650000',
+    };
+    assert.equal(parsePaymentBalance({ data: posted }, id).outstandingVnd, '1650000');
+    assert.throws(() => parsePaymentBalance({ data: { ...posted, totalVnd: '2000000' } }, id));
     for (const changed of [
         { ...data, netPaidVnd: '1' },
         { ...data, entries: [...data.entries, ...data.entries] },

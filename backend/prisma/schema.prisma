@@ -53,6 +53,9 @@ model BookingServiceRequest {
   updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   booking      Booking              @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   service      HotelService         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  chargedAt    DateTime?            @map("charged_at") @db.Timestamptz(3)
+  chargedById  String?              @map("charged_by_id") @db.Uuid
+  chargedBy    StaffUser?           @relation("ServiceChargeActor", fields: [chargedById], references: [id], onDelete: Restrict)
   createdBy    StaffUser            @relation("ServiceRequester", fields: [createdById], references: [id], onDelete: Restrict)
   updatedBy    StaffUser            @relation("ServiceOperator", fields: [updatedById], references: [id], onDelete: Restrict)
 
@@ -395,6 +398,7 @@ model StaffUser {
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   serviceRequestsCreated BookingServiceRequest[] @relation("ServiceRequester")
   serviceRequestsUpdated BookingServiceRequest[] @relation("ServiceOperator")
+  serviceChargesPosted BookingServiceRequest[] @relation("ServiceChargeActor")
   refreshSessions RefreshSession[]
   bookingEvents   BookingEvent[]
   chatMessages    ChatMessage[]

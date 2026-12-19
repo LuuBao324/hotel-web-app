@@ -74,6 +74,10 @@ onScopeDispose(() => {
                     <dt>Booking total</dt>
                     <dd>{{ money(summary.totalVnd) }} VND</dd>
                 </div>
+                <div v-if="summary.serviceChargesVnd !== '0'">
+                    <dt>Service charges included</dt>
+                    <dd>{{ money(summary.serviceChargesVnd) }} VND</dd>
+                </div>
                 <div>
                     <dt>Paid to hotel</dt>
                     <dd>{{ money(summary.netPaidVnd) }} VND</dd>

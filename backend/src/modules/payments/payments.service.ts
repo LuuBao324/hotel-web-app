@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient, type PaymentKind } from '../../generated/prisma/client.js';
+import { serviceChargesVnd } from '../hotel-services/booking-service-charges.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import { paymentReceipt, type PaymentInput } from './payments.schemas.js';
@@ -16,7 +17,7 @@ function totals(entries: { kind: PaymentKind; amountVnd: bigint }[], total: bigi
     }
     const net = collected - refunded;
     return {
-        agreementTotalVnd: total.toString(),
+        totalVnd: total.toString(),
         collectedVnd: collected.toString(),
         refundedVnd: refunded.toString(),
         netPaidVnd: net.toString(),
@@ -43,7 +44,8 @@ export function createPaymentsService(database: PrismaClient, onlineAvailable = 
                         where: { bookingId: id },
                         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
                     });
-                    const balance = totals(entries, booking.totalVnd);
+                    const charges = await serviceChargesVnd(tx, id);
+                    const balance = totals(entries, booking.totalVnd + charges);
                     const [clock] = await tx.$queryRaw<
                         { now: Date }[]
                     >`SELECT clock_timestamp() AS now`;
@@ -64,6 +66,8 @@ export function createPaymentsService(database: PrismaClient, onlineAvailable = 
                         bookingId: id,
                         bookingVersion: booking.version,
                         currency: 'VND' as const,
+                        agreementTotalVnd: booking.totalVnd.toString(),
+                        serviceChargesVnd: charges.toString(),
                         ...balance,
                         canCollect:
                             ['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'].includes(booking.status) &&
@@ -158,7 +162,10 @@ export function createPaymentsService(database: PrismaClient, onlineAvailable = 
                                 'PAYMENT_HISTORY_LIMIT',
                                 'This booking reached its payment entry limit. Contact an administrator.',
                             );
-                        const balance = totals(entries, booking.totalVnd);
+                        const balance = totals(
+                            entries,
+                            booking.totalVnd + (await serviceChargesVnd(tx, id)),
+                        );
                         const amount = BigInt(input.amountVnd);
                         if (kind === 'COLLECTION') {
                             if (
@@ -171,7 +178,7 @@ export function createPaymentsService(database: PrismaClient, onlineAvailable = 
                             if (amount > BigInt(balance.outstandingVnd))
                                 conflict(
                                     'PAYMENT_EXCEEDS_BALANCE',
-                                    'The collection exceeds the remaining agreement balance.',
+                                    'The collection exceeds the remaining booking balance.',
                                 );
                         } else if (amount > BigInt(balance.netPaidVnd))
                             conflict(

@@ -5,6 +5,7 @@ import {
     type PrismaClient,
 } from '../../generated/prisma/client.js';
 import { z } from 'zod';
+import { serviceChargesVnd } from '../hotel-services/booking-service-charges.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import {
     authorizeBookingManagement,
@@ -89,7 +90,9 @@ export function createOnlinePaymentsService(
                                 : 0n),
                         0n,
                     );
-                    const remaining = booking.totalVnd - paid - sandboxPaid;
+                    const charges = await serviceChargesVnd(tx, id);
+                    const total = booking.totalVnd + charges;
+                    const remaining = total - paid - sandboxPaid;
                     const [clock] = await tx.$queryRaw<
                         { now: Date }[]
                     >`SELECT clock_timestamp() AS now`;
@@ -97,7 +100,8 @@ export function createOnlinePaymentsService(
                         bookingId: id,
                         bookingVersion: booking.version,
                         currency: 'VND',
-                        totalVnd: booking.totalVnd.toString(),
+                        totalVnd: total.toString(),
+                        serviceChargesVnd: charges.toString(),
                         netPaidVnd: paid.toString(),
                         sandboxPaidVnd: sandboxPaid.toString(),
                         sandboxRemainingVnd: (remaining > 0n ? remaining : 0n).toString(),
@@ -226,7 +230,8 @@ export function createOnlinePaymentsService(
                                 : 0n),
                         0n,
                     );
-                    const remaining = booking.totalVnd - paid - sandboxPaid;
+                    const remaining =
+                        booking.totalVnd + (await serviceChargesVnd(tx, id)) - paid - sandboxPaid;
                     if (remaining <= 0n)
                         throw new HttpError(
                             409,
@@ -437,7 +442,8 @@ export function createOnlinePaymentsService(
                         select: { amountVnd: true },
                     });
                     const available =
-                        booking.totalVnd -
+                        booking.totalVnd +
+                        (await serviceChargesVnd(tx, booking.id)) -
                         paid -
                         priorSuccess.reduce((sum, row) => sum + row.amountVnd, 0n);
                     const [clock] = await tx.$queryRaw<

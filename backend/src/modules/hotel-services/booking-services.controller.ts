@@ -14,7 +14,9 @@ const newRequest = z.strictObject({
     expectedUnitPriceVnd: z.int().min(0).max(2147483647),
     expectedUnit: z.enum(['PER_GUEST', 'PER_STAY']),
 });
-const requestedAction = z.strictObject({ action: z.enum(['SCHEDULE', 'FULFILL', 'CANCEL']) });
+const requestedAction = z.strictObject({
+    action: z.enum(['SCHEDULE', 'FULFILL', 'CANCEL', 'POST_CHARGE']),
+});
 function validate<T>(schema: z.ZodType<T>, raw: unknown): T {
     const parsed = schema.safeParse(raw);
     if (!parsed.success)

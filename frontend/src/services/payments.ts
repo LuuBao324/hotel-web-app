@@ -29,6 +29,8 @@ export interface PaymentBalance {
     bookingVersion: number;
     currency: 'VND';
     agreementTotalVnd: string;
+    serviceChargesVnd: string;
+    totalVnd: string;
     collectedVnd: string;
     refundedVnd: string;
     netPaidVnd: string;
@@ -322,7 +324,10 @@ export function parsePaymentBalance(value: unknown, bookingId: string): PaymentB
         else refunded += BigInt(entry.amountVnd);
     }
     const net = collected - refunded;
-    const total = BigInt(data.agreementTotalVnd);
+    const charges = data.serviceChargesVnd === undefined ? '0' : data.serviceChargesVnd;
+    if (!amount(charges)) unknownResult();
+    const total = BigInt(data.agreementTotalVnd) + BigInt(charges);
+    if (data.totalVnd !== undefined && data.totalVnd !== total.toString()) unknownResult();
     if (typeof data.onlineAvailable !== 'boolean' || !amount(data.sandboxPaidVnd)) unknownResult();
     const attempts = parseSandboxAttempts(data.attempts);
     if (
@@ -349,6 +354,8 @@ export function parsePaymentBalance(value: unknown, bookingId: string): PaymentB
         bookingVersion: data.bookingVersion,
         currency: 'VND',
         agreementTotalVnd: data.agreementTotalVnd,
+        serviceChargesVnd: charges,
+        totalVnd: total.toString(),
         collectedVnd: data.collectedVnd,
         refundedVnd: data.refundedVnd,
         netPaidVnd: data.netPaidVnd,

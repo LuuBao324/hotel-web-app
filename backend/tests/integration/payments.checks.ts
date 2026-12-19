@@ -498,6 +498,49 @@ export async function runPaymentChecks(context: TestContext, db: PrismaClient, b
         },
     );
     await context.test(
+        'verified guest and sandbox payment use the posted service balance',
+        async () => {
+            const { booking, management } = await fixture();
+            const service = await db.hotelService.create({
+                data: {
+                    name: 'Fictional sandbox service',
+                    description: 'Test only.',
+                    unit: 'PER_STAY',
+                    priceVnd: 150000,
+                },
+            });
+            const staff = await db.staffUser.findUniqueOrThrow({ where: { id: admin.id } });
+            await db.bookingServiceRequest.create({
+                data: {
+                    id: randomUUID(),
+                    bookingId: booking.id,
+                    serviceId: service.id,
+                    serviceName: service.name,
+                    unit: 'PER_STAY',
+                    unitPriceVnd: 150000,
+                    quantity: 1,
+                    serviceDate: booking.checkIn,
+                    status: 'FULFILLED',
+                    createdById: staff.id,
+                    updatedById: staff.id,
+                    chargedById: staff.id,
+                    chargedAt: new Date(),
+                },
+            });
+            const summary = await online.guestSummary(booking.id, management);
+            assert.equal(summary.serviceChargesVnd, '150000');
+            assert.equal(summary.totalVnd, '2150000');
+            const attempt = await online.create(
+                booking.id,
+                { operationId: randomUUID(), expectedVersion: booking.version },
+                { kind: 'GUEST', token: management },
+                '127.0.0.1',
+            );
+            assert.equal(attempt.amountVnd, '2150000');
+        },
+    );
+
+    await context.test(
         'sandbox URL uses exact multiplied amount, GMT+7 time, HMAC and private booking authorization',
         async () => {
             const { booking, management } = await fixture();

@@ -13,6 +13,7 @@ import {
 } from '../../services/booking-services';
 
 const props = defineProps<{ booking: StaffBookingDetail }>();
+const emit = defineEmits<{ charged: [] }>();
 const session = useStaffSession();
 const actorId = session.state.staff?.id;
 const controller = new AbortController();
@@ -30,6 +31,7 @@ const maxQuantity = computed(() => (service.value?.unit === 'PER_STAY' ? 1 : pro
 const busy = ref(false);
 const error = ref('');
 const status = ref('');
+const chargeTarget = ref<string>();
 let pending: { signature: string; request: ServiceRequestInput } | undefined;
 const estimate = computed(() =>
     service.value && Number.isSafeInteger(form.quantity)
@@ -113,7 +115,14 @@ function act(row: BookingServiceRequest, action: ServiceAction) {
         );
         if (!permitted()) return;
         update(saved);
-        status.value = `Service marked ${serviceStatusLabel[saved.status].toLowerCase()}.`;
+        if (action === 'POST_CHARGE') {
+            chargeTarget.value = undefined;
+            emit('charged');
+        }
+        status.value =
+            action === 'POST_CHARGE'
+                ? 'Service charge posted.'
+                : `Service marked ${serviceStatusLabel[saved.status].toLowerCase()}.`;
     });
 }
 onMounted(() => void refresh());
@@ -123,7 +132,9 @@ onScopeDispose(() => controller.abort());
 <template>
     <section class="booking-services" aria-label="Reservation services">
         <h3>Service requests</h3>
-        <p>Estimates are tracked here. The reservation balance is unchanged.</p>
+        <p>
+            Post a charge after the service has been fulfilled to add it to the reservation balance.
+        </p>
         <form
             v-if="active && minimum <= booking.checkOut"
             class="service-form"
@@ -193,9 +204,50 @@ onScopeDispose(() => controller.abort());
                 <p>
                     {{ formatDate(row.serviceDate) }} ? Qty {{ row.quantity }} ?
                     {{ formatVnd(BigInt(row.estimatedTotalVnd)) }} VND ?
-                    {{ serviceStatusLabel[row.status] }}
+                    {{ serviceStatusLabel[row.status]
+                    }}{{ row.chargedAt ? ' · Charge posted' : '' }}
                 </p>
                 <div class="service-actions">
+                    <template
+                        v-if="
+                            row.status === 'FULFILLED' &&
+                            !row.chargedAt &&
+                            row.unitPriceVnd > 0 &&
+                            (active || booking.status === 'CHECKED_OUT')
+                        "
+                    >
+                        <template v-if="chargeTarget === row.id">
+                            <span
+                                >Add {{ formatVnd(BigInt(row.estimatedTotalVnd)) }} VND to the
+                                reservation balance?</span
+                            >
+                            <button
+                                type="button"
+                                class="button button-dark"
+                                :disabled="busy"
+                                @click="act(row, 'POST_CHARGE')"
+                            >
+                                Confirm charge
+                            </button>
+                            <button
+                                type="button"
+                                class="button button-outline"
+                                :disabled="busy"
+                                @click="chargeTarget = undefined"
+                            >
+                                Keep as estimate
+                            </button>
+                        </template>
+                        <button
+                            v-else
+                            type="button"
+                            class="button button-outline"
+                            :disabled="busy"
+                            @click="chargeTarget = row.id"
+                        >
+                            Post charge
+                        </button>
+                    </template>
                     <button
                         v-if="
                             active &&

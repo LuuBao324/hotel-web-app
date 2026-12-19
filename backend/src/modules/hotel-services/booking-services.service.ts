@@ -1,4 +1,5 @@
 import type { BookingServiceRequest, Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { serviceChargesVnd } from './booking-service-charges.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
@@ -11,7 +12,7 @@ export interface ServiceRequestInput {
     expectedUnitPriceVnd: number;
     expectedUnit: BookingServiceRequest['unit'];
 }
-export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL';
+export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
 const resultingStatus = {
     SCHEDULE: 'SCHEDULED',
     FULFILL: 'FULFILLED',
@@ -38,6 +39,7 @@ function toResponse(row: BookingServiceRequest) {
         unitPriceVnd: row.unitPriceVnd,
         estimatedTotalVnd: (BigInt(row.unitPriceVnd) * BigInt(row.quantity)).toString(),
         status: row.status,
+        chargedAt: row.chargedAt?.toISOString() ?? null,
     };
 }
 async function lockBooking(tx: Prisma.TransactionClient, bookingId: string, staffId: string) {
@@ -52,7 +54,7 @@ async function lockBooking(tx: Prisma.TransactionClient, bookingId: string, staf
     await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${bookingId}::uuid FOR UPDATE`;
     const booking = await tx.booking.findUnique({
         where: { id: bookingId },
-        select: { status: true, checkIn: true, checkOut: true, guests: true },
+        select: { status: true, checkIn: true, checkOut: true, guests: true, totalVnd: true },
     });
     return booking ?? missing();
 }
@@ -152,6 +154,29 @@ export function createBookingServicesService(database: PrismaClient) {
                         'SERVICE_REQUEST_NOT_FOUND',
                         'The service request could not be found.',
                     );
+                if (action === 'POST_CHARGE') {
+                    if (request.chargedAt) return toResponse(request);
+                    if (request.status !== 'FULFILLED' || request.unitPriceVnd === 0)
+                        unavailable('Only a fulfilled service with a price can be charged.');
+                    if (!['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT'].includes(booking.status))
+                        unavailable('This reservation cannot receive a new charge.');
+                    const amount = BigInt(request.unitPriceVnd) * BigInt(request.quantity);
+                    const previous = await serviceChargesVnd(tx, bookingId);
+                    if (booking.totalVnd + previous + amount > 999999999999999999n)
+                        unavailable('The charge exceeds the supported booking total.');
+                    const [clock] = await tx.$queryRaw<
+                        { now: Date }[]
+                    >`SELECT clock_timestamp() AS now`;
+                    const saved = await tx.bookingServiceRequest.update({
+                        where: { id: request.id },
+                        data: { chargedAt: clock.now, chargedById: staffId },
+                    });
+                    await tx.booking.update({
+                        where: { id: bookingId },
+                        data: { version: { increment: 1 } },
+                    });
+                    return toResponse(saved);
+                }
                 const status = resultingStatus[action];
                 if (status === request.status) return toResponse(request);
                 if (action !== 'CANCEL') validateStay(booking, dateOnly(request.serviceDate));

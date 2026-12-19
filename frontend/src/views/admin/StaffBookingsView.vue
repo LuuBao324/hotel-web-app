@@ -105,7 +105,7 @@ function afterDateChange() {
     cancelling.value = false;
     void open(selected.value.id);
 }
-async function afterPayment() {
+async function refreshSelectedBooking() {
     const id = selected.value?.id;
     if (!id || !permitted.value) return;
     try {
@@ -772,7 +772,11 @@ void load();
                             </details>
                         </div>
                         <div v-if="detailTab === 'services'" class="booking-detail-panel">
-                            <StaffBookingServices :key="selected.id" :booking="selected" />
+                            <StaffBookingServices
+                                :key="selected.id"
+                                :booking="selected"
+                                @charged="refreshSelectedBooking"
+                            />
                         </div>
                         <div v-if="detailTab === 'payments'" class="booking-detail-panel">
                             <StaffBookingPayments
@@ -780,7 +784,7 @@ void load();
                                 :booking-id="selected.id"
                                 :disabled="busy"
                                 @busy="cancelling = $event"
-                                @changed="afterPayment"
+                                @changed="refreshSelectedBooking"
                             />
                         </div>
                         <div v-show="detailTab === 'history'" class="booking-detail-panel">

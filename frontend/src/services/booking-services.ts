@@ -2,7 +2,7 @@ import { StaffApiError } from './staff-api.ts';
 import type { HotelService } from './hotel-services.ts';
 
 export const serviceStatuses = ['REQUESTED', 'SCHEDULED', 'FULFILLED', 'CANCELLED'] as const;
-export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL';
+export type ServiceAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
 type ServiceStatus = (typeof serviceStatuses)[number];
 export const serviceStatusLabel: Record<ServiceStatus, string> = {
     REQUESTED: 'Requested',
@@ -20,6 +20,7 @@ export interface BookingServiceRequest {
     unitPriceVnd: number;
     estimatedTotalVnd: string;
     status: ServiceStatus;
+    chargedAt?: string | null;
 }
 export interface ServiceRequestInput {
     requestId: string;
@@ -44,7 +45,10 @@ function isRequest(value: unknown): value is BookingServiceRequest {
         typeof value.unitPriceVnd === 'number' &&
         typeof value.estimatedTotalVnd === 'string' &&
         /^\d+$/.test(value.estimatedTotalVnd) &&
-        serviceStatuses.some((status) => status === value.status)
+        serviceStatuses.some((status) => status === value.status) &&
+        (value.chargedAt === undefined ||
+            value.chargedAt === null ||
+            (typeof value.chargedAt === 'string' && Number.isFinite(Date.parse(value.chargedAt))))
     );
 }
 async function send(

@@ -392,4 +392,4 @@ The catalogue helps guests review available options and contact the front desk. 
 
 ## Test reservation service requests
 
-Local Compose adds `booking_service_requests` on startup. Use a confirmed reservation arriving today and a published service. Open a reservation from the staff workspace, choose **Services**, select the service and today's date, then add a request. Check the estimate, schedule the request and mark it fulfilled. Create another request to test cancellation. The reservation balance stays the same. The business date uses Asia/Ho_Chi_Minh.
+Local Compose adds `booking_service_requests` on startup. Use a confirmed reservation arriving today and a published service. Open a reservation from the staff workspace, choose **Services**, select the service and today's date, then add a request. Check the estimate, schedule the request and mark it fulfilled. Choose **Post charge** and confirm the amount. In **Payments**, check the included service charge and the new balance. Refresh and verify the charge appears once. Create another request to test cancellation before posting. The business date uses Asia/Ho_Chi_Minh.

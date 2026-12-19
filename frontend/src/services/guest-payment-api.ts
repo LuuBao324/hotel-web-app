@@ -9,6 +9,7 @@ export interface GuestPaymentSummary {
     bookingId: string;
     bookingVersion: number;
     totalVnd: string;
+    serviceChargesVnd: string;
     netPaidVnd: string;
     sandboxPaidVnd: string;
     sandboxRemainingVnd: string;
@@ -76,6 +77,7 @@ export const guestPaymentsApi = {
         const value = await request(access, 'payments', signal);
         if (!object(value) || !object(value.data)) throw new Error('Invalid payment summary.');
         const row = value.data;
+        const charges = row.serviceChargesVnd === undefined ? '0' : row.serviceChargesVnd;
         if (
             row.bookingId !== access.bookingId ||
             typeof row.bookingVersion !== 'number' ||
@@ -83,6 +85,7 @@ export const guestPaymentsApi = {
             row.bookingVersion < 1 ||
             row.currency !== 'VND' ||
             !amount(row.totalVnd) ||
+            !amount(charges) ||
             !amount(row.netPaidVnd) ||
             !amount(row.sandboxPaidVnd) ||
             !amount(row.sandboxRemainingVnd) ||
@@ -98,6 +101,7 @@ export const guestPaymentsApi = {
         );
         const remaining = BigInt(row.totalVnd) - BigInt(row.netPaidVnd) - paid;
         if (
+            BigInt(charges) > BigInt(row.totalVnd) ||
             paid.toString() !== row.sandboxPaidVnd ||
             (remaining > 0n ? remaining : 0n).toString() !== row.sandboxRemainingVnd
         )
@@ -106,6 +110,7 @@ export const guestPaymentsApi = {
             bookingId: access.bookingId,
             bookingVersion: row.bookingVersion,
             totalVnd: row.totalVnd,
+            serviceChargesVnd: charges,
             netPaidVnd: row.netPaidVnd,
             sandboxPaidVnd: row.sandboxPaidVnd,
             sandboxRemainingVnd: row.sandboxRemainingVnd,

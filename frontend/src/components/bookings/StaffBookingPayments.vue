@@ -201,7 +201,11 @@ onScopeDispose(() => {
             <dl class="payment-balance-grid">
                 <div>
                     <dt>Booking total</dt>
-                    <dd>{{ money(balance.agreementTotalVnd) }} VND</dd>
+                    <dd>{{ money(balance.totalVnd) }} VND</dd>
+                </div>
+                <div v-if="balance.serviceChargesVnd !== '0'">
+                    <dt>Service charges included</dt>
+                    <dd>{{ money(balance.serviceChargesVnd) }} VND</dd>
                 </div>
                 <div>
                     <dt>Net paid</dt>
@@ -218,7 +222,7 @@ onScopeDispose(() => {
             </dl>
             <p class="chat-disclosure">
                 Cancellation does not calculate a settlement or automatically refund money. The
-                balance uses the accepted booking total.
+                balance includes the room agreement and posted service charges.
             </p>
             <p v-if="pending" class="booking-policy-card">
                 An earlier request needs confirmation:

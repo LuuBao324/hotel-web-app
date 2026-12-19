@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The current contract has **75 HTTP operations on 66 paths**, **75 reusable schemas**, **23 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **88 HTTP operations on 77 paths**, **75 reusable schemas**, **27 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -230,7 +230,7 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 ### staff-bookings
 
-The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, fulfill or cancel actions. It shows a saved estimate without changing the reservation balance. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
+The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, fulfill or cancel actions. The estimate becomes payable after an explicit post-charge action on a fulfilled paid service. The payment read exposes the room agreement, posted charges and their combined total. Posting twice leaves one charge. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
 
 Overview links to the selected date's unassigned arrivals. The Reservations filter sends `needsRoom=true` to `listStaffBookings`. It includes active reservations with at least one confirmed room without a physical room assignment. The same filter applies to pagination and CSV export.
 

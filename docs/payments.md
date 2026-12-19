@@ -16,12 +16,15 @@ Each record has a UUID, actor, operation UUID, digest, positive exact whole-VND
 amount, method, note and UTC timestamp. Database triggers reject UPDATE/DELETE;
 refunds are compensating records, not edits. Rows are limited to 200 per booking.
 
-`netPaid = collections - refunds`; `outstanding = max(agreementTotal - netPaid, 0)`;
-`credit = max(netPaid - agreementTotal, 0)`. All arithmetic uses BigInt. Collections
+The payable total is the accepted room agreement plus explicitly posted service charges.
+`netPaid = collections - refunds`, `outstanding = max(payableTotal - netPaid, 0)`,
+and `credit = max(netPaid - payableTotal, 0)`. All arithmetic uses BigInt. Collections
 cannot exceed outstanding and are allowed for CONFIRMED/CHECKED_IN/CHECKED_OUT.
 Refund records cannot exceed net actual funds received. Cancellation/no-show do
 not calculate a penalty/settlement or automatically refund. A later accepted
 price change may produce a credit; ADMIN reviews any actual refund separately.
+
+A fulfilled paid service can be posted under **Services**. Posting records the saved estimate and actor, changes the payable total once and increments Booking.version without altering the room agreement. Unposted estimates are excluded. A posted charge cannot be reversed through the service workflow yet.
 
 Writes lock the current actor for permission review, then the booking row. All
 competing collections/refunds serialize there and increment Booking.version.

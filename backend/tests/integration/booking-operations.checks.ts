@@ -436,12 +436,66 @@ export async function runBookingOperationsChecks(
                     404,
                 );
                 assert.equal((await send(action, { action: 'FULFILL' })).status, 409);
+                assert.equal((await send(action, { action: 'POST_CHARGE' })).status, 409);
                 const scheduled = await send(action, { action: 'SCHEDULE' });
                 assert.equal(scheduled.status, 200);
                 assert.equal((await scheduled.json()).data.status, 'SCHEDULED');
                 const fulfilled = await send(action, { action: 'FULFILL' });
                 assert.equal(fulfilled.status, 200);
-                assert.equal((await fulfilled.json()).data.status, 'FULFILLED');
+                const fulfilledRow = (await fulfilled.json()).data;
+                assert.equal(fulfilledRow.status, 'FULFILLED');
+                assert.equal(fulfilledRow.chargedAt, null);
+                const paymentsPath = `${path}/${f.booking.id}/payments`;
+                const balance = async () => {
+                    const response = await fetch(paymentsPath, { headers });
+                    assert.equal(response.status, 200);
+                    return (await response.json()).data;
+                };
+                const beforeCharge = await balance();
+                assert.equal(beforeCharge.serviceChargesVnd, '0');
+                const posted = await Promise.all([
+                    send(action, { action: 'POST_CHARGE' }),
+                    send(action, { action: 'POST_CHARGE' }),
+                ]);
+                for (const response of posted) assert.equal(response.status, 200);
+                const [charge, replayedCharge] = await Promise.all(
+                    posted.map(async (response) => (await response.json()).data),
+                );
+                assert.ok(charge.chargedAt);
+                assert.deepEqual(charge, replayedCharge);
+                const afterCharge = await balance();
+                assert.equal(afterCharge.bookingVersion, beforeCharge.bookingVersion + 1);
+                assert.equal(afterCharge.agreementTotalVnd, f.booking.totalVnd.toString());
+                assert.equal(afterCharge.serviceChargesVnd, '150000');
+                const expectedDue = (f.booking.totalVnd + 150000n).toString();
+                assert.equal(afterCharge.outstandingVnd, expectedDue);
+
+                function collect(expectedVersion: number, amountVnd: string) {
+                    return fetch(paymentsPath, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({
+                            operationId: randomUUID(),
+                            expectedVersion,
+                            amountVnd,
+                            method: 'CASH',
+                            note: 'Fictional collection.',
+                            acknowledged: true,
+                        }),
+                    });
+                }
+                assert.equal((await collect(beforeCharge.bookingVersion, expectedDue)).status, 409);
+                assert.equal(
+                    (
+                        await collect(
+                            afterCharge.bookingVersion,
+                            (BigInt(expectedDue) + 1n).toString(),
+                        )
+                    ).status,
+                    409,
+                );
+                assert.equal((await collect(afterCharge.bookingVersion, expectedDue)).status, 200);
+                assert.equal((await balance()).outstandingVnd, '0');
                 assert.equal((await send(action, { action: 'CANCEL' })).status, 409);
                 await db.hotelService.update({
                     where: { id: service.id },
@@ -458,6 +512,11 @@ export async function runBookingOperationsChecks(
                 });
                 assert.equal(cancelled.status, 200);
                 assert.equal((await cancelled.json()).data.status, 'CANCELLED');
+                assert.equal(
+                    (await send(`/${cancelInput.requestId}/actions`, { action: 'POST_CHARGE' }))
+                        .status,
+                    409,
+                );
                 const listing = await fetch(`${path}/${f.booking.id}/services`, { headers });
                 assert.equal(listing.status, 200);
                 assert.equal((await listing.json()).data.length, 2);

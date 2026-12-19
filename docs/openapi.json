@@ -7742,7 +7742,8 @@
                                                     "quantity",
                                                     "unitPriceVnd",
                                                     "estimatedTotalVnd",
-                                                    "status"
+                                                    "status",
+                                                    "chargedAt"
                                                 ],
                                                 "properties": {
                                                     "id": {
@@ -7785,6 +7786,10 @@
                                                             "FULFILLED",
                                                             "CANCELLED"
                                                         ]
+                                                    },
+                                                    "chargedAt": {
+                                                        "type": ["string", "null"],
+                                                        "format": "date-time"
                                                     }
                                                 }
                                             }
@@ -7857,7 +7862,8 @@
                                                 "quantity",
                                                 "unitPriceVnd",
                                                 "estimatedTotalVnd",
-                                                "status"
+                                                "status",
+                                                "chargedAt"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7900,6 +7906,10 @@
                                                         "FULFILLED",
                                                         "CANCELLED"
                                                     ]
+                                                },
+                                                "chargedAt": {
+                                                    "type": ["string", "null"],
+                                                    "format": "date-time"
                                                 }
                                             }
                                         }
@@ -7992,7 +8002,7 @@
             "post": {
                 "operationId": "applyBookingServiceAction",
                 "tags": ["Hotel services"],
-                "summary": "Schedule, fulfill or cancel a reservation service",
+                "summary": "Schedule, fulfill, cancel or post a fulfilled service charge",
                 "security": [
                     {
                         "StaffBearer": []
@@ -8040,7 +8050,8 @@
                                                 "quantity",
                                                 "unitPriceVnd",
                                                 "estimatedTotalVnd",
-                                                "status"
+                                                "status",
+                                                "chargedAt"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -8083,6 +8094,10 @@
                                                         "FULFILLED",
                                                         "CANCELLED"
                                                     ]
+                                                },
+                                                "chargedAt": {
+                                                    "type": ["string", "null"],
+                                                    "format": "date-time"
                                                 }
                                             }
                                         }
@@ -8134,7 +8149,7 @@
                                 "properties": {
                                     "action": {
                                         "type": "string",
-                                        "enum": ["SCHEDULE", "FULFILL", "CANCEL"]
+                                        "enum": ["SCHEDULE", "FULFILL", "CANCEL", "POST_CHARGE"]
                                     }
                                 }
                             }
@@ -10934,6 +10949,16 @@
                             "$ref": "#/components/schemas/SandboxAttempt"
                         },
                         "maxItems": 200
+                    },
+                    "serviceChargesVnd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,17})$",
+                        "description": "Total of explicitly posted service charges."
+                    },
+                    "totalVnd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,17})$",
+                        "description": "Room agreement plus posted service charges."
                     }
                 },
                 "required": [
@@ -10950,7 +10975,9 @@
                     "canCollect",
                     "onlineAvailable",
                     "entries",
-                    "attempts"
+                    "attempts",
+                    "serviceChargesVnd",
+                    "totalVnd"
                 ],
                 "additionalProperties": false
             },
@@ -11057,6 +11084,11 @@
                             "$ref": "#/components/schemas/SandboxAttempt"
                         },
                         "maxItems": 200
+                    },
+                    "serviceChargesVnd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,17})$",
+                        "description": "Total of explicitly posted service charges."
                     }
                 },
                 "required": [
@@ -11069,7 +11101,8 @@
                     "sandboxRemainingVnd",
                     "onlineAvailable",
                     "canStart",
-                    "attempts"
+                    "attempts",
+                    "serviceChargesVnd"
                 ],
                 "additionalProperties": false
             },
