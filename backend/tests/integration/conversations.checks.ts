@@ -454,13 +454,15 @@ export async function runConversationChecks(
                         { clientMessageId: randomUUID(), content: 'Paging fixture' },
                     );
                 }
-                const [clock] = await database.$queryRaw<
-                    { now: Date }[]
-                >`SELECT clock_timestamp() AS now`;
-                assert.ok(clock);
+                const where = { id: { in: ids } };
+                const { _max } = await database.conversation.aggregate({
+                    where,
+                    _max: { updatedAt: true },
+                });
+                assert.ok(_max.updatedAt);
                 await database.conversation.updateMany({
-                    where: { id: { in: ids } },
-                    data: { updatedAt: clock.now },
+                    where,
+                    data: { updatedAt: _max.updatedAt },
                 });
                 const first = (
                     await (await request('/staff/conversations?status=OPEN', tokens[0])).json()
