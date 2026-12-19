@@ -1,3 +1,4 @@
+import { isBookingStatus, type BookingStatus } from './booking-status.ts';
 import { StaffApiError } from './staff-api.ts';
 import type { HotelService } from './hotel-services.ts';
 
@@ -6,6 +7,14 @@ type StandardAction = 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE';
 export type ServiceAction =
     { action: StandardAction } | { action: 'REVERSE_CHARGE'; reason: string };
 type ServiceStatus = (typeof serviceStatuses)[number];
+export type ServiceWorklistFilter = ServiceStatus | 'ALL' | 'OPEN';
+export interface ServiceWorklistItem {
+    id: string;
+    name: string;
+    quantity: number;
+    status: ServiceStatus;
+    booking: { reference: string; checkIn: string; checkOut: string; status: BookingStatus };
+}
 export const serviceStatusLabel: Record<ServiceStatus, string> = {
     REQUESTED: 'Requested',
     SCHEDULED: 'Scheduled',
@@ -64,25 +73,21 @@ function isRequest(value: unknown): value is BookingServiceRequest {
 }
 async function send(
     token: string,
-    id: string,
+    path: string,
     signal: AbortSignal,
-    suffix = '',
     body?: object,
 ): Promise<unknown> {
-    const response = await fetch(
-        `/api/v1/staff/bookings/${encodeURIComponent(id)}/services${suffix}`,
-        {
-            method: body ? 'POST' : 'GET',
-            credentials: 'same-origin',
-            cache: 'no-store',
-            signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-            headers: {
-                Authorization: `Bearer ${token}`,
-                ...(body ? { 'Content-Type': 'application/json' } : {}),
-            },
-            ...(body ? { body: JSON.stringify(body) } : {}),
+    const response = await fetch(`/api/v1/staff/bookings${path}`, {
+        method: body ? 'POST' : 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+        headers: {
+            Authorization: `Bearer ${token}`,
+            ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
-    );
+        ...(body ? { body: JSON.stringify(body) } : {}),
+    });
     const payload: unknown = await response.json();
     if (!response.ok)
         throw new StaffApiError(
@@ -97,14 +102,62 @@ function item(value: unknown) {
     if (!isRequest(value)) throw new StaffApiError(0, 'Could not read the service request.');
     return value;
 }
+function servicesPath(id: string) {
+    return `/${encodeURIComponent(id)}/services`;
+}
+function date(value: unknown): value is string {
+    return (
+        typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+        Number.isFinite(Date.parse(`${value}T00:00:00Z`))
+    );
+}
+function isWorklistItem(value: unknown): value is ServiceWorklistItem {
+    return (
+        record(value) &&
+        typeof value.id === 'string' &&
+        typeof value.name === 'string' &&
+        typeof value.quantity === 'number' &&
+        serviceStatuses.some((status) => status === value.status) &&
+        record(value.booking) &&
+        typeof value.booking.reference === 'string' &&
+        date(value.booking.checkIn) &&
+        date(value.booking.checkOut) &&
+        isBookingStatus(value.booking.status)
+    );
+}
 export const bookingServicesApi = {
+    async worklist(
+        token: string,
+        selectedDate: string,
+        status: ServiceWorklistFilter,
+        signal: AbortSignal,
+        cursor?: string | null,
+    ) {
+        const params = new URLSearchParams({
+            date: selectedDate,
+            status,
+            ...(cursor ? { cursor } : {}),
+        });
+        const data = await send(token, `/service-worklist?${params}`, signal);
+        if (!record(data) || data.date !== selectedDate)
+            throw new StaffApiError(0, 'Could not read the service worklist.');
+        const rows: unknown = data.items;
+        if (
+            !Array.isArray(rows) ||
+            !rows.every(isWorklistItem) ||
+            (data.nextCursor !== null && typeof data.nextCursor !== 'string')
+        )
+            throw new StaffApiError(0, 'Could not read the service worklist.');
+        return { items: rows, nextCursor: data.nextCursor };
+    },
     async list(token: string, id: string, signal: AbortSignal) {
-        const data = await send(token, id, signal);
+        const data = await send(token, servicesPath(id), signal);
         if (!Array.isArray(data)) throw new StaffApiError(0, 'Could not read service requests.');
         return data.map(item);
     },
     async create(token: string, id: string, signal: AbortSignal, input: ServiceRequestInput) {
-        return item(await send(token, id, signal, '', input));
+        return item(await send(token, servicesPath(id), signal, input));
     },
     async act(
         token: string,
@@ -114,7 +167,12 @@ export const bookingServicesApi = {
         action: ServiceAction,
     ) {
         return item(
-            await send(token, id, signal, `/${encodeURIComponent(request.id)}/actions`, action),
+            await send(
+                token,
+                `${servicesPath(id)}/${encodeURIComponent(request.id)}/actions`,
+                signal,
+                action,
+            ),
         );
     },
 };

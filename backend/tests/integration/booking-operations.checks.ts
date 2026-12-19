@@ -569,6 +569,79 @@ export async function runBookingOperationsChecks(
                 const listing = await fetch(`${path}/${f.booking.id}/services`, { headers });
                 assert.equal(listing.status, 200);
                 assert.equal((await listing.json()).data.length, 2);
+
+                const worklistUrl = `${path}/service-worklist`;
+                assert.equal((await fetch(worklistUrl)).status, 401);
+                assert.equal(
+                    (await fetch(`${worklistUrl}?date=2026-02-30`, { headers })).status,
+                    422,
+                );
+                assert.equal((await fetch(`${worklistUrl}?status=BAD`, { headers })).status, 422);
+                const openToday = await fetch(`${worklistUrl}?date=${today}`, { headers });
+                assert.equal(openToday.status, 200);
+                assert.equal(openToday.headers.get('cache-control'), 'no-store');
+                const openRows = (await openToday.json()).data.items;
+                assert.equal(
+                    openRows.some(
+                        (item) => item.id === body.requestId || item.id === cancelInput.requestId,
+                    ),
+                    false,
+                );
+                const completed = await fetch(`${worklistUrl}?date=${today}&status=FULFILLED`, {
+                    headers,
+                });
+                const completedRows = (await completed.json()).data.items;
+                assert.deepEqual(
+                    completedRows.find((item) => item.id === body.requestId),
+                    {
+                        id: body.requestId,
+                        name: service.name,
+                        quantity: 1,
+                        status: 'FULFILLED',
+                        booking: {
+                            reference: f.booking.reference,
+                            checkIn: today,
+                            checkOut: addCalendarDays(today, 2),
+                            status: 'CONFIRMED',
+                        },
+                    },
+                );
+
+                const tomorrow = addCalendarDays(today, 1);
+                const ids = Array.from({ length: 26 }, () => randomUUID()).sort();
+                await db.bookingServiceRequest.createMany({
+                    data: ids.map((id) => ({
+                        id,
+                        bookingId: otherBooking.id,
+                        serviceId: service.id,
+                        serviceName: service.name,
+                        unit: 'PER_GUEST',
+                        unitPriceVnd: 200000,
+                        quantity: 1,
+                        serviceDate: toCalendarDate(tomorrow),
+                        createdById: receptionist.id,
+                        updatedById: receptionist.id,
+                        status: 'SCHEDULED',
+                    })),
+                });
+                const pageUrl = `${worklistUrl}?date=${tomorrow}&status=OPEN`;
+                const firstPage = (await (await fetch(pageUrl, { headers })).json()).data;
+                assert.equal(firstPage.date, tomorrow);
+                assert.deepEqual(
+                    firstPage.items.map((item) => item.id),
+                    ids.slice(0, 25),
+                );
+                assert.equal(firstPage.nextCursor, ids[24]);
+                const nextPage = (
+                    await (
+                        await fetch(`${pageUrl}&cursor=${firstPage.nextCursor}`, { headers })
+                    ).json()
+                ).data;
+                assert.deepEqual(
+                    nextPage.items.map((item) => item.id),
+                    [ids[25]],
+                );
+                assert.equal(nextPage.nextCursor, null);
                 const booking = await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } });
                 assert.equal(booking.totalVnd, f.booking.totalVnd);
                 await db.hotelService.update({

@@ -77,7 +77,7 @@ Each story is mapped to actual screens and API operation IDs in [the contract gu
 
 **US-25 — Manage employee invitations.** An active administrator can review employee accounts, invite with current-password confirmation reissue a pending invitation and disable another active staff account. The employee receives a separate work-email challenge, enters both codes before expiry and sets a permanent password. Activation consumes the invitation and verifies the mailbox. Receptionists cannot manage invitations or view the employee directory.
 
-**US-26 — Publish and browse hotel services.** ADMIN can create a draft, set an exact VND price per guest or per stay, edit the description, and publish or hide the service. Guests can view published options from the site navigation. Front-desk staff can attach a published service to a reservation, schedule it and record fulfillment or cancellation. Estimates are stored when the request is added. Staff can explicitly post a fulfilled paid service to the reservation balance. Guest checkout and service capacity remain separate workflows.
+**US-26 — Publish and browse hotel services.** ADMIN can create a draft, set an exact VND price per guest or per stay, edit the description, and publish or hide the service. Guests can view published options from the site navigation. Front-desk staff can attach a published service to a reservation, schedule it and record fulfillment or cancellation. They can review requests across reservations by hotel date and status. Estimates are stored when the request is added. Staff can explicitly post a fulfilled paid service to the reservation balance. Guest checkout and service capacity remain separate workflows.
 
 ## 4 Booking lifecycle and commercial rules
 

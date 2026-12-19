@@ -1,4 +1,9 @@
-import type { BookingServiceRequest, Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import type {
+    BookingServiceRequest,
+    BookingServiceStatus,
+    Prisma,
+    PrismaClient,
+} from '../../generated/prisma/client.js';
 import { serviceChargesVnd } from './booking-service-charges.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, toCalendarDate } from '../../shared/utils/stay-dates.js';
@@ -12,6 +17,7 @@ export interface ServiceRequestInput {
     expectedUnitPriceVnd: number;
     expectedUnit: BookingServiceRequest['unit'];
 }
+export type ServiceWorklistFilter = BookingServiceStatus | 'OPEN' | 'ALL';
 export type ServiceAction =
     | { action: 'SCHEDULE' | 'FULFILL' | 'CANCEL' | 'POST_CHARGE' }
     | { action: 'REVERSE_CHARGE'; reason: string };
@@ -93,6 +99,47 @@ function replay(row: BookingServiceRequest | null, bookingId: string, input: Ser
 
 export function createBookingServicesService(database: PrismaClient) {
     return {
+        async worklist(date: string, status: ServiceWorklistFilter, cursor?: string) {
+            const requests = await database.bookingServiceRequest.findMany({
+                where: {
+                    serviceDate: toCalendarDate(date),
+                    ...(cursor ? { id: { gt: cursor } } : {}),
+                    ...(status === 'OPEN'
+                        ? { status: { in: ['REQUESTED', 'SCHEDULED'] } }
+                        : status === 'ALL'
+                          ? {}
+                          : { status }),
+                },
+                select: {
+                    id: true,
+                    serviceName: true,
+                    quantity: true,
+                    status: true,
+                    booking: {
+                        select: { reference: true, checkIn: true, checkOut: true, status: true },
+                    },
+                },
+                orderBy: { id: 'asc' },
+                take: 26,
+            });
+            const page = requests.slice(0, 25);
+            return {
+                date,
+                items: page.map((row) => ({
+                    id: row.id,
+                    name: row.serviceName,
+                    quantity: row.quantity,
+                    status: row.status,
+                    booking: {
+                        reference: row.booking.reference,
+                        checkIn: dateOnly(row.booking.checkIn),
+                        checkOut: dateOnly(row.booking.checkOut),
+                        status: row.booking.status,
+                    },
+                })),
+                nextCursor: requests.length > 25 ? page[24].id : null,
+            };
+        },
         async list(bookingId: string) {
             const booking = await database.booking.findUnique({
                 where: { id: bookingId },

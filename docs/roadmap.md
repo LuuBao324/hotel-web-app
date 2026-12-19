@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Daily service worklist — implemented and verified locally.** ADMIN and RECEPTIONIST filter cross-reservation service requests by hotel date and request status. Open requests are the default, and the reservation link opens its Services tab. PostgreSQL HTTP tests covered authentication, invalid filters, date/status matching, limited response fields and keyset pagination. Chrome fixtures covered filters, loading another page, the direct Services link and a 390px viewport.
+
 **Service charge reversal — implemented and verified locally.** ADMIN can reverse a posted service charge once with a reason. The original charge and collections remain visible. The payable amount drops, any overpayment appears as a credit, and a sandbox callback above the corrected balance needs review. PostgreSQL integration covered authorization, simultaneous duplicate reversal, retained payments and callback review. Chrome fixtures covered the reason form and credit display at 390px.
 
 **Reservation service charges — implemented and verified locally.** Staff explicitly post fulfilled paid services to the balance. Posting twice preserves one charge and one booking version change. HTTP/PostgreSQL checks covered pre-fulfillment rejection, concurrent posting, stale payment versions, capped collections and sandbox calculations. Chrome fixtures verified cancellation of confirmation, posting and the updated Payments total at 390px. Guest service checkout remains planned.

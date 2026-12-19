@@ -43,6 +43,9 @@ async function signOut(): Promise<void> {
             <RouterLink :to="{ name: 'staff-bookings' }"
                 ><StaffIcon name="reservations" /> Reservations</RouterLink
             >
+            <RouterLink :to="{ name: 'staff-service-worklist' }"
+                ><StaffIcon name="services" /> Service requests</RouterLink
+            >
             <RouterLink :to="{ name: 'staff-room-timeline' }"
                 ><StaffIcon name="rates" /> Room timeline</RouterLink
             >
@@ -70,7 +73,7 @@ async function signOut(): Promise<void> {
             <RouterLink
                 v-if="session.state.staff?.role === 'ADMIN'"
                 :to="{ name: 'staff-hotel-services' }"
-                ><StaffIcon name="services" /> Services</RouterLink
+                ><StaffIcon name="services" /> Service catalogue</RouterLink
             >
             <RouterLink :to="{ name: 'staff-conversations' }"
                 ><StaffIcon name="chat" /> Conversations</RouterLink

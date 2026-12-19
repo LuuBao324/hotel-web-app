@@ -64,6 +64,7 @@ model BookingServiceRequest {
   updatedBy    StaffUser            @relation("ServiceOperator", fields: [updatedById], references: [id], onDelete: Restrict)
 
   @@index([bookingId, createdAt, id])
+  @@index([serviceDate, id])
   @@map("booking_service_requests")
 }
 

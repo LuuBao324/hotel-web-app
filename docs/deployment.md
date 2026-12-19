@@ -393,3 +393,7 @@ The catalogue helps guests review available options and contact the front desk. 
 ## Test reservation service requests
 
 Local Compose adds `booking_service_requests` on startup. Use a confirmed reservation arriving today and a published service. Open a reservation from the staff workspace, choose **Services**, select the service and today's date, then add a request. Check the estimate, schedule the request and mark it fulfilled. Choose **Post charge** and confirm the amount. In **Payments**, check the included service charge and the new balance. Refresh and verify the charge appears once. To test a correction, sign in as ADMIN, choose **Reverse charge**, enter a reason and confirm. Verify the original charge is marked reversed, the payable amount drops and any recorded collection is unchanged. If the booking is overpaid, **Payments** shows a credit. Record a refund separately only after money has actually been returned. Create another request to test cancellation before posting. The business date uses Asia/Ho_Chi_Minh.
+
+## Test the daily service worklist
+
+Start local Compose from the updated checkout. The migration adds a date and ID index to service requests. As an ADMIN or RECEPTIONIST, open **Service requests** in the staff navigation. Pick a hotel date and filter by status. **Open requests** lists Requested and Scheduled items. When a date contains more than 25 results, use **Load more requests**. Select the reservation reference to open its **Services** tab.

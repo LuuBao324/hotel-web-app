@@ -861,7 +861,8 @@
                     "staff-chat:session",
                     "staff-room-timeline:session",
                     "staff-employees:session",
-                    "staff-hotel-services:session"
+                    "staff-hotel-services:session",
+                    "staff-service-worklist:session"
                 ]
             }
         },
@@ -956,7 +957,8 @@
                     "staff-chat:session",
                     "staff-room-timeline:session",
                     "staff-employees:session",
-                    "staff-hotel-services:session"
+                    "staff-hotel-services:session",
+                    "staff-service-worklist:session"
                 ]
             }
         },
@@ -1024,7 +1026,8 @@
                     "staff-chat:session",
                     "staff-room-timeline:session",
                     "staff-employees:session",
-                    "staff-hotel-services:session"
+                    "staff-hotel-services:session",
+                    "staff-service-worklist:session"
                 ]
             }
         },
@@ -8213,6 +8216,168 @@
                 },
                 "description": "Only an active administrator can reverse a posted charge. The action records a reason and preserves the original charge and payments. Repeating the same reversal is safe."
             }
+        },
+        "/staff/bookings/service-worklist": {
+            "get": {
+                "operationId": "listServiceWorklist",
+                "tags": ["Hotel services"],
+                "summary": "List service requests across reservations by hotel service date",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "description": "Property calendar date. Defaults to the current property date.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "OPEN",
+                                "ALL",
+                                "REQUESTED",
+                                "SCHEDULED",
+                                "FULFILLED",
+                                "CANCELLED"
+                            ],
+                            "default": "OPEN"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "description": "Continuation for the same date and status.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daily service worklist without guest details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["date", "items", "nextCursor"],
+                                            "properties": {
+                                                "date": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "items": {
+                                                    "type": "array",
+                                                    "maxItems": 25,
+                                                    "items": {
+                                                        "type": "object",
+                                                        "required": [
+                                                            "id",
+                                                            "name",
+                                                            "quantity",
+                                                            "status",
+                                                            "booking"
+                                                        ],
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            },
+                                                            "quantity": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "REQUESTED",
+                                                                    "SCHEDULED",
+                                                                    "FULFILLED",
+                                                                    "CANCELLED"
+                                                                ]
+                                                            },
+                                                            "booking": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "reference",
+                                                                    "checkIn",
+                                                                    "checkOut",
+                                                                    "status"
+                                                                ],
+                                                                "properties": {
+                                                                    "reference": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "checkIn": {
+                                                                        "type": "string",
+                                                                        "format": "date"
+                                                                    },
+                                                                    "checkOut": {
+                                                                        "type": "string",
+                                                                        "format": "date"
+                                                                    },
+                                                                    "status": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "PENDING_PAYMENT",
+                                                                            "CONFIRMED",
+                                                                            "CANCELLED",
+                                                                            "CHECKED_IN",
+                                                                            "CHECKED_OUT",
+                                                                            "NO_SHOW"
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "nextCursor": {
+                                                    "type": ["string", "null"],
+                                                    "format": "uuid"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-26"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": false,
+                "x-ui-features": ["staff-service-worklist:browse"]
+            }
         }
     },
     "components": {
@@ -12336,6 +12501,21 @@
                     "id": "publish",
                     "label": "Publish or hide a service",
                     "operationIds": ["setHotelServicePublication"],
+                    "userStories": ["US-26"]
+                }
+            ]
+        },
+        {
+            "id": "staff-service-worklist",
+            "route": "/staff/service-worklist",
+            "source": "frontend/src/views/admin/StaffServiceWorklistView.vue",
+            "kind": "screen",
+            "sharedOperationIds": ["refreshStaffSession", "getCurrentStaff", "logoutStaff"],
+            "features": [
+                {
+                    "id": "browse",
+                    "label": "Filter and page daily service requests across reservations",
+                    "operationIds": ["listServiceWorklist"],
                     "userStories": ["US-26"]
                 }
             ]

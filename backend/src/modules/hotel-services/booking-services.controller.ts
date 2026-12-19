@@ -1,10 +1,18 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { getPropertyDate } from '../../shared/utils/stay-dates.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import type { createBookingServicesService } from './booking-services.service.js';
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
 const booking = z.strictObject({ id: uuid });
+const worklistQuery = z.strictObject({
+    date: z.iso.date().optional(),
+    status: z
+        .enum(['OPEN', 'ALL', 'REQUESTED', 'SCHEDULED', 'FULFILLED', 'CANCELLED'])
+        .default('OPEN'),
+    cursor: uuid.optional(),
+});
 const requestParams = booking.extend({ requestId: uuid });
 const newRequest = z.strictObject({
     requestId: uuid,
@@ -40,6 +48,16 @@ export function createBookingServicesController(
     service: ReturnType<typeof createBookingServicesService>,
 ) {
     return {
+        async worklist(req: Request, res: Response) {
+            const query = validate(worklistQuery, req.query);
+            res.json({
+                data: await service.worklist(
+                    query.date ?? getPropertyDate(),
+                    query.status,
+                    query.cursor,
+                ),
+            });
+        },
         async list(req: Request, res: Response) {
             res.json({ data: await service.list(validate(booking, req.params).id) });
         },

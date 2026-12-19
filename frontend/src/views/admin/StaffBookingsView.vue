@@ -347,7 +347,14 @@ function hotelTime(value: string): string {
         timeStyle: 'short',
     }).format(new Date(value));
 }
-void load();
+void load().then(async () => {
+    if (route.query.section !== 'services' || !form.reference) return;
+    const booking = bookings.value.find((entry) => entry.reference === form.reference);
+    if (booking) {
+        await open(booking.id);
+        if (selected.value?.id === booking.id) detailTab.value = 'services';
+    }
+});
 </script>
 
 <template>

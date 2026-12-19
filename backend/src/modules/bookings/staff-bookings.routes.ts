@@ -44,6 +44,7 @@ export function createStaffBookingsRouter(
     );
     router.post('/:id/payment-attempts', requireWebOrigin(origin), online.staffCreate);
     const services = createBookingServicesController(createBookingServicesService(database));
+    router.get('/service-worklist', services.worklist);
     router.get('/:id/services', services.list);
     router.post('/:id/services', requireWebOrigin(origin), services.create);
     router.post('/:id/services/:requestId/actions', requireWebOrigin(origin), services.action);

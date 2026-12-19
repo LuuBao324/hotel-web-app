@@ -4,7 +4,7 @@ Updated: 11 December 2026. Canonical machine-readable contract: [OpenAPI 3.1 JSO
 
 ## 1 Read and verify the contract
 
-The current contract has **88 HTTP operations on 77 paths**, **75 reusable schemas**, **27 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
+The current contract has **89 HTTP operations on 78 paths**, **75 reusable schemas**, **28 routed Vue screens**, a public chat widget and platform liveness. All application paths below are relative to `/api/v1`. OpenAPI specifies request fields, query/path/header parameters, response schemas/statuses, credentials, roles and feature gates. Its `x-ui-screens` section is the machine-readable coverage matrix; `x-ui-features` provides the reverse mapping.
 
 Open `openapi.json` in an OpenAPI 3.1-compatible Swagger/editor/viewer for browsing. This increment provides the document; it does not install or expose a `/docs` Swagger UI endpoint. Do not upload secret environment files or credentials to an editor. Cross-origin Try it out is not a supported deployment flow; web mutations enforce `WEB_ORIGIN` and the app is same-origin.
 
@@ -228,6 +228,10 @@ Route: `/staff/physical-rooms`. Source: [StaffPhysicalRoomsView.vue](../frontend
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
+### staff-service-worklist
+
+Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist` to filter service requests by property date and status. OPEN includes REQUESTED and SCHEDULED. Rows show quantity, request and reservation statuses and booking reference. Select the reservation link to open its Services tab.
+
 ### staff-bookings
 
 The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, fulfill or cancel actions. The estimate becomes payable after an explicit post-charge action on a fulfilled paid service. The payment read exposes the room agreement, posted charges and their combined total. Posting twice leaves one charge. An ADMIN can reverse a posted charge with a reason. An identical reversal preserves the first correction, while a changed reason or repost returns 409. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
@@ -319,6 +323,7 @@ Route: `platform-only`. Source: [app.ts](../backend/src/app.ts).
 | POST   | `/staff/physical-rooms`                             | `createPhysicalRoom`           | StaffBearer · ADMIN               | —                       |
 | GET    | `/staff/physical-rooms/{id}`                        | `getPhysicalRoom`              | StaffBearer · ADMIN, RECEPTIONIST | —                       |
 | PUT    | `/staff/physical-rooms/{id}`                        | `updatePhysicalRoom`           | StaffBearer · ADMIN               | —                       |
+| GET    | `/staff/bookings/service-worklist`                  | `listServiceWorklist`          | StaffBearer (ADMIN, RECEPTIONIST) | -                       |
 | GET    | `/staff/bookings/{id}/services`                     | `listBookingServiceRequests`   | StaffBearer (ADMIN, RECEPTIONIST) | -                       |
 | POST   | `/staff/bookings/{id}/services`                     | `createBookingServiceRequest`  | StaffBearer (ADMIN, RECEPTIONIST) | Required                |
 | POST   | `/staff/bookings/{id}/services/{requestId}/actions` | `applyBookingServiceAction`    | StaffBearer (ADMIN, RECEPTIONIST) | Required                |

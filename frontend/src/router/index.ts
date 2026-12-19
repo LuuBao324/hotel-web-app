@@ -41,6 +41,12 @@ export const router = createRouter({
             component: () => import('../views/public/PaymentResultView.vue'),
         },
         {
+            path: '/staff/service-worklist',
+            name: 'staff-service-worklist',
+            component: () => import('../views/admin/StaffServiceWorklistView.vue'),
+            meta: { staffArea: true, requiresStaff: true },
+        },
+        {
             path: '/staff/hotel-services',
             name: 'staff-hotel-services',
             component: () => import('../views/admin/StaffHotelServicesView.vue'),
