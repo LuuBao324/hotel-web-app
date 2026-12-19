@@ -4,6 +4,7 @@ export interface HotelServiceDraft {
     name: string;
     description: string;
     priceVnd: number;
+    advanceNoticeDays: number;
     unit: 'PER_GUEST' | 'PER_STAY';
 }
 export interface HotelService extends HotelServiceDraft {
@@ -29,6 +30,8 @@ function isService(value: unknown): value is HotelService {
         typeof value.name === 'string' &&
         typeof value.description === 'string' &&
         integer(value.priceVnd, 0) &&
+        integer(value.advanceNoticeDays, 0) &&
+        value.advanceNoticeDays <= 365 &&
         (value.unit === 'PER_GUEST' || value.unit === 'PER_STAY')
     );
 }
@@ -65,7 +68,7 @@ async function request(
             403: 'Administrator access is required.',
             404: 'The service is no longer available. Refresh the catalogue.',
             409: 'Another update changed this service. Refresh the catalogue before saving.',
-            422: 'Check the service name, description and whole VND price.',
+            422: 'Check the service details, whole VND price and advance notice days.',
         };
         throw new StaffApiError(
             response.status,

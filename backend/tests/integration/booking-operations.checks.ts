@@ -420,6 +420,21 @@ export async function runBookingOperationsChecks(
                 assert.equal((await send('', { ...body, quantity: 999 })).status, 409);
                 assert.equal((await send('', { ...body, expectedUnitPriceVnd: 1 })).status, 409);
                 assert.equal((await send('', { ...body, totalVnd: 1 })).status, 422);
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { advanceNoticeDays: 1 },
+                });
+                const tooSoon = await send('', body);
+                assert.equal(tooSoon.status, 409);
+                assert.match((await tooSoon.json()).message, /This service can be booked from/);
+                assert.equal(
+                    await db.bookingServiceRequest.count({ where: { id: body.requestId } }),
+                    0,
+                );
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { advanceNoticeDays: 0 },
+                });
                 const first = await send('', body);
                 assert.equal(first.status, 201);
                 const firstRow = (await first.json()).data;
@@ -663,9 +678,27 @@ export async function runBookingOperationsChecks(
                     409,
                 );
                 assert.equal((await send(action, change)).status, 409);
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { advanceNoticeDays: 2 },
+                });
+                const tooEarlyToMove = await send(moveAction, change);
+                assert.equal(tooEarlyToMove.status, 409);
+                assert.match(
+                    (await tooEarlyToMove.json()).message,
+                    /This service can be booked from/,
+                );
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { advanceNoticeDays: 1 },
+                });
                 const moved = await send(moveAction, change);
                 assert.equal(moved.status, 200);
                 const movedRow = (await moved.json()).data;
+                await db.hotelService.update({
+                    where: { id: service.id },
+                    data: { advanceNoticeDays: 0 },
+                });
                 assert.equal(movedRow.serviceDate, tomorrow);
                 assert.equal(movedRow.originalServiceDate, today);
                 assert.equal(movedRow.status, 'SCHEDULED');

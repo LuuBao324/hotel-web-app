@@ -56,6 +56,10 @@ onScopeDispose(() => controller.abort());
                         {{ item.unit === 'PER_GUEST' ? 'per guest' : 'per stay' }}</template
                     >
                 </p>
+                <p v-if="item.advanceNoticeDays">
+                    Request at least {{ item.advanceNoticeDays }}
+                    {{ item.advanceNoticeDays === 1 ? 'day' : 'days' }} in advance.
+                </p>
             </li>
         </ul>
         <button

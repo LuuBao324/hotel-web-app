@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Service advance notice — implemented and verified locally.** ADMIN can require 0 to 365 hotel calendar days of notice per service. The public catalogue displays the rule. New or moved reservation requests must meet it, and existing requests keep their dates. PostgreSQL HTTP tests covered default values, invalid settings, rejected dates and a move on the first permitted date. Chrome fixtures covered public copy, the admin form, and date selection at 390px.
+
 **Reschedule service requests — implemented and verified locally.** Front-desk staff can move an open service request within the guest stay while preserving its quoted price and status. PostgreSQL HTTP tests covered invalid dates, stale versions, retries and moving between daily worklists. A Chrome fixture at 390px verified the form, original date and unchanged price.
 
 **Daily service worklist — implemented and verified locally.** ADMIN and RECEPTIONIST filter cross-reservation service requests by hotel date and request status. Open requests are the default, and the reservation link opens its Services tab. PostgreSQL HTTP tests covered authentication, invalid filters, date/status matching, limited response fields and keyset pagination. Chrome fixtures covered filters, loading another page, the direct Services link and a 390px viewport.

@@ -25,10 +25,16 @@ const stale = ref(false);
 const editing = ref(false);
 const selected = ref<StaffHotelService>();
 const nameInput = ref<HTMLInputElement | null>(null);
-const draft = reactive<Omit<HotelServiceDraft, 'priceVnd'> & { priceVnd: number | '' }>({
+const draft = reactive<
+    Omit<HotelServiceDraft, 'priceVnd' | 'advanceNoticeDays'> & {
+        priceVnd: number | '';
+        advanceNoticeDays: number | '';
+    }
+>({
     name: '',
     description: '',
     priceVnd: '',
+    advanceNoticeDays: 0,
     unit: 'PER_GUEST',
 });
 
@@ -95,6 +101,7 @@ async function openEditor(service?: StaffHotelService) {
         description: service?.description ?? '',
         unit: service?.unit ?? 'PER_GUEST',
         priceVnd: service?.priceVnd ?? '',
+        advanceNoticeDays: service?.advanceNoticeDays ?? 0,
     });
     editing.value = true;
     error.value = '';
@@ -132,7 +139,17 @@ async function save() {
         return;
     }
     const service = selected.value;
-    const input = { ...draft, priceVnd };
+    const advanceNoticeDays = draft.advanceNoticeDays;
+    if (
+        typeof advanceNoticeDays !== 'number' ||
+        !Number.isInteger(advanceNoticeDays) ||
+        advanceNoticeDays < 0 ||
+        advanceNoticeDays > 365
+    ) {
+        error.value = 'Enter 0 to 365 whole days of advance notice.';
+        return;
+    }
+    const input = { ...draft, priceVnd, advanceNoticeDays };
     await mutate(
         (token) => hotelServicesApi.save(token, controller.signal, input, service),
         service ? 'Service details saved.' : 'Service draft created.',
@@ -207,6 +224,18 @@ onScopeDispose(() => controller.abort());
                             <option value="PER_STAY">Per stay</option>
                         </select></label
                     >
+                    <label>
+                        Advance notice (days)
+                        <input
+                            v-model.number="draft.advanceNoticeDays"
+                            type="number"
+                            min="0"
+                            max="365"
+                            step="1"
+                            required
+                        />
+                        <small>Use 0 to allow same-day requests.</small>
+                    </label>
                     <label class="service-description"
                         >Description<textarea
                             v-model="draft.description"

@@ -6,7 +6,7 @@ import type {
 } from '../../generated/prisma/client.js';
 import { serviceChargesVnd } from './booking-service-charges.js';
 import { HttpError } from '../../shared/errors/http-error.js';
-import { getPropertyDate, toCalendarDate } from '../../shared/utils/stay-dates.js';
+import { addCalendarDays, getPropertyDate, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 
 export interface ServiceRequestInput {
@@ -81,6 +81,10 @@ function validateStay(booking: Awaited<ReturnType<typeof lockBooking>>, date: st
         unavailable('This reservation cannot receive or fulfill service requests.');
     if (date < dateOnly(booking.checkIn) || date > dateOnly(booking.checkOut))
         unavailable('Choose a service date within the current stay.');
+}
+function validateAdvanceNotice(date: string, days: number) {
+    const earliestDate = addCalendarDays(getPropertyDate(), days);
+    if (date < earliestDate) unavailable('This service can be booked from ' + earliestDate + '.');
 }
 function replay(row: BookingServiceRequest | null, bookingId: string, input: ServiceRequestInput) {
     if (
@@ -163,13 +167,18 @@ export function createBookingServicesService(database: PrismaClient) {
                 });
                 if (existing) return replay(existing, bookingId, input);
                 validateStay(booking, input.serviceDate);
-                if (input.serviceDate < getPropertyDate())
-                    unavailable('Choose a service date from today onwards.');
                 const service = await tx.hotelService.findFirst({
                     where: { id: input.serviceId, isPublished: true },
-                    select: { id: true, name: true, priceVnd: true, unit: true },
+                    select: {
+                        id: true,
+                        name: true,
+                        priceVnd: true,
+                        unit: true,
+                        advanceNoticeDays: true,
+                    },
                 });
                 if (!service) unavailable('Select a published hotel service.');
+                validateAdvanceNotice(input.serviceDate, service.advanceNoticeDays);
                 if (
                     service.priceVnd !== input.expectedUnitPriceVnd ||
                     service.unit !== input.expectedUnit
@@ -231,8 +240,11 @@ export function createBookingServicesService(database: PrismaClient) {
                             'This service date changed. Refresh the service list and try again.',
                         );
                     validateStay(booking, input.serviceDate);
-                    if (input.serviceDate < getPropertyDate())
-                        unavailable('Choose a service date from today onwards.');
+                    const service = await tx.hotelService.findUniqueOrThrow({
+                        where: { id: request.serviceId },
+                        select: { advanceNoticeDays: true },
+                    });
+                    validateAdvanceNotice(input.serviceDate, service.advanceNoticeDays);
                     const saved = await tx.bookingServiceRequest.update({
                         where: { id: request.id },
                         data: {

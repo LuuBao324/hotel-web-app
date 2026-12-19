@@ -59,6 +59,9 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
         { ...sample, priceVnd: 12.5 },
         { ...sample, priceVnd: -1 },
         { ...sample, isPublished: true },
+        { ...sample, advanceNoticeDays: -1 },
+        { ...sample, advanceNoticeDays: 366 },
+        { ...sample, advanceNoticeDays: 1.5 },
     ]) {
         assert.equal((await staffCall('POST', '', body)).status, 422);
     }
@@ -68,6 +71,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     assert.equal(create.headers.get('cache-control'), 'no-store');
     const draft = (await create.json()).data;
     assert.equal(draft.version, 1);
+    assert.equal(draft.advanceNoticeDays, 0);
     assert.equal(draft.isPublished, false);
     assert.deepEqual(await visible(), []);
     const staffList = await staffCall('GET');
@@ -79,7 +83,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     );
 
     const id = `/${draft.id}`;
-    const edit = { ...sample, priceVnd: 185000, expectedVersion: 1 };
+    const edit = { ...sample, priceVnd: 185000, advanceNoticeDays: 2, expectedVersion: 1 };
     const edits = await Promise.all([
         staffCall('PUT', id, edit),
         staffCall('PUT', id, { ...edit, priceVnd: 195000 }),
@@ -87,6 +91,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     assert.deepEqual(edits.map((result) => result.status).sort(), [200, 409]);
     const winner = (await edits.find((result) => result.status === 200)?.json()).data;
     assert.equal(winner.version, 2);
+    assert.equal(winner.advanceNoticeDays, 2);
     assert.equal(
         (await staffCall('PATCH', id + '/publication', { isPublished: true, expectedVersion: 1 }))
             .status,
@@ -98,7 +103,9 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     });
     assert.equal(published.status, 200);
     assert.equal((await published.json()).data.version, 3);
-    assert.deepEqual(await visible(), [{ id: draft.id, ...sample, priceVnd: winner.priceVnd }]);
+    assert.deepEqual(await visible(), [
+        { id: draft.id, ...sample, priceVnd: winner.priceVnd, advanceNoticeDays: 2 },
+    ]);
 
     const hidden = await staffCall('PATCH', id + '/publication', {
         isPublished: false,

@@ -9,6 +9,7 @@ const publicFields = {
     name: true,
     description: true,
     priceVnd: true,
+    advanceNoticeDays: true,
     unit: true,
 } as const;
 const staffFields = { ...publicFields, version: true, isPublished: true } as const;
@@ -41,13 +42,16 @@ export function createHotelServicesService(database: PrismaClient) {
         async listPublic(cursor?: number) {
             const page = await list(cursor, true);
             return {
-                data: page.data.map(({ id, name, description, priceVnd, unit }) => ({
-                    id,
-                    name,
-                    description,
-                    priceVnd,
-                    unit,
-                })),
+                data: page.data.map(
+                    ({ id, name, description, priceVnd, unit, advanceNoticeDays }) => ({
+                        id,
+                        name,
+                        description,
+                        priceVnd,
+                        advanceNoticeDays,
+                        unit,
+                    }),
+                ),
                 pagination: page.pagination,
             };
         },

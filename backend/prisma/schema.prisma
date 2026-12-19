@@ -18,6 +18,7 @@ model HotelService {
   name        String           @db.VarChar(100)
   description String           @db.VarChar(1000)
   priceVnd    Int              @map("price_vnd")
+  advanceNoticeDays Int @default(0) @map("advance_notice_days")
   unit        HotelServiceUnit
   isPublished Boolean          @default(false) @map("is_published")
   version     Int              @default(1)

@@ -161,7 +161,7 @@ Route `/services`. The guest catalogue reads published services and their curren
 
 ### staff-hotel-services
 
-Route `/staff/hotel-services`. ADMIN can read all rows, create a draft, edit details and publish or hide each service.
+Route `/staff/hotel-services`. ADMIN can read all rows, create a draft, edit details and publish or hide each service. The catalogue accepts and returns advance notice in whole hotel calendar days (0 to 365). Omitting the field on creation defaults to zero, and omitting it on update preserves the current setting.
 
 | Feature                      | Story | Operations                                 |
 | ---------------------------- | ----- | ------------------------------------------ |
@@ -234,7 +234,7 @@ Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist
 
 ### staff-bookings
 
-The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, reschedule, fulfill or cancel actions. Reschedule validates the active stay and expected schedule version and preserves request identity and the accepted price. The estimate becomes payable after an explicit post-charge action on a fulfilled paid service. The payment read exposes the room agreement, posted charges and their combined total. Posting twice leaves one charge. An ADMIN can reverse a posted charge with a reason. An identical reversal preserves the first correction, while a changed reason or repost returns 409. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
+The **Services** tab reads and creates requests on a reservation, then dispatches explicit schedule, reschedule, fulfill or cancel actions. Creation and rescheduling reject dates earlier than today plus the current service advance notice in the hotel timezone. Reschedule validates the active stay and expected schedule version and preserves request identity and the accepted price. The estimate becomes payable after an explicit post-charge action on a fulfilled paid service. The payment read exposes the room agreement, posted charges and their combined total. Posting twice leaves one charge. An ADMIN can reverse a posted charge with a reason. An identical reversal preserves the first correction, while a changed reason or repost returns 409. See `listBookingServiceRequests`, `createBookingServiceRequest` and `applyBookingServiceAction`.
 
 Overview links to the selected date's unassigned arrivals. The Reservations filter sends `needsRoom=true` to `listStaffBookings`. It includes active reservations with at least one confirmed room without a physical room assignment. The same filter applies to pagination and CSV export.
 

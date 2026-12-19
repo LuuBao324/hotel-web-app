@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, reactive, ref } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
-import { formatDate, formatVnd, hotelToday } from '../../utils/stay';
+import { addDays, formatDate, formatVnd, hotelToday } from '../../utils/stay';
 import type { StaffBookingDetail } from '../../services/staff-bookings';
 import { hotelServicesApi, type HotelService } from '../../services/hotel-services';
 import {
@@ -27,6 +27,10 @@ const requests = ref<BookingServiceRequest[]>([]);
 const options = ref<HotelService[]>([]);
 const cursor = ref<number | null>(null);
 const service = computed(() => options.value.find((option) => option.id === form.serviceId));
+const earliestServiceDate = computed(() => {
+    const earliest = addDays(today, service.value?.advanceNoticeDays ?? 0);
+    return earliest > minimum.value ? earliest : minimum.value;
+});
 const maxQuantity = computed(() => (service.value?.unit === 'PER_STAY' ? 1 : props.booking.guests));
 const busy = ref(false);
 const error = ref('');
@@ -91,7 +95,8 @@ function update(item: BookingServiceRequest) {
 }
 function create() {
     const option = service.value;
-    if (!option) return;
+    if (!option || form.date < earliestServiceDate.value || form.date > props.booking.checkOut)
+        return;
     const input = {
         serviceId: option.id,
         quantity: form.quantity,
@@ -172,7 +177,10 @@ onScopeDispose(() => controller.abort());
                     v-model.number="form.serviceId"
                     required
                     :disabled="busy"
-                    @change="form.quantity = 1"
+                    @change="
+                        form.quantity = 1;
+                        if (form.date < earliestServiceDate) form.date = earliestServiceDate;
+                    "
                 >
                     <option disabled :value="0">Choose a service</option>
                     <option v-for="item in options" :key="item.id" :value="item.id">
@@ -184,10 +192,10 @@ onScopeDispose(() => controller.abort());
                 >Service date<input
                     v-model="form.date"
                     type="date"
-                    :min="minimum"
+                    :min="earliestServiceDate"
                     :max="booking.checkOut"
                     required
-                    :disabled="busy"
+                    :disabled="busy || earliestServiceDate > booking.checkOut"
             /></label>
             <label
                 >Quantity<input
@@ -199,9 +207,19 @@ onScopeDispose(() => controller.abort());
                     required
                     :disabled="busy || !service || service.unit === 'PER_STAY'"
             /></label>
+            <p v-if="service && earliestServiceDate > booking.checkOut" role="status">
+                This service needs more advance notice than this stay allows.
+            </p>
+            <p v-else-if="service?.advanceNoticeDays">
+                Available from {{ formatDate(earliestServiceDate) }}.
+            </p>
             <p v-if="service">Estimate {{ estimate }} VND</p>
             <div class="service-actions">
-                <button type="submit" class="button button-dark" :disabled="busy || !service">
+                <button
+                    type="submit"
+                    class="button button-dark"
+                    :disabled="busy || !service || earliestServiceDate > booking.checkOut"
+                >
                     Add request
                 </button>
                 <button
