@@ -7206,7 +7206,8 @@
                                                     "unit",
                                                     "isPublished",
                                                     "version",
-                                                    "advanceNoticeDays"
+                                                    "advanceNoticeDays",
+                                                    "dailyCapacity"
                                                 ],
                                                 "properties": {
                                                     "id": {
@@ -7246,6 +7247,12 @@
                                                         "minimum": 0,
                                                         "maximum": 365,
                                                         "description": "Minimum whole hotel calendar days before a new service request or a date change."
+                                                    },
+                                                    "dailyCapacity": {
+                                                        "type": ["integer", "null"],
+                                                        "minimum": 1,
+                                                        "maximum": 10000,
+                                                        "description": "Maximum quantity per hotel calendar day. Null means unlimited."
                                                     }
                                                 }
                                             }
@@ -7326,6 +7333,12 @@
                                         "minimum": 0,
                                         "maximum": 365,
                                         "description": "Minimum whole hotel calendar days before a new service request or a date change."
+                                    },
+                                    "dailyCapacity": {
+                                        "type": ["integer", "null"],
+                                        "minimum": 1,
+                                        "maximum": 10000,
+                                        "description": "Maximum quantity per hotel calendar day. Null means unlimited."
                                     }
                                 }
                             }
@@ -7353,7 +7366,8 @@
                                                 "unit",
                                                 "isPublished",
                                                 "version",
-                                                "advanceNoticeDays"
+                                                "advanceNoticeDays",
+                                                "dailyCapacity"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7393,6 +7407,12 @@
                                                     "minimum": 0,
                                                     "maximum": 365,
                                                     "description": "Minimum whole hotel calendar days before a new service request or a date change."
+                                                },
+                                                "dailyCapacity": {
+                                                    "type": ["integer", "null"],
+                                                    "minimum": 1,
+                                                    "maximum": 10000,
+                                                    "description": "Maximum quantity per hotel calendar day. Null means unlimited."
                                                 }
                                             }
                                         }
@@ -7495,6 +7515,12 @@
                                         "minimum": 0,
                                         "maximum": 365,
                                         "description": "Minimum whole hotel calendar days before a new service request or a date change."
+                                    },
+                                    "dailyCapacity": {
+                                        "type": ["integer", "null"],
+                                        "minimum": 1,
+                                        "maximum": 10000,
+                                        "description": "Maximum quantity per hotel calendar day. Null means unlimited."
                                     }
                                 }
                             }
@@ -7522,7 +7548,8 @@
                                                 "unit",
                                                 "isPublished",
                                                 "version",
-                                                "advanceNoticeDays"
+                                                "advanceNoticeDays",
+                                                "dailyCapacity"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7562,6 +7589,12 @@
                                                     "minimum": 0,
                                                     "maximum": 365,
                                                     "description": "Minimum whole hotel calendar days before a new service request or a date change."
+                                                },
+                                                "dailyCapacity": {
+                                                    "type": ["integer", "null"],
+                                                    "minimum": 1,
+                                                    "maximum": 10000,
+                                                    "description": "Maximum quantity per hotel calendar day. Null means unlimited."
                                                 }
                                             }
                                         }
@@ -7669,7 +7702,8 @@
                                                 "unit",
                                                 "isPublished",
                                                 "version",
-                                                "advanceNoticeDays"
+                                                "advanceNoticeDays",
+                                                "dailyCapacity"
                                             ],
                                             "properties": {
                                                 "id": {
@@ -7709,6 +7743,12 @@
                                                     "minimum": 0,
                                                     "maximum": 365,
                                                     "description": "Minimum whole hotel calendar days before a new service request or a date change."
+                                                },
+                                                "dailyCapacity": {
+                                                    "type": ["integer", "null"],
+                                                    "minimum": 1,
+                                                    "maximum": 10000,
+                                                    "description": "Maximum quantity per hotel calendar day. Null means unlimited."
                                                 }
                                             }
                                         }
@@ -8085,7 +8125,8 @@
                             }
                         }
                     }
-                }
+                },
+                "description": "Adds a service request to an active stay. A date without enough service capacity returns 409 SERVICE_CAPACITY_REACHED."
             }
         },
         "/staff/bookings/{id}/services/{requestId}/actions": {
@@ -8315,7 +8356,7 @@
                         }
                     }
                 },
-                "description": "Only an active administrator can reverse a posted charge. The action records a reason and preserves the original charge and payments. Repeating the same reversal is safe. Open service requests can be rescheduled within the active stay by submitting their current schedule version and the new date."
+                "description": "Only an active administrator can reverse a posted charge. The action records a reason and preserves the original charge and payments. Repeating the same reversal is safe. Open service requests can be rescheduled within the active stay by submitting their current schedule version and the new date. A date without enough service capacity returns 409 SERVICE_CAPACITY_REACHED."
             }
         },
         "/staff/bookings/service-worklist": {

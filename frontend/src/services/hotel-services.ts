@@ -6,11 +6,13 @@ export interface HotelServiceDraft {
     priceVnd: number;
     advanceNoticeDays: number;
     unit: 'PER_GUEST' | 'PER_STAY';
+    dailyCapacity?: number | null;
 }
-export interface HotelService extends HotelServiceDraft {
+export interface HotelService extends Omit<HotelServiceDraft, 'dailyCapacity'> {
     id: number;
 }
 export interface StaffHotelService extends HotelService {
+    dailyCapacity: number | null;
     version: number;
     isPublished: boolean;
 }
@@ -40,6 +42,8 @@ function isStaffService(value: unknown): value is StaffHotelService {
         isService(value) &&
         record(value) &&
         integer(value.version, 1) &&
+        (value.dailyCapacity === null ||
+            (integer(value.dailyCapacity, 1) && value.dailyCapacity <= 10000)) &&
         typeof value.isPublished === 'boolean'
     );
 }
@@ -68,7 +72,7 @@ async function request(
             403: 'Administrator access is required.',
             404: 'The service is no longer available. Refresh the catalogue.',
             409: 'Another update changed this service. Refresh the catalogue before saving.',
-            422: 'Check the service details, whole VND price and advance notice days.',
+            422: 'Check the service details, whole VND price, advance notice and daily capacity.',
         };
         throw new StaffApiError(
             response.status,

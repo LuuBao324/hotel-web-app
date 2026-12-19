@@ -739,6 +739,105 @@ export async function runBookingOperationsChecks(
             },
         );
         await context.test(
+            'daily service capacity serializes requests and releases cancelled slots',
+            async () => {
+                const f = await fixture();
+                const second = await f.book();
+                const transfer = await db.hotelService.create({
+                    data: {
+                        name: 'Airport transfer with daily limit',
+                        description: 'Fictional transfer.',
+                        unit: 'PER_STAY',
+                        priceVnd: 150000,
+                        isPublished: true,
+                        dailyCapacity: 1,
+                    },
+                });
+                const dayAfter = addCalendarDays(today, 1);
+                const requests = [f.booking, second].map(({ id }) => ({
+                    bookingId: id,
+                    input: {
+                        requestId: randomUUID(),
+                        serviceId: transfer.id,
+                        serviceDate: today,
+                        expectedUnit: 'PER_STAY',
+                        expectedUnitPriceVnd: 150000,
+                        quantity: 1,
+                    },
+                }));
+                function send(bookingId: string, input: object, actionId?: string) {
+                    const suffix = actionId ? `/${actionId}/actions` : '';
+                    return fetch(
+                        `${baseUrl}/api/v1/staff/bookings/${bookingId}/services${suffix}`,
+                        {
+                            method: 'POST',
+                            headers: {
+                                Authorization: `Bearer ${receptionToken}`,
+                                'Content-Type': 'application/json',
+                                Origin: 'http://127.0.0.1:5173',
+                            },
+                            body: JSON.stringify(input),
+                        },
+                    );
+                }
+                const responses = await Promise.all(
+                    requests.map(({ bookingId, input }) => send(bookingId, input)),
+                );
+                assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409]);
+                const winnerIndex = responses.findIndex((r) => r.status === 201);
+                const winner = requests[winnerIndex];
+                const loser = requests[1 - winnerIndex];
+                assert.equal(
+                    (await responses[1 - winnerIndex].json()).code,
+                    'SERVICE_CAPACITY_REACHED',
+                );
+                assert.equal((await send(winner.bookingId, winner.input)).status, 201);
+                assert.equal(
+                    (await send(loser.bookingId, { ...loser.input, serviceDate: dayAfter })).status,
+                    201,
+                );
+                const move = {
+                    action: 'RESCHEDULE',
+                    serviceDate: dayAfter,
+                    expectedScheduleVersion: 1,
+                };
+                const rejected = await send(winner.bookingId, move, winner.input.requestId);
+                assert.equal(rejected.status, 409);
+                assert.equal((await rejected.json()).code, 'SERVICE_CAPACITY_REACHED');
+                assert.equal(
+                    (await send(loser.bookingId, { action: 'CANCEL' }, loser.input.requestId))
+                        .status,
+                    200,
+                );
+                assert.equal(
+                    (await send(winner.bookingId, move, winner.input.requestId)).status,
+                    200,
+                );
+                const replacement = { ...loser.input, requestId: randomUUID() };
+                assert.equal((await send(loser.bookingId, replacement)).status, 201);
+                assert.equal(
+                    (await send(loser.bookingId, { action: 'SCHEDULE' }, replacement.requestId))
+                        .status,
+                    200,
+                );
+                assert.equal(
+                    (await send(loser.bookingId, { action: 'FULFILL' }, replacement.requestId))
+                        .status,
+                    200,
+                );
+                const afterFulfillment = await send(winner.bookingId, {
+                    ...winner.input,
+                    requestId: randomUUID(),
+                });
+                assert.equal(afterFulfillment.status, 409);
+                assert.equal((await afterFulfillment.json()).code, 'SERVICE_CAPACITY_REACHED');
+                await db.hotelService.update({
+                    where: { id: transfer.id },
+                    data: { isPublished: false },
+                });
+            },
+        );
+        await context.test(
             'two bookings racing for the same physical room have one winner and no partial allocation',
             async () => {
                 const f = await fixture();

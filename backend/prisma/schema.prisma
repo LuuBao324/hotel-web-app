@@ -19,6 +19,7 @@ model HotelService {
   description String           @db.VarChar(1000)
   priceVnd    Int              @map("price_vnd")
   advanceNoticeDays Int @default(0) @map("advance_notice_days")
+  dailyCapacity Int? @map("daily_capacity")
   unit        HotelServiceUnit
   isPublished Boolean          @default(false) @map("is_published")
   version     Int              @default(1)
@@ -68,6 +69,7 @@ model BookingServiceRequest {
 
   @@index([bookingId, createdAt, id])
   @@index([serviceDate, id])
+  @@index([serviceId, serviceDate])
   @@map("booking_service_requests")
 }
 

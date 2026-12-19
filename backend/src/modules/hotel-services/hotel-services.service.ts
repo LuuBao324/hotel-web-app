@@ -12,7 +12,12 @@ const publicFields = {
     advanceNoticeDays: true,
     unit: true,
 } as const;
-const staffFields = { ...publicFields, version: true, isPublished: true } as const;
+const staffFields = {
+    ...publicFields,
+    dailyCapacity: true,
+    version: true,
+    isPublished: true,
+} as const;
 
 async function authorizeWriter(tx: Prisma.TransactionClient, staffId: string) {
     await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR SHARE`;

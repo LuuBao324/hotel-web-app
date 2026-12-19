@@ -11,6 +11,7 @@ export const hotelServiceDraft = z.strictObject({
     name: z.string().trim().min(1).max(100),
     description: z.string().trim().min(1).max(1000),
     priceVnd: z.int().min(0).max(2147483647),
+    dailyCapacity: z.int().min(1).max(10000).nullable().optional(),
     advanceNoticeDays: z.int().min(0).max(365).optional(),
     unit: z.enum(['PER_GUEST', 'PER_STAY']),
 });

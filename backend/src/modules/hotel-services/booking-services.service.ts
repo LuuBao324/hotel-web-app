@@ -86,6 +86,39 @@ function validateAdvanceNotice(date: string, days: number) {
     const earliestDate = addCalendarDays(getPropertyDate(), days);
     if (date < earliestDate) unavailable('This service can be booked from ' + earliestDate + '.');
 }
+function lockService(tx: Prisma.TransactionClient, serviceId: number) {
+    // Serialize capacity claims across reservations and catalogue edits.
+    return tx.$queryRaw`SELECT id FROM hotel_services WHERE id = ${serviceId} FOR NO KEY UPDATE`;
+}
+async function assertCapacity(
+    tx: Prisma.TransactionClient,
+    serviceId: number,
+    serviceDate: string,
+    quantity: number,
+    capacity: number | null,
+) {
+    if (capacity === null) return;
+    const { _sum } = await tx.bookingServiceRequest.aggregate({
+        where: {
+            serviceId,
+            serviceDate: toCalendarDate(serviceDate),
+            OR: [
+                { status: 'FULFILLED' },
+                {
+                    status: { in: ['REQUESTED', 'SCHEDULED'] },
+                    booking: { status: { in: ['CONFIRMED', 'CHECKED_IN'] } },
+                },
+            ],
+        },
+        _sum: { quantity: true },
+    });
+    if ((_sum.quantity ?? 0) + quantity > capacity)
+        throw new HttpError(
+            409,
+            'SERVICE_CAPACITY_REACHED',
+            'There are not enough service slots on this date. Choose another date or a smaller quantity.',
+        );
+}
 function replay(row: BookingServiceRequest | null, bookingId: string, input: ServiceRequestInput) {
     if (
         !row ||
@@ -167,6 +200,7 @@ export function createBookingServicesService(database: PrismaClient) {
                 });
                 if (existing) return replay(existing, bookingId, input);
                 validateStay(booking, input.serviceDate);
+                await lockService(tx, input.serviceId);
                 const service = await tx.hotelService.findFirst({
                     where: { id: input.serviceId, isPublished: true },
                     select: {
@@ -175,6 +209,7 @@ export function createBookingServicesService(database: PrismaClient) {
                         priceVnd: true,
                         unit: true,
                         advanceNoticeDays: true,
+                        dailyCapacity: true,
                     },
                 });
                 if (!service) unavailable('Select a published hotel service.');
@@ -189,6 +224,13 @@ export function createBookingServicesService(database: PrismaClient) {
                 const maximum = service.unit === 'PER_STAY' ? 1 : booking.guests;
                 if (input.quantity > maximum)
                     unavailable('The quantity exceeds the allowed guests or stays.');
+                await assertCapacity(
+                    tx,
+                    service.id,
+                    input.serviceDate,
+                    input.quantity,
+                    service.dailyCapacity,
+                );
                 await tx.bookingServiceRequest.createMany({
                     skipDuplicates: true,
                     data: {
@@ -240,11 +282,19 @@ export function createBookingServicesService(database: PrismaClient) {
                             'This service date changed. Refresh the service list and try again.',
                         );
                     validateStay(booking, input.serviceDate);
+                    await lockService(tx, request.serviceId);
                     const service = await tx.hotelService.findUniqueOrThrow({
                         where: { id: request.serviceId },
-                        select: { advanceNoticeDays: true },
+                        select: { advanceNoticeDays: true, dailyCapacity: true },
                     });
                     validateAdvanceNotice(input.serviceDate, service.advanceNoticeDays);
+                    await assertCapacity(
+                        tx,
+                        request.serviceId,
+                        input.serviceDate,
+                        request.quantity,
+                        service.dailyCapacity,
+                    );
                     const saved = await tx.bookingServiceRequest.update({
                         where: { id: request.id },
                         data: {

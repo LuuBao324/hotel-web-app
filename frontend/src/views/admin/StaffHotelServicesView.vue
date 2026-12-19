@@ -26,15 +26,17 @@ const editing = ref(false);
 const selected = ref<StaffHotelService>();
 const nameInput = ref<HTMLInputElement | null>(null);
 const draft = reactive<
-    Omit<HotelServiceDraft, 'priceVnd' | 'advanceNoticeDays'> & {
+    Omit<HotelServiceDraft, 'priceVnd' | 'advanceNoticeDays' | 'dailyCapacity'> & {
         priceVnd: number | '';
         advanceNoticeDays: number | '';
+        dailyCapacity: number | '';
     }
 >({
     name: '',
     description: '',
     priceVnd: '',
     advanceNoticeDays: 0,
+    dailyCapacity: '',
     unit: 'PER_GUEST',
 });
 
@@ -102,6 +104,7 @@ async function openEditor(service?: StaffHotelService) {
         unit: service?.unit ?? 'PER_GUEST',
         priceVnd: service?.priceVnd ?? '',
         advanceNoticeDays: service?.advanceNoticeDays ?? 0,
+        dailyCapacity: service?.dailyCapacity ?? '',
     });
     editing.value = true;
     error.value = '';
@@ -149,7 +152,15 @@ async function save() {
         error.value = 'Enter 0 to 365 whole days of advance notice.';
         return;
     }
-    const input = { ...draft, priceVnd, advanceNoticeDays };
+    const dailyCapacity = draft.dailyCapacity === '' ? null : draft.dailyCapacity;
+    if (
+        dailyCapacity !== null &&
+        (!Number.isInteger(dailyCapacity) || dailyCapacity < 1 || dailyCapacity > 10000)
+    ) {
+        error.value = 'Enter a daily capacity from 1 to 10,000, or leave it blank.';
+        return;
+    }
+    const input = { ...draft, priceVnd, advanceNoticeDays, dailyCapacity };
     await mutate(
         (token) => hotelServicesApi.save(token, controller.signal, input, service),
         service ? 'Service details saved.' : 'Service draft created.',
@@ -236,6 +247,22 @@ onScopeDispose(() => controller.abort());
                         />
                         <small>Use 0 to allow same-day requests.</small>
                     </label>
+                    <label>
+                        Daily capacity
+                        <input
+                            v-model.number="draft.dailyCapacity"
+                            type="number"
+                            min="1"
+                            max="10000"
+                            step="1"
+                        />
+                        <small
+                            >{{
+                                draft.unit === 'PER_GUEST' ? 'Guests per day.' : 'Requests per day.'
+                            }}
+                            Leave blank for no limit.</small
+                        >
+                    </label>
                     <label class="service-description"
                         >Description<textarea
                             v-model="draft.description"
@@ -281,6 +308,7 @@ onScopeDispose(() => controller.abort());
                         <tr>
                             <th scope="col">Service</th>
                             <th scope="col">Price</th>
+                            <th scope="col">Daily capacity</th>
                             <th scope="col">Status</th>
                             <th scope="col">Actions</th>
                         </tr>
@@ -294,6 +322,7 @@ onScopeDispose(() => controller.abort());
                                     service.unit === 'PER_GUEST' ? 'per guest' : 'per stay'
                                 }}</small>
                             </td>
+                            <td>{{ service.dailyCapacity ?? 'Unlimited' }}</td>
                             <td>{{ service.isPublished ? 'Published' : 'Unpublished' }}</td>
                             <td>
                                 <div class="service-actions">

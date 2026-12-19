@@ -60,6 +60,9 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
         { ...sample, priceVnd: -1 },
         { ...sample, isPublished: true },
         { ...sample, advanceNoticeDays: -1 },
+        { ...sample, dailyCapacity: 0 },
+        { ...sample, dailyCapacity: 10001 },
+        { ...sample, dailyCapacity: 1.5 },
         { ...sample, advanceNoticeDays: 366 },
         { ...sample, advanceNoticeDays: 1.5 },
     ]) {
@@ -72,6 +75,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     const draft = (await create.json()).data;
     assert.equal(draft.version, 1);
     assert.equal(draft.advanceNoticeDays, 0);
+    assert.equal(draft.dailyCapacity, null);
     assert.equal(draft.isPublished, false);
     assert.deepEqual(await visible(), []);
     const staffList = await staffCall('GET');
@@ -83,7 +87,13 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     );
 
     const id = `/${draft.id}`;
-    const edit = { ...sample, priceVnd: 185000, advanceNoticeDays: 2, expectedVersion: 1 };
+    const edit = {
+        ...sample,
+        priceVnd: 185000,
+        advanceNoticeDays: 2,
+        dailyCapacity: 30,
+        expectedVersion: 1,
+    };
     const edits = await Promise.all([
         staffCall('PUT', id, edit),
         staffCall('PUT', id, { ...edit, priceVnd: 195000 }),
@@ -92,6 +102,7 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     const winner = (await edits.find((result) => result.status === 200)?.json()).data;
     assert.equal(winner.version, 2);
     assert.equal(winner.advanceNoticeDays, 2);
+    assert.equal(winner.dailyCapacity, 30);
     assert.equal(
         (await staffCall('PATCH', id + '/publication', { isPublished: true, expectedVersion: 1 }))
             .status,
@@ -113,6 +124,14 @@ export async function runHotelServicesChecks(database: PrismaClient, baseUrl: st
     });
     assert.equal(hidden.status, 200);
     assert.deepEqual(await visible(), []);
+    const clear = await staffCall('PUT', id, {
+        ...sample,
+        priceVnd: winner.priceVnd,
+        dailyCapacity: null,
+        expectedVersion: 4,
+    });
+    assert.equal(clear.status, 200);
+    assert.equal((await clear.json()).data.dailyCapacity, null);
     assert.equal(
         (await database.hotelService.findUniqueOrThrow({ where: { id: draft.id } })).priceVnd,
         winner.priceVnd,
