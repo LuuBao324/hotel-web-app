@@ -100,6 +100,7 @@ export async function runGuestBookingsChecks(
                             'guest',
                             'room',
                             'nightlyRates',
+                            'services',
                             'roomSubtotalVnd',
                             'totalVnd',
                             'currency',
@@ -109,6 +110,7 @@ export async function runGuestBookingsChecks(
                             'cancelledAt',
                         ].sort(),
                     );
+                    assert.deepEqual(data.services, []);
                     assert.equal(data.id, bookingId);
                     assert.equal(data.reference, before.reference);
                     assert.deepEqual(data.guest, {
@@ -156,6 +158,85 @@ export async function runGuestBookingsChecks(
                 }
             },
         );
+        await context.test('verified guests see service snapshots and charge status', async () => {
+            const staff = await database.staffUser.create({
+                data: {
+                    normalizedEmail: 'guest-services-fixture@example.test',
+                    passwordHash: await hash('Fictional-service-fixture-2027'),
+                    role: 'ADMIN',
+                },
+            });
+            const catalogue = await database.hotelService.create({
+                data: {
+                    name: 'Current catalogue name',
+                    description: 'Fictional fixture.',
+                    unit: 'PER_GUEST',
+                    priceVnd: 250000,
+                },
+            });
+            const [requested, posted, reversed, unrelated] = Array.from({ length: 4 }, () =>
+                randomUUID(),
+            ).sort();
+            const data = {
+                bookingId,
+                serviceId: catalogue.id,
+                serviceName: 'Accepted breakfast',
+                serviceDate: before.checkIn,
+                unit: 'PER_GUEST' as const,
+                unitPriceVnd: 80000,
+                quantity: 2,
+                createdById: staff.id,
+                updatedById: staff.id,
+            };
+            const charge = {
+                status: 'FULFILLED' as const,
+                chargedAt: before.createdAt,
+                chargedById: staff.id,
+            };
+            try {
+                await database.bookingServiceRequest.createMany({
+                    data: [
+                        { ...data, id: requested, status: 'SCHEDULED' },
+                        { ...data, id: posted, ...charge },
+                        {
+                            ...data,
+                            id: reversed,
+                            ...charge,
+                            reversedAt: before.createdAt,
+                            reversedById: staff.id,
+                            reversalReason: 'Internal note.',
+                        },
+                        { ...data, id: unrelated, bookingId: otherBookingId },
+                    ],
+                });
+                const session = await signIn();
+                const response = await get(bookingId, session.token);
+                assert.equal(response.status, 200);
+                const { data: stay } = await response.json();
+                assert.deepEqual(
+                    stay.services,
+                    [
+                        { id: requested, status: 'SCHEDULED', chargeStatus: 'NOT_POSTED' },
+                        { id: posted, status: 'FULFILLED', chargeStatus: 'POSTED' },
+                        { id: reversed, status: 'FULFILLED', chargeStatus: 'REVERSED' },
+                    ].map((row) => ({
+                        ...row,
+                        name: 'Accepted breakfast',
+                        date: before.checkIn.toISOString().slice(0, 10),
+                        quantity: 2,
+                        amountVnd: '160000',
+                    })),
+                );
+                assert.equal(stay.totalVnd, before.totalVnd.toString());
+                const forbidden = await get(otherBookingId, session.token);
+                assert.equal(forbidden.status, 401);
+                assert.equal('data' in (await forbidden.json()), false);
+            } finally {
+                await database.bookingServiceRequest.deleteMany({
+                    where: { serviceId: catalogue.id },
+                });
+            }
+        });
         await context.test(
             'unknown and cross-booking IDs share a denial and expose no guest information',
             async () => {

@@ -48,6 +48,19 @@ export function createGuestBookingsService(
                             cancellationDeadlineAt: true,
                             createdAt: true,
                             cancelledAt: true,
+                            serviceRequests: {
+                                select: {
+                                    id: true,
+                                    serviceName: true,
+                                    serviceDate: true,
+                                    quantity: true,
+                                    unitPriceVnd: true,
+                                    status: true,
+                                    chargedAt: true,
+                                    reversedAt: true,
+                                },
+                                orderBy: [{ serviceDate: 'asc' }, { id: 'asc' }],
+                            },
                             nights: {
                                 select: { stayDate: true, priceVnd: true },
                                 orderBy: { stayDate: 'asc' },
@@ -83,6 +96,21 @@ export function createGuestBookingsService(
                             booking.checkIn,
                             booking.checkOut,
                         ),
+                        services: booking.serviceRequests.map((request) => ({
+                            id: request.id,
+                            name: request.serviceName,
+                            date: request.serviceDate.toISOString().slice(0, 10),
+                            quantity: request.quantity,
+                            status: request.status,
+                            amountVnd: (
+                                BigInt(request.unitPriceVnd) * BigInt(request.quantity)
+                            ).toString(),
+                            chargeStatus: request.reversedAt
+                                ? 'REVERSED'
+                                : request.chargedAt
+                                  ? 'POSTED'
+                                  : 'NOT_POSTED',
+                        })),
                         roomSubtotalVnd: booking.roomSubtotalVnd.toString(),
                         totalVnd: booking.totalVnd.toString(),
                         currency: booking.currency,

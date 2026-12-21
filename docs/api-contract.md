@@ -100,6 +100,8 @@ Route: `/reserve/:id`. Source: [BookingView.vue](../frontend/src/views/public/Bo
 
 ### manage-booking
 
+Booking-scoped reads include staff-added service snapshots and distinguish estimated, posted and reversed charges. This section uses the same private read as the stay details. The room total excludes service charges, which are displayed separately in Payments.
+
 Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/public/ManageBookingView.vue).
 
 | Feature                                               | Stories | Backend operations or local behavior                                                                         |

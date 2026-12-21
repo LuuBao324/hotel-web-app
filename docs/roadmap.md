@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Guest service visibility — implemented and verified locally.** Verified reservation details show staff-added services with the accepted name, date, quantity, status and charge state. PostgreSQL HTTP tests covered booking scope and the explicit guest projection. Frontend tests covered malformed payment fields and Chrome fixtures verified estimates, posted charges and reversals at 390px.
+
 **Service departments — implemented and verified locally.** ADMIN can route catalogue entries to a department or leave them unassigned. ADMIN and RECEPTIONIST can filter the daily service worklist by its current department. PostgreSQL HTTP tests covered invalid departments, public catalogue field visibility, reassignment, unassigned results and department-filtered pagination. Chrome fixtures covered the editor and applied filters at 390px.
 
 **Daily service capacity — implemented and verified locally.** ADMIN can set a daily limit per service. PostgreSQL HTTP tests covered simultaneous requests for the last slot, retry, a full destination date, release after cancellation or moving, and capacity consumed by fulfillment. Chrome fixtures covered saving and displaying the limit and showing the conflict at 390px.

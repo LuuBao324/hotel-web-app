@@ -61,6 +61,28 @@ afterEach(() => {
     globalThis.fetch = originalFetch;
     takeVerificationLink();
 });
+test('private booking details validate guest service amounts and charge states', async () => {
+    const service = {
+        id,
+        name: 'Breakfast',
+        date: booking.checkIn,
+        quantity: 2,
+        status: 'FULFILLED',
+        amountVnd: '150000',
+        chargeStatus: 'POSTED',
+    };
+    const signal = new AbortController().signal;
+    globalThis.fetch = async () => Response.json({ data: { ...booking, services: [service] } });
+    assert.deepEqual((await guestBookingApi.detail(access, signal)).services, [service]);
+    for (const changes of [{ amountVnd: '1.50' }, { chargeStatus: 'PAID' }]) {
+        globalThis.fetch = async () =>
+            Response.json({ data: { ...booking, services: [{ ...service, ...changes }] } });
+        await assert.rejects(
+            guestBookingApi.detail(access, signal),
+            (error) => error.code === 'INVALID_RESPONSE',
+        );
+    }
+});
 function deferred() {
     let resolve;
     const promise = new Promise((done) => {
@@ -302,7 +324,7 @@ test('booking responses are projected to the guest contract before entering reac
             },
         });
     const result = await guestBookingApi.detail(access, new AbortController().signal);
-    assert.deepEqual(result, booking);
+    assert.deepEqual(result, { ...booking, services: [] });
     assert.ok(!JSON.stringify(result).includes('unexpected-secret-field'));
 });
 test('foreign cancellation receipts and malformed capability metadata are rejected', async () => {

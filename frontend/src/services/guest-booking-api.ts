@@ -1,5 +1,16 @@
 import { isRecord } from './bookings.ts';
+import { serviceStatuses } from './booking-services.ts';
 import { isBookingStatus, type BookingStatus } from './booking-status.ts';
+
+interface GuestService {
+    id: string;
+    name: string;
+    date: string;
+    quantity: number;
+    status: (typeof serviceStatuses)[number];
+    amountVnd: string;
+    chargeStatus: 'NOT_POSTED' | 'POSTED' | 'REVERSED';
+}
 
 export interface GuestBooking {
     id: string;
@@ -11,6 +22,7 @@ export interface GuestBooking {
     guest: { name: string; email: string; phone: string };
     room: { name: string };
     nightlyRates: { date: string; priceVnd: string }[];
+    services?: GuestService[];
     roomSubtotalVnd: string;
     totalVnd: string;
     currency: 'VND';
@@ -79,6 +91,22 @@ function invalid(): never {
         'We could not read the booking response. Please check your booking again.',
     );
 }
+function service(value: unknown): value is GuestService {
+    return (
+        isRecord(value) &&
+        uuid(value.id) &&
+        typeof value.name === 'string' &&
+        calendarDate(value.date) &&
+        typeof value.quantity === 'number' &&
+        Number.isSafeInteger(value.quantity) &&
+        value.quantity > 0 &&
+        serviceStatuses.some((status) => value.status === status) &&
+        money(value.amountVnd) &&
+        (value.chargeStatus === 'NOT_POSTED' ||
+            value.chargeStatus === 'POSTED' ||
+            value.chargeStatus === 'REVERSED')
+    );
+}
 function booking(value: unknown): value is GuestBooking {
     if (!(
         isRecord(value) &&
@@ -98,6 +126,8 @@ function booking(value: unknown): value is GuestBooking {
         typeof value.guest.phone === 'string' &&
         isRecord(value.room) &&
         typeof value.room.name === 'string' &&
+        (value.services === undefined ||
+            (Array.isArray(value.services) && value.services.every(service))) &&
         money(value.totalVnd) &&
         money(value.roomSubtotalVnd) &&
         value.totalVnd === value.roomSubtotalVnd &&
@@ -244,6 +274,18 @@ export const guestBookingApi: GuestBookingTransport = {
                 date: night.date,
                 priceVnd: night.priceVnd,
             })),
+            services:
+                data.services?.map(
+                    ({ id, name, date, quantity, status, amountVnd, chargeStatus }) => ({
+                        id,
+                        name,
+                        date,
+                        quantity,
+                        status,
+                        amountVnd,
+                        chargeStatus,
+                    }),
+                ) ?? [],
             roomSubtotalVnd: data.roomSubtotalVnd,
             totalVnd: data.totalVnd,
             currency: data.currency,

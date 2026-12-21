@@ -134,7 +134,7 @@ UI controls use labels, keyboard focus, readable status names and responsive lay
 | FUT-11 | Production operations                             | Readiness, retention, monitored service metrics, restore rehearsal and measured multi-instance tests                                                          |
 | FUT-12 | RAG/conversational booking                        | Deferred; approved knowledge, live authorized tools, explicit guest confirmation and existing booking transaction                                             |
 
-After confirmation, guests open their owned booking from My reservations. For legacy bookings, the email link opens a booking-scoped session. The management view leads with stay and payment summaries, keeps rates and contact details expandable, and puts cancellation in its own section. Separate staff
+After confirmation, guests open their owned booking from My reservations. For legacy bookings, the email link opens a booking-scoped session. The management view leads with stay and payment summaries, shows staff-added hotel services with their dates, status and charge status, keeps rates and contact details expandable, and puts cancellation in its own section. Separate staff
 actions record payments received and refunds issued. The latter requires ADMIN.
 Sandbox checkout is displayed separately from the hotel balance. The result tab displays success only after reading the IPN-confirmed status through the authorized booking tab.
 

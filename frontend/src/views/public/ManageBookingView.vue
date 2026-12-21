@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router';
 import { guestBookingApi, type GuestAccess } from '../../services/guest-booking-api';
 import GuestBookingPayments from '../../components/bookings/GuestBookingPayments.vue';
 import { bookingStatusLabel } from '../../services/booking-status';
+import { serviceStatusLabel } from '../../services/booking-services';
 import {
     createGuestBookingSession,
     emptyGuestBookingState,
@@ -330,6 +331,37 @@ async function requestLink() {
                                 change this agreement.
                             </p>
                         </section>
+                    </details>
+                    <details v-if="state.booking.services?.length" class="manage-detail" open>
+                        <summary>Hotel services</summary>
+                        <ul class="manage-rates list-none p-0">
+                            <li
+                                v-for="service in state.booking.services"
+                                :key="service.id"
+                                class="py-2"
+                            >
+                                <strong>{{ service.name }}</strong>
+                                <p>
+                                    {{ formatDate(service.date) }}
+                                    {{ service.date.slice(0, 4) }} &#183; Quantity
+                                    {{ service.quantity }} &#183;
+                                    {{ serviceStatusLabel[service.status] }}
+                                </p>
+                                <p v-if="service.chargeStatus === 'REVERSED'">Charge reversed</p>
+                                <p v-else-if="service.chargeStatus === 'POSTED'">
+                                    {{ money(service.amountVnd) }} VND added to payment balance
+                                </p>
+                                <p v-else-if="service.status !== 'CANCELLED'">
+                                    {{
+                                        service.amountVnd === '0'
+                                            ? 'Complimentary'
+                                            : 'Estimated charge: ' +
+                                              money(service.amountVnd) +
+                                              ' VND'
+                                    }}
+                                </p>
+                            </li>
+                        </ul>
                     </details>
                     <details class="manage-detail">
                         <summary>Guest details</summary>
