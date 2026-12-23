@@ -202,6 +202,16 @@ export function useGuestChatSession(client: GuestHttpClient = createGuestChatCli
         }
         if (!disposed && version === revision) await sync();
     }
+    async function startWithMessage(input: string) {
+        const content = input.trim();
+        if (!content || content.length > 2000 || state.starting || state.conversation) return false;
+        await start();
+        if (disposed || !state.conversation) return false;
+        state.draft = content;
+        await send();
+        return true;
+    }
+
     async function end() {
         if (
             disposed ||
@@ -239,5 +249,5 @@ export function useGuestChatSession(client: GuestHttpClient = createGuestChatCli
         state.pending = null;
         state.draft = '';
     }
-    return { state, show, minimize, sync, start, send, end, dispose };
+    return { state, show, minimize, sync, start, startWithMessage, send, end, dispose };
 }

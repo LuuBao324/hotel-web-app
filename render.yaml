@@ -24,7 +24,7 @@ services:
                 name: serein-availability-cache
                 property: connectionString
           - key: CHAT_ENABLED
-            sync: false
+            value: 'true'
           - key: NOTIFICATION_CHANNEL
             sync: false
           - key: NOTIFICATION_WORKER_ENABLED

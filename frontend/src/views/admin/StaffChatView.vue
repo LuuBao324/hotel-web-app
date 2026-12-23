@@ -31,6 +31,15 @@ const selected = ref<Conversation | null>(null);
 const messages = ref<ChatMessage[]>([]);
 const history = ref<HTMLDivElement | null>(null);
 const nearBottom = ref(true);
+const newMessages = ref(false);
+const showInbox = ref(true);
+const inboxHeading = ref<HTMLHeadingElement | null>(null);
+const threadHeading = ref<HTMLHeadingElement | null>(null);
+const messageClock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+});
 const canReply = ref(false);
 const draft = ref('');
 const error = ref('');
@@ -47,15 +56,30 @@ const guestTyping = computed(() =>
 );
 function trackScroll() {
     const element = history.value;
-    if (element)
-        nearBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    if (!element) return;
+    nearBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    if (nearBottom.value) newMessages.value = false;
+}
+async function scrollToLatest() {
+    await nextTick();
+    if (history.value) history.value.scrollTop = history.value.scrollHeight;
+    newMessages.value = false;
+    nearBottom.value = true;
+}
+async function backToInbox() {
+    showInbox.value = true;
+    typingPulse.stop();
+    await nextTick();
+    inboxHeading.value?.focus();
 }
 watch(
     () => [selected.value?.id, messages.value.length, guestTyping.value] as const,
-    async ([id], previous) => {
-        if (!nearBottom.value && id === previous?.[0]) return;
-        await nextTick();
-        if (history.value) history.value.scrollTop = history.value.scrollHeight;
+    ([id, count], previous) => {
+        if (!nearBottom.value && id === previous?.[0]) {
+            if (count > (previous?.[1] ?? 0)) newMessages.value = true;
+            return;
+        }
+        void scrollToLatest();
     },
 );
 const typingPulse = createTypingPulse((typing) => {
@@ -186,13 +210,26 @@ async function loadOlder() {
     }
 }
 async function open(id: string) {
-    if (busy.value || pending.value || !permitted()) return;
+    if (busy.value || !permitted()) return;
+    if (selected.value?.id === id) {
+        showInbox.value = false;
+        await nextTick();
+        threadHeading.value?.focus();
+        return;
+    }
+    if (pending.value) return;
     typingPulse.stop();
     busy.value = true;
     error.value = '';
+    nearBottom.value = true;
     const current = ++version;
     try {
         await readThread(id, true);
+        if (permitted() && current === version) {
+            showInbox.value = false;
+            await scrollToLatest();
+            threadHeading.value?.focus();
+        }
     } catch (failure) {
         if (permitted() && current === version)
             error.value =
@@ -253,6 +290,7 @@ async function close() {
 }
 async function changeFilter() {
     if (pending.value) return;
+    showInbox.value = true;
     typingPulse.stop();
     conversations.value = [];
     hasMore.value = false;
@@ -300,7 +338,11 @@ onScopeDispose(() => {
 </script>
 <template>
     <StaffShell>
-        <main id="main-content" class="staff-home page-width">
+        <main
+            id="main-content"
+            class="staff-home page-width"
+            :class="{ 'mobile-thread-active': selected && !showInbox }"
+        >
             <header class="staff-welcome support-heading">
                 <h1>Guest support</h1>
                 <p>
@@ -346,7 +388,7 @@ onScopeDispose(() => {
                 <p v-if="error" class="chat-error" role="alert">{{ error }}</p>
                 <div class="staff-chat-layout support-workspace">
                     <section class="chat-inbox support-inbox" aria-label="Guest conversations">
-                        <h2>Inbox</h2>
+                        <h2 ref="inboxHeading" tabindex="-1">Inbox</h2>
                         <p v-if="!conversations.length" class="chat-disclosure">
                             No messages in this inbox yet.
                         </p>
@@ -356,7 +398,9 @@ onScopeDispose(() => {
                             class="chat-thread"
                             :class="{ 'chat-thread-selected': selected?.id === conversation.id }"
                             :aria-pressed="selected?.id === conversation.id"
-                            :disabled="busy || Boolean(pending)"
+                            :disabled="
+                                busy || (Boolean(pending) && selected?.id !== conversation.id)
+                            "
                             @click="open(conversation.id)"
                         >
                             <strong>{{ conversation.displayName }}</strong><span
@@ -384,14 +428,23 @@ onScopeDispose(() => {
                     >
                         <template v-if="selected">
                             <header>
-                                <h2>{{ selected.displayName }}</h2>
+                                <button
+                                    type="button"
+                                    class="button button-outline mobile-inbox-back"
+                                    :disabled="Boolean(pending)"
+                                    @click="backToInbox"
+                                >
+                                    Inbox
+                                </button>
+                                <h2 ref="threadHeading" tabindex="-1">
+                                    {{ selected.displayName }}
+                                </h2>
                                 <span class="support-state">{{
                                     selected.status === 'OPEN' ? 'Open' : 'Closed'
                                 }}</span>
                             </header>
                             <p class="chat-disclosure">
-                                Chat identity is unverified. A guest must use booking verification
-                                to access a reservation.
+                                Verify the guest's booking before discussing reservation details.
                             </p>
                             <div
                                 ref="history"
@@ -399,6 +452,8 @@ onScopeDispose(() => {
                                 role="log"
                                 aria-live="polite"
                                 aria-label="Messages"
+                                tabindex="0"
+                                aria-relevant="additions"
                                 @scroll="trackScroll"
                             >
                                 <article
@@ -415,6 +470,9 @@ onScopeDispose(() => {
                                               : 'Assistant'
                                     }}</strong>
                                     <p>{{ message.content }}</p>
+                                    <time :datetime="message.createdAt">{{
+                                        messageClock.format(new Date(message.createdAt))
+                                    }}</time>
                                 </article>
                                 <p v-if="guestTyping && canReply" class="chat-typing" role="status">
                                     <span class="chat-typing-dots" aria-hidden="true"
@@ -423,6 +481,14 @@ onScopeDispose(() => {
                                     <span class="sr-only">Composing a message…</span>
                                 </p>
                             </div>
+                            <button
+                                v-if="newMessages"
+                                type="button"
+                                class="chat-new-messages"
+                                @click="scrollToLatest"
+                            >
+                                New messages
+                            </button>
                             <form v-if="canReply" class="chat-composer" @submit.prevent="send">
                                 <label class="sr-only" for="staff-chat-reply">Reply to guest</label
                                 ><textarea
@@ -469,6 +535,46 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
+.mobile-inbox-back {
+    display: none;
+}
+.staff-chat-thread header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+.staff-chat-thread header h2 {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: clamp(1.25rem, 4vw, 1.75rem);
+}
+.support-inbox .chat-thread {
+    padding: 0.75rem;
+    gap: 0.25rem;
+}
+@media (max-width: 650px) {
+    .staff-chat-thread,
+    .support-workspace .staff-chat-thread.is-empty {
+        display: none;
+    }
+    .mobile-thread-active .staff-chat-thread {
+        display: block;
+    }
+    .mobile-thread-active .support-heading,
+    .mobile-thread-active .chat-inbox-toolbar,
+    .mobile-thread-active .support-inbox {
+        display: none;
+    }
+    .mobile-inbox-back {
+        display: inline-flex;
+        min-height: 44px;
+    }
+    .support-inbox {
+        max-height: 70dvh;
+    }
+}
 .support-heading {
     padding-bottom: clamp(1rem, 3vw, 2rem);
 }

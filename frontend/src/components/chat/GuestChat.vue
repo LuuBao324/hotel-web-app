@@ -117,11 +117,15 @@ async function hideChat() {
 }
 async function handoff(question: string): Promise<boolean> {
     if (!enabled.value) return false;
-    await chat.start();
-    if (!alive || !state.conversation) return false;
-    state.draft = question;
-    await send();
-    return true;
+    const opened = await chat.startWithMessage(question);
+    if (opened && state.open) {
+        await nextTick();
+        composer.value?.focus();
+    }
+    return opened;
+}
+async function sendFirst() {
+    await handoff(state.draft);
 }
 async function send() {
     typingPulse.stop();
@@ -282,11 +286,9 @@ onScopeDispose(() => {
             <form
                 v-if="!assistantMode && !state.conversation"
                 class="chat-start"
-                @submit.prevent="chat.start()"
+                @submit.prevent="sendFirst"
             >
-                <span class="chat-welcome-mark" aria-hidden="true">serein.</span>
-                <h3>A little help with your stay?</h3>
-                <p>Ask about rooms, your arrival or a special request. Our team can reply here.</p>
+                <h3>How can we help?</h3>
                 <label for="chat-name"
                     >Your name <span class="field-optional">Optional</span
                     ><input
@@ -297,8 +299,20 @@ onScopeDispose(() => {
                         autocomplete="nickname"
                         :disabled="state.starting"
                 /></label>
-                <button class="button button-dark" :disabled="state.starting">
-                    {{ state.starting ? 'Opening chat…' : 'Start chatting' }}
+                <label for="chat-first-message">
+                    Message
+                    <textarea
+                        id="chat-first-message"
+                        v-model="state.draft"
+                        rows="3"
+                        maxlength="2000"
+                        required
+                        :disabled="writing"
+                        placeholder="Ask about a stay or service"
+                    ></textarea>
+                </label>
+                <button class="button button-dark" :disabled="writing || !state.draft.trim()">
+                    {{ state.starting ? 'Opening chat…' : 'Send message' }}
                 </button>
                 <p class="guest-chat-access-note">
                     Your chat stays available while you browse this site in this tab. Refreshing the

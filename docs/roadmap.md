@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Guest support workspace — implemented and verified locally.** Guests send a first message in one step. Staff can switch between the inbox and thread on small screens while retaining the current reply draft. Chrome fixtures verified both sides at 390px and the desktop split layout. The Render Blueprint enables human chat. Live activation depends on Blueprint sync or the web service environment.
+
 **Guest service visibility — implemented and verified locally.** Verified reservation details show staff-added services with the accepted name, date, quantity, status and charge state. PostgreSQL HTTP tests covered booking scope and the explicit guest projection. Frontend tests covered malformed payment fields and Chrome fixtures verified estimates, posted charges and reversals at 390px.
 
 **Service departments — implemented and verified locally.** ADMIN can route catalogue entries to a department or leave them unassigned. ADMIN and RECEPTIONIST can filter the daily service worklist by its current department. PostgreSQL HTTP tests covered invalid departments, public catalogue field visibility, reassignment, unassigned results and department-filtered pagination. Chrome fixtures covered the editor and applied filters at 390px.

@@ -34,7 +34,7 @@ Login/refresh sets a refresh cookie but returns only an access JWT and projected
 
 ### Gates, versions and retries
 
-`GUEST_VERIFICATION_ENABLED` gates request/exchange/private guest management routes; production also requires valid Resend verification processing. `CHAT_ENABLED` gates human guest/staff conversation endpoints. Public capability endpoints remain available when private feature routes are off. Disabled routes return 404; that is different from an empty inbox. Assistant capability is false; no AI endpoint is implemented.
+`GUEST_VERIFICATION_ENABLED` gates request/exchange/private guest management routes; production also requires valid Resend verification processing. `CHAT_ENABLED` gates human guest/staff conversation endpoints. Public capability endpoints remain available when private feature routes are off. Disabled routes return 404; that is different from an empty inbox. Assistant availability is reported separately and follows the assistant configuration.
 
 Booking creation requires `Idempotency-Key` UUID. Same normalized input/key returns the original creation acknowledgement and total even after amendments; different input with that key conflicts. Staff operations and date changes carry a body operation UUID and reviewed booking version. Exact same-actor replays return saved receipts, including after later state transitions. Unknown responses preserve the original client payload/key until explicit retry or authoritative reload. Chat append uses a separate `clientMessageId` UUID and exact-content/actor replay.
 
@@ -270,6 +270,8 @@ Route: `/staff/conversations`. Source: [StaffChatView.vue](../frontend/src/views
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 ### guest-chat
+
+The first guest submission creates a conversation and appends the message using the existing chat operations. The staff inbox shows a separate thread view on narrow screens and preserves the current reply draft when returning to the inbox.
 
 Route: `cross-page widget`. Source: [GuestChat.vue](../frontend/src/components/chat/GuestChat.vue).
 

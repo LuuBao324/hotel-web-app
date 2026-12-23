@@ -204,12 +204,13 @@ they are not a claim that a public instance has already passed them.
 
 ## Current boundaries
 
-The conversation module is opt-in through `CHAT_ENABLED=true`. Apply the
-conversation migration before enabling it. The guest widget and protected staff
-inbox use PostgreSQL, authenticated Socket.IO hints and bounded fallback reads; no external model is called. Its code
-and local verification do not constitute evidence of live chat operation on
-Render. This flag uses `sync: false` so existing dashboard settings are preserved;
-new services should start with false until the module has been checked.
+The Render Blueprint enables human messaging through `CHAT_ENABLED=true`.
+On a standalone Render web service, set the same variable under Environment and
+deploy the service. Apply the conversation migrations before serving chat.
+The guest widget and staff inbox use PostgreSQL, authenticated Socket.IO hints
+and fallback reads. Human chat runs independently of the AI assistant settings.
+Check `GET /api/v1/conversations/status` for `data.enabled`, then verify both sides
+with a disposable conversation.
 
 `NOTIFICATION_CHANNEL=LOCAL` preserves ordinary notification intent in the PostgreSQL
 outbox. Guest management and automatic verification require explicit activation;

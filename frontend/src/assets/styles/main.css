@@ -2083,17 +2083,12 @@ em {
     margin: 0;
 }
 .guest-chat .chat-start {
-    padding: 28px 24px;
+    padding: 18px 20px;
     overflow-y: auto;
     flex-shrink: 1;
 }
-.chat-welcome-mark {
-    display: block;
-    font: 2.4rem/1.2 var(--serif);
-    margin-bottom: 20px;
-}
 .chat-start h3 {
-    font-size: 1.75rem;
+    font-size: 1.4rem;
     line-height: 1.25;
 }
 .guest-chat .chat-start > .button {
@@ -2122,6 +2117,7 @@ em {
     margin-top: 20px;
 }
 .chat-start input,
+.chat-start textarea,
 .chat-composer textarea {
     box-sizing: border-box;
     width: 100%;
@@ -2130,6 +2126,12 @@ em {
     padding: 12px;
     font: inherit;
     color: var(--ink);
+}
+.chat-start textarea {
+    resize: vertical;
+    min-height: 76px;
+    max-height: 160px;
+    border-radius: 0.5rem;
 }
 .chat-composer {
     display: grid;

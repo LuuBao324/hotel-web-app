@@ -5,7 +5,7 @@ import { ChatError } from '../src/services/conversations.ts';
 
 function fixture() {
     const messages = [];
-    const calls = { reads: [], sends: [], resets: 0, closes: 0 };
+    const calls = { starts: 0, reads: [], sends: [], resets: 0, closes: 0 };
     let closed = false;
     let rejectReads = false;
     let loseSendResponse = false;
@@ -32,6 +32,7 @@ function fixture() {
     }
     const client = {
         async start() {
+            calls.starts++;
             return conversation();
         },
         async read(after) {
@@ -77,6 +78,31 @@ function fixture() {
         },
     };
 }
+
+test('the first submission starts one conversation and sends the original message once', async () => {
+    const { chat, calls } = fixture();
+    chat.state.draft = '  Is late arrival possible?  ';
+    assert.equal(await chat.startWithMessage('  '), false);
+    assert.equal(calls.starts, 0);
+    const first = chat.startWithMessage(chat.state.draft);
+    assert.equal(await chat.startWithMessage(chat.state.draft), false);
+    assert.equal(await first, true);
+    assert.equal(calls.starts, 1);
+    assert.equal(calls.sends.length, 1);
+    assert.equal(chat.state.messages[0].content, 'Is late arrival possible?');
+    assert.equal(chat.state.draft, '');
+});
+test('the first draft remains available if starting the conversation fails', async () => {
+    const { chat, client, calls } = fixture();
+    client.start = async () => {
+        throw new ChatError(0, 'NETWORK_ERROR', 'Offline');
+    };
+    chat.state.draft = 'Please keep this question';
+    assert.equal(await chat.startWithMessage(chat.state.draft), false);
+    assert.equal(chat.state.conversation, null);
+    assert.equal(chat.state.draft, 'Please keep this question');
+    assert.equal(calls.sends.length, 0);
+});
 
 test('sending repeatedly retains both sides; minimizing and reopening keep the transcript and draft', async () => {
     const { chat, append, calls } = fixture();
