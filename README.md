@@ -1,12 +1,46 @@
-﻿# Serein Saigon
+# Serein Saigon
 
-Serein Saigon is a full-stack booking and hotel operations system for a fictional boutique hotel. Guests can reserve multiple rooms in one stay. Staff use a separate workspace to manage arrivals, room assignments, service requests and payments.
+A full-stack booking engine and front-desk workspace for a fictional boutique hotel in Ho Chi Minh City.
 
-[Live demo](https://serein-hotel.onrender.com/) · [Architecture](docs/system-design.md) · [API contract](docs/api-contract.md) · [Roadmap](docs/roadmap.md)
+[![CI status for main](https://github.com/LuuBao324/hotel-web-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LuuBao324/hotel-web-app/actions/workflows/ci.yml)
 
-## Run locally
+[Live demo](https://serein-hotel.onrender.com/) ? [Architecture](docs/system-design.md) ? [API contract](docs/api-contract.md) ? [Roadmap](docs/roadmap.md)
 
-Start Docker Desktop. From the repository root, create the local configuration if it is missing. Keep an existing configuration if your database is already initialized.
+[![Serein Saigon home page with the date and occupancy search form](docs/screenshots/guest-home.png)](https://serein-hotel.onrender.com/)
+
+## Features
+
+- **Guest booking.** Search by travel dates and occupancy, reserve multiple rooms in one checkout, and manage verified reservations.
+- **Front desk.** Create walk-in or phone reservations, assign physical rooms, amend stays, and handle check-in and checkout.
+- **Hotel services.** Publish services with advance notice and daily limits, route requests to departments, and post fulfilled charges to the guest balance.
+- **Payments and support.** Pay at the hotel, test online checkout through VNPAY Sandbox, or start a conversation with staff.
+
+## Tech stack
+
+| Layer          | Technologies                                                                                        |
+| -------------- | --------------------------------------------------------------------------------------------------- |
+| Frontend       | Vue 3, TypeScript, Vite, Pinia                                                                      |
+| Backend        | Node.js, Express, TypeScript, Prisma                                                                |
+| Data           | PostgreSQL, Redis                                                                                   |
+| Infrastructure | Docker Compose, Nginx for local preview, Render and Neon for the hosted demo, GitHub Actions for CI |
+
+## Getting started
+
+### Prerequisites
+
+- Docker Desktop, or Docker Engine with the Compose plugin, for the full local stack.
+- Node.js 22.21.0 and npm for host development and tests. The Compose images include Node.js.
+
+### 1. Clone the repository
+
+```sh
+git clone https://github.com/LuuBao324/hotel-web-app.git
+cd hotel-web-app
+```
+
+### 2. Configure the local environment
+
+From the repository root, copy the Compose example if the local file is missing. Keep your existing database credentials when reusing an initialized PostgreSQL volume.
 
 ```powershell
 if (!(Test-Path infra/compose/.env)) {
@@ -14,7 +48,17 @@ if (!(Test-Path infra/compose/.env)) {
 }
 ```
 
-Set a URL-safe `POSTGRES_PASSWORD` and a random `STAFF_JWT_SECRET` of at least 64 characters in `infra/compose/.env`. Then start the app and seed fictional room types, rates and inventory for the next 90 hotel dates.
+| Variable                        | Local default or required value                           |
+| ------------------------------- | --------------------------------------------------------- |
+| `APP_PORT`                      | `8080`, the port where you open the app                   |
+| `POSTGRES_DB` / `POSTGRES_USER` | `hotelwebapp` / `hotel_app`                               |
+| `POSTGRES_PORT`                 | `5433`, the host port used by local development and tests |
+| `POSTGRES_PASSWORD`             | Choose a URL-safe local database password                 |
+| `STAFF_JWT_SECRET`              | Generate a random value of at least 64 characters         |
+
+### 3. Run the app and seed demo data
+
+The seed adds fictional room types, rates and inventory for the next 90 hotel dates.
 
 ```sh
 docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml up --build -d --wait
@@ -23,7 +67,9 @@ docker compose --env-file infra/compose/.env -f infra/compose/compose.yaml run -
 
 Open the [guest website](http://127.0.0.1:8080/) or the [staff sign-in](http://127.0.0.1:8080/staff/login). The backend applies database migrations on startup. Changing `APP_PORT` changes both local URLs.
 
-## Try the booking flow
+## Usage
+
+### Try the booking flow
 
 1. **Book as a guest.** Choose a future stay within the seeded dates, enter the number of rooms, adults and children, and select a room type for each room. Review the cart, enter a fictional guest's contact details and choose **Pay at the hotel**. Keep the confirmation reference.
 2. **Operate the stay as staff.** Provision a local ADMIN or RECEPTIONIST account, sign in, and search for that reference in **Reservations**. An ADMIN can add a physical room in **Physical rooms** so staff can assign it to the booked room. Check-in and checkout follow the reservation dates. [Create a local staff account](docs/deployment.md#create-a-local-staff-account)
@@ -32,10 +78,24 @@ Open the [guest website](http://127.0.0.1:8080/) or the [staff sign-in](http://1
 
 Pay-at-hotel works with the basic local setup. VNPAY Sandbox, Google sign-in and external email delivery require their respective provider configuration. [Payment guide](docs/payments.md) · [Deployment guide](docs/deployment.md)
 
-## How the system works
+### Check the API
+
+```sh
+curl http://127.0.0.1:8080/api/v1/health
+```
+
+Expected response when the API is listening:
+
+```json
+{ "status": "Ok", "service": "Hotel-api" }
+```
+
+[Screen-to-endpoint mapping and protected API operations](docs/api-contract.md)
+
+## Architecture and trade-offs
 
 - **Frontend and API.** Vue 3, TypeScript, Vite and Pinia power the guest site and staff workspace. Express owns the REST API and business rules. Nginx proxies requests in local Compose. The Render image serves Vue and Express on one HTTPS origin.
-- **Availability and booking.** Redis caches dated room searches for up to 10 seconds. Checkout rechecks rates and locks inventory in PostgreSQL before creating a booking, its nightly price snapshots and notification intent in one transaction. An idempotency key protects retried submissions.
+- **Availability and booking.** A Redis cache reduces repeated PostgreSQL reads at the cost of up to 10 seconds of search staleness. Checkout queries current rates and locks inventory in PostgreSQL before creating the booking, nightly price snapshots and notification intent in one transaction. An idempotency key protects retried submissions.
 - **Operations.** The PMS handles physical rooms, walk-in reservations, stay changes, payment records, service capacity and staff chat. PostgreSQL stores pending notification work for the email worker. VNPAY checkout uses a signed server callback to confirm sandbox payment.
 
 [Architecture diagram](docs/system-architecture.html) · [System design](docs/system-design.md) · [OpenAPI](docs/openapi.json)
@@ -100,7 +160,9 @@ erDiagram
 
 Multiple PK markers on a table form one composite key. [Detailed ERD and foreign keys](docs/database-design.md#11-booking-and-operations-erd) · [Current Prisma schema](backend/prisma/schema.prisma)
 
-## Development and checks
+## Running tests
+
+Use the same npm commands locally before proposing a change. For live editing, start PostgreSQL and run the Vite and Express servers with the local environment configured. [Hot reload setup](docs/deployment.md#hot-reload-with-vite-and-express)
 
 ```sh
 npm ci
@@ -111,3 +173,11 @@ npm run docs:check -- --self-test
 ```
 
 Backend tests require a local PostgreSQL connection with permission to create disposable test databases. With the local database configured, run `npm --prefix backend ci`, `npm --prefix backend test` and `npm --prefix backend run build`. [Hot reload and test setup](docs/deployment.md#hot-reload-with-vite-and-express)
+
+## Roadmap and feedback
+
+The next planned operations work includes housekeeping, employee permission groups and guest self-service for hotel extras. [Delivery roadmap](docs/roadmap.md) ? [PMS plan](docs/admin-pms-plan.md)
+
+Report a reproducible bug or suggest an improvement through [GitHub Issues](https://github.com/LuuBao324/hotel-web-app/issues). Include the flow, expected behavior and observed result.
+
+Maintained by [Luu Nguyen Tan Bao](https://github.com/LuuBao324).
