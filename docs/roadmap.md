@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Share and find reservation references — implemented and verified locally.** Guests can copy the reference from a verified stay. Staff can combine the exact reference with date, department and status filters. PostgreSQL HTTP tests covered invalid references, case normalization, scoped results and pagination. Chrome fixtures verified copying and filter retention at 390px.
+
 **Guest support workspace — implemented and verified locally.** Guests send a first message in one step. Staff can switch between the inbox and thread on small screens while retaining the current reply draft. Chrome fixtures verified both sides at 390px and the desktop split layout. The Render Blueprint enables human chat. Live activation depends on Blueprint sync or the web service environment.
 
 **Guest service visibility — implemented and verified locally.** Verified reservation details show staff-added services with the accepted name, date, quantity, status and charge state. PostgreSQL HTTP tests covered booking scope and the explicit guest projection. Frontend tests covered malformed payment fields and Chrome fixtures verified estimates, posted charges and reversals at 390px.

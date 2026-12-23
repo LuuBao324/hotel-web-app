@@ -8434,9 +8434,18 @@
                         }
                     },
                     {
+                        "name": "reference",
+                        "in": "query",
+                        "description": "Exact booking reference. The server trims it and accepts either letter case.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^\\s*[Hh]-[0-9A-Fa-f]{24}\\s*$"
+                        }
+                    },
+                    {
                         "name": "cursor",
                         "in": "query",
-                        "description": "Continuation for the same date, status and department.",
+                        "description": "Continuation for the same date, status, department and booking reference.",
                         "schema": {
                             "type": "string",
                             "format": "uuid"

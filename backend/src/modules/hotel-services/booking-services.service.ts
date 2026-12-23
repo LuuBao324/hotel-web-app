@@ -140,15 +140,23 @@ function replay(row: BookingServiceRequest | null, bookingId: string, input: Ser
 
 export function createBookingServicesService(database: PrismaClient) {
     return {
-        async worklist(
-            date: string,
-            status: ServiceWorklistFilter,
-            cursor?: string,
-            department?: ServiceDepartment | 'UNASSIGNED',
-        ) {
+        async worklist({
+            date,
+            status,
+            cursor,
+            department,
+            reference,
+        }: {
+            date: string;
+            status: ServiceWorklistFilter;
+            cursor?: string;
+            department?: ServiceDepartment | 'UNASSIGNED';
+            reference?: string;
+        }) {
             const requests = await database.bookingServiceRequest.findMany({
                 where: {
                     serviceDate: toCalendarDate(date),
+                    ...(reference ? { booking: { reference } } : {}),
                     ...(department
                         ? {
                               service: {

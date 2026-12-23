@@ -21,10 +21,12 @@ const form = reactive<{
     date: string;
     status: ServiceWorklistFilter;
     department: ServiceDepartmentFilter;
+    reference: string;
 }>({
     date: hotelToday(),
     status: 'OPEN',
     department: '',
+    reference: '',
 });
 const applied = ref<typeof form>();
 const rows = ref<ServiceWorklistItem[]>([]);
@@ -54,7 +56,9 @@ watch(
     },
 );
 async function load(more = false) {
-    const filters = more ? applied.value : { ...form };
+    const filters = more
+        ? applied.value
+        : { ...form, reference: form.reference.trim().toUpperCase() };
     if (loading.value || !permitted() || !filters || (more && !cursor.value)) return;
     loading.value = true;
     error.value = '';
@@ -62,11 +66,8 @@ async function load(more = false) {
         const page = await session.authorized((token) =>
             bookingServicesApi.worklist(
                 token,
-                filters.date,
-                filters.status,
+                { ...filters, cursor: more ? cursor.value : null },
                 controller.signal,
-                more ? cursor.value : null,
-                filters.department,
             ),
         );
         if (!permitted()) return;
@@ -127,6 +128,17 @@ onScopeDispose(() => controller.abort());
                         </option>
                     </select>
                 </label>
+                <label>
+                    Booking reference
+                    <input
+                        v-model="form.reference"
+                        maxlength="26"
+                        pattern="[Hh]-[0-9a-fA-F]{24}"
+                        placeholder="H-…"
+                        spellcheck="false"
+                        :disabled="loading"
+                    />
+                </label>
                 <button type="submit" class="button button-dark" :disabled="loading">
                     Apply filters
                 </button>
@@ -151,6 +163,7 @@ onScopeDispose(() => controller.abort());
                                 : serviceDepartmentLabels[applied.department]
                         }}
                     </template>
+                    <template v-if="applied.reference">&#183; {{ applied.reference }}</template>
                 </p>
                 <p v-if="!rows.length && !loading">No service requests match these filters.</p>
             </template>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ServiceDepartment } from '../../generated/prisma/enums.js';
 import { getPropertyDate } from '../../shared/utils/stay-dates.js';
 import { HttpError } from '../../shared/errors/http-error.js';
+import { staffBookingsQuerySchema } from '../bookings/staff-bookings.schemas.js';
 import type { createBookingServicesService } from './booking-services.service.js';
 
 const uuid = z.uuid().transform((value) => value.toLowerCase());
@@ -14,6 +15,7 @@ const worklistQuery = z.strictObject({
         .default('OPEN'),
     department: z.union([z.enum(ServiceDepartment), z.literal('UNASSIGNED')]).optional(),
     cursor: uuid.optional(),
+    reference: staffBookingsQuerySchema.shape.reference,
 });
 const requestParams = booking.extend({ requestId: uuid });
 const newRequest = z.strictObject({
@@ -58,12 +60,7 @@ export function createBookingServicesController(
         async worklist(req: Request, res: Response) {
             const query = validate(worklistQuery, req.query);
             res.json({
-                data: await service.worklist(
-                    query.date ?? getPropertyDate(),
-                    query.status,
-                    query.cursor,
-                    query.department,
-                ),
+                data: await service.worklist({ ...query, date: query.date ?? getPropertyDate() }),
             });
         },
         async list(req: Request, res: Response) {

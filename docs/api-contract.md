@@ -100,6 +100,8 @@ Route: `/reserve/:id`. Source: [BookingView.vue](../frontend/src/views/public/Bo
 
 ### manage-booking
 
+The verified stay view can copy the displayed booking reference to the clipboard for sharing with the front desk.
+
 Booking-scoped reads include staff-added service snapshots and distinguish estimated, posted and reversed charges. This section uses the same private read as the stay details. The room total excludes service charges, which are displayed separately in Payments.
 
 Route: `/manage-booking`. Source: [ManageBookingView.vue](../frontend/src/views/public/ManageBookingView.vue).
@@ -232,7 +234,7 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 ### staff-service-worklist
 
-Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist` to filter service requests by property date, status and the service catalogue department. OPEN includes REQUESTED and SCHEDULED. Omit department for all departments, or pass UNASSIGNED for services without a department. Use the same filters when continuing with a cursor. Rows show department, quantity, request and reservation statuses and booking reference. Select the reservation link to open its Services tab.
+Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist` to filter service requests by property date, status, service catalogue department and optional exact booking reference. The reference is case-insensitive. OPEN includes REQUESTED and SCHEDULED. Omit department for all departments, or pass UNASSIGNED for services without a department. Use the same filters when continuing with a cursor. Rows show department, quantity, request and reservation statuses and booking reference. Select the reservation link to open its Services tab.
 
 ### staff-bookings
 

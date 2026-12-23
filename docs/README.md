@@ -21,6 +21,8 @@ Updated: 10 December 2026. All project documents are English; explanations to th
 
 ## Focused implementation guides
 
+- [Learn Node.js with the service worklist](nodejs-learning-guide.md)
+
 - [Interface contract](../DESIGN.md) and [UI/UX review](ui-ux-review.md)
 - [Floating guest chat and retained conversations](guest-chat.md)
 - [Realtime chat transport, events and reconnect contract](chat-realtime.md)

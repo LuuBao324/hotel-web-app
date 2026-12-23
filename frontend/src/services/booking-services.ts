@@ -147,20 +147,25 @@ function isWorklistItem(value: unknown): value is ServiceWorklistItem {
 export const bookingServicesApi = {
     async worklist(
         token: string,
-        selectedDate: string,
-        status: ServiceWorklistFilter,
+        filters: {
+            date: string;
+            status: ServiceWorklistFilter;
+            cursor: string | null;
+            department: ServiceDepartmentFilter;
+            reference: string;
+        },
         signal: AbortSignal,
-        cursor?: string | null,
-        department?: ServiceDepartmentFilter,
     ) {
+        const { date, status, cursor, department, reference } = filters;
         const params = new URLSearchParams({
-            date: selectedDate,
+            date,
             status,
             ...(cursor ? { cursor } : {}),
             ...(department ? { department } : {}),
+            ...(reference ? { reference } : {}),
         });
         const data = await send(token, `/service-worklist?${params}`, signal);
-        if (!record(data) || data.date !== selectedDate)
+        if (!record(data) || data.date !== date)
             throw new StaffApiError(0, 'Could not read the service worklist.');
         const rows: unknown = data.items;
         if (

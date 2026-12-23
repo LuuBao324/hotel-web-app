@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onScopeDispose, reactive } from 'vue';
+import { computed, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { guestBookingApi, type GuestAccess } from '../../services/guest-booking-api';
 import GuestBookingPayments from '../../components/bookings/GuestBookingPayments.vue';
@@ -38,6 +38,24 @@ async function openAccountStay() {
 const availability = useGuestManagementAvailability();
 const state = reactive(emptyGuestBookingState());
 const session = createGuestBookingSession(guestBookingApi, state);
+const copyFeedback = ref('');
+watch(
+    () => state.booking?.id,
+    () => {
+        copyFeedback.value = '';
+    },
+);
+async function copyReference() {
+    const booking = state.booking;
+    if (!booking) return;
+    let feedback = 'Booking reference copied.';
+    try {
+        await navigator.clipboard.writeText(booking.reference);
+    } catch {
+        feedback = 'Could not copy. Select the booking reference to copy it manually.';
+    }
+    if (state.booking?.id === booking.id) copyFeedback.value = feedback;
+}
 const carriedReference: unknown = window.history.state?.bookingReference;
 const form = reactive({
     reference:
@@ -278,6 +296,12 @@ async function requestLink() {
                             >{{ bookingStatusLabel(state.booking.status) }}</span
                         >
                     </div>
+                    <button type="button" class="text-link min-h-11" @click="copyReference">
+                        Copy booking reference
+                    </button>
+                    <span v-if="copyFeedback" class="manage-small" role="status">
+                        {{ copyFeedback }}
+                    </span>
                     <h2 id="stay-title">{{ state.booking.room.name }}</h2>
                     <dl class="manage-facts">
                         <div>

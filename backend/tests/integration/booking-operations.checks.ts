@@ -663,7 +663,20 @@ export async function runBookingOperationsChecks(
                     [],
                 );
                 const pageUrl = `${worklistUrl}?date=${tomorrow}&status=OPEN&department=FOOD_AND_BEVERAGE`;
-                const firstPage = (await (await fetch(pageUrl, { headers })).json()).data;
+                assert.equal(
+                    (await fetch(pageUrl + '&reference=invalid', { headers })).status,
+                    422,
+                );
+                const lookupUrl =
+                    pageUrl +
+                    '&reference=' +
+                    encodeURIComponent(otherBooking.reference.toLowerCase());
+                const firstPage = (await (await fetch(lookupUrl, { headers })).json()).data;
+                assert.ok(
+                    firstPage.items.every(
+                        (item) => item.booking.reference === otherBooking.reference,
+                    ),
+                );
                 assert.equal(firstPage.date, tomorrow);
                 assert.ok(firstPage.items.every((item) => item.department === 'FOOD_AND_BEVERAGE'));
                 assert.deepEqual(
@@ -673,7 +686,7 @@ export async function runBookingOperationsChecks(
                 assert.equal(firstPage.nextCursor, ids[24]);
                 const nextPage = (
                     await (
-                        await fetch(`${pageUrl}&cursor=${firstPage.nextCursor}`, { headers })
+                        await fetch(`${lookupUrl}&cursor=${firstPage.nextCursor}`, { headers })
                     ).json()
                 ).data;
                 assert.deepEqual(
@@ -728,6 +741,12 @@ export async function runBookingOperationsChecks(
                 assert.equal(movedRow.status, 'SCHEDULED');
                 assert.equal(movedRow.unitPriceVnd, 200000);
                 assert.equal(movedRow.scheduleVersion, 2);
+                const secondBookingUrl = pageUrl + '&reference=' + f.booking.reference;
+                const filtered = (await (await fetch(secondBookingUrl, { headers })).json()).data;
+                assert.deepEqual(
+                    filtered.items.map((item) => item.id),
+                    [moveInput.requestId],
+                );
                 assert.deepEqual((await (await send(moveAction, change)).json()).data, movedRow);
                 const stale = await send(moveAction, { ...change, serviceDate: today });
                 assert.equal(stale.status, 409);
