@@ -5,6 +5,7 @@ export interface CalendarDay {
     pricePerNight: number | null;
     allotment: number | null;
     blocked: number | null;
+    maintenanceBlocked: number;
     stopSell: boolean | null;
     booked: number;
     available: number;
@@ -40,6 +41,7 @@ function day(value: unknown): value is CalendarDay {
         nullableInteger(value.pricePerNight) &&
         nullableInteger(value.allotment) &&
         nullableInteger(value.blocked) &&
+        integer(value.maintenanceBlocked) &&
         (value.stopSell === null || typeof value.stopSell === 'boolean') &&
         integer(value.booked) &&
         integer(value.available)

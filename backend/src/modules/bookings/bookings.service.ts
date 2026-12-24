@@ -9,7 +9,12 @@ import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { bookingInputSchema, idempotencyKeySchema, type BookingInput } from './bookings.schemas.js';
 import { bookingViewToken, hashBookingCredential } from './booking-view-token.js';
-import { activeBookingNights, inventoryTime } from './booking-inventory.js';
+import {
+    activeBookingNights,
+    inventoryNightKey,
+    inventoryTime,
+    maintenanceByNight,
+} from './booking-inventory.js';
 import { vnpayPaymentUrl, type VnpayConfig } from '../payments/vnpay.js';
 import { calculateRoomSubtotal } from './booking-pricing.js';
 import { enqueueBookingNotification } from '../notifications/enqueue-notification.js';
@@ -216,6 +221,7 @@ export function createBookingService(
                     },
                     _count: { _all: true },
                 });
+                const maintenance = await maintenanceByNight(tx, arrival, departure, typeIds);
                 const currentTime = { now: await inventoryTime(tx) };
                 if (input.checkIn < getPropertyDate(currentTime.now)) {
                     throw new HttpError(
@@ -225,10 +231,7 @@ export function createBookingService(
                     );
                 }
                 const allocated = new Map(
-                    allocations.map((day) => [
-                        `${day.roomTypeId}:${day.stayDate.getTime()}`,
-                        day._count._all,
-                    ]),
+                    allocations.map((day) => [inventoryNightKey(day), day._count._all]),
                 );
                 const availableUnits = selection.flatMap(({ roomTypeId, quantity }) => {
                     const type = typesById.get(roomTypeId);
@@ -243,8 +246,8 @@ export function createBookingService(
                                 day.stopSell ||
                                 day.allotment -
                                     day.blocked -
-                                    (allocated.get(`${roomTypeId}:${day.stayDate.getTime()}`) ??
-                                        0) <
+                                    (maintenance.get(inventoryNightKey(day)) ?? 0) -
+                                    (allocated.get(inventoryNightKey(day)) ?? 0) <
                                     quantity,
                         )
                     )

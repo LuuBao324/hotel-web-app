@@ -182,7 +182,8 @@ void load();
                                         <th scope="col">Night</th>
                                         <th scope="col">Rate / VND</th>
                                         <th scope="col">Total</th>
-                                        <th scope="col">Blocked</th>
+                                        <th scope="col">Manual blocks</th>
+                                        <th scope="col">Maintenance</th>
                                         <th scope="col">Booked</th>
                                         <th scope="col">Available</th>
                                         <th scope="col">Sales</th>
@@ -200,6 +201,7 @@ void load();
                                         </td>
                                         <td>{{ day.allotment ?? '—' }}</td>
                                         <td>{{ day.blocked ?? '—' }}</td>
+                                        <td>{{ day.maintenanceBlocked }}</td>
                                         <td>{{ day.booked }}</td>
                                         <td>{{ day.available }}</td>
                                         <td>
@@ -246,7 +248,7 @@ void load();
                                             step="1"
                                     /></label>
                                     <label
-                                        >Blocked rooms<input
+                                        >Manually blocked rooms<input
                                             v-model.number="form.blocked"
                                             type="number"
                                             required
@@ -260,8 +262,8 @@ void load();
                                     >
                                 </div>
                                 <p class="checkout-note">
-                                    Available = total − blocked − booked. Stop selling prevents new
-                                    bookings and keeps existing bookings.
+                                    Available = total − manual blocks − maintenance − booked.
+                                    Schedule maintenance in Room timeline.
                                 </p>
                                 <button class="button button-dark" type="submit">
                                     Apply to {{ calendar.days.length }} night(s)

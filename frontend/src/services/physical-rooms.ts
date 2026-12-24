@@ -118,6 +118,10 @@ async function request(
                 'This room number is already used, including inactive rooms. Refresh the directory to check it.',
             PHYSICAL_ROOM_CHANGED: 'This room changed. Refresh the directory before saving.',
             ROOM_INACTIVE: 'This action is only available for active rooms.',
+            MAINTENANCE_INVENTORY_CONFLICT:
+                'This block would leave too few rooms for existing bookings or payment holds. Review the sales calendar.',
+            ROOM_HAS_MAINTENANCE:
+                'Cancel the current or upcoming maintenance before changing this room type.',
             MAINTENANCE_OVERLAP: 'This room already has maintenance during those dates.',
             MAINTENANCE_START_PASSED: 'Choose today or a future start date.',
             MAINTENANCE_NOT_FOUND:

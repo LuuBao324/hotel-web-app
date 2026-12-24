@@ -98,6 +98,7 @@ model RoomType {
   bookings      Booking[]
   bookedRooms   BookingRoom[]
   physicalRooms PhysicalRoom[]
+  maintenanceBlocks RoomMaintenanceBlock[]
 
   @@map("room_types")
 }
@@ -132,6 +133,7 @@ model PhysicalRoom {
 model RoomMaintenanceBlock {
   id             String   @id @default(uuid()) @db.Uuid
   physicalRoomId Int      @map("physical_room_id")
+  roomTypeId     Int      @map("room_type_id")
   startDate      DateTime @map("start_date") @db.Date
   endDate        DateTime @map("end_date") @db.Date
   reason         String   @db.VarChar(200)
@@ -140,10 +142,12 @@ model RoomMaintenanceBlock {
   cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
   cancelledById  String?  @map("cancelled_by_id") @db.Uuid
   physicalRoom   PhysicalRoom @relation(fields: [physicalRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  roomType       RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   createdBy      StaffUser @relation("RoomMaintenanceCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   cancelledBy    StaffUser? @relation("RoomMaintenanceCanceller", fields: [cancelledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([physicalRoomId, startDate, endDate], map: "room_maintenance_room_dates_idx")
+  @@index([roomTypeId, startDate, endDate], map: "room_maintenance_type_dates_idx")
   @@map("room_maintenance_blocks")
 }
 

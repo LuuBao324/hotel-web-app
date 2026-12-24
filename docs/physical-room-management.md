@@ -48,8 +48,13 @@ before retrying. An in-house stay requires a move or checkout before staff can
 block an overlapping date. Rejection preserves the booking.
 
 Blocked rooms are excluded from assignment options. The API still checks
-the range under the room lock when saving from a stale screen. Update the
-sales calendar separately if maintenance reduces sellable capacity.
+the range under the room lock when saving from a stale screen. Each block
+subtracts one unit from its room type for each covered night. Staff see the
+deduction in the sales calendar under **Maintenance**. The manual block count
+stays separate. A block that would displace a confirmed reservation or active
+payment hold is rejected with HTTP 409 and code MAINTENANCE_INVENTORY_CONFLICT.
+Cancelling releases the remaining nights, including the current hotel night.
+Staff must cancel current or upcoming maintenance before changing the room type.
 
 ## HTTP contract
 

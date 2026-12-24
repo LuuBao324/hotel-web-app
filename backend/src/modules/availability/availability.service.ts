@@ -1,6 +1,11 @@
 import { prisma } from '../../config/database.js';
 import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
-import { activeBookingNights, inventoryTime } from '../bookings/booking-inventory.js';
+import {
+    activeBookingNights,
+    inventoryNightKey,
+    inventoryTime,
+    maintenanceByNight,
+} from '../bookings/booking-inventory.js';
 import type { AvailabilityQuery } from './availability.schemas.js';
 
 export async function searchAvailability(query: AvailabilityQuery) {
@@ -8,10 +13,10 @@ export async function searchAvailability(query: AvailabilityQuery) {
     const dateRange = { gte: toCalendarDate(query.checkIn), lt: toCalendarDate(query.checkOut) };
 
     // Nested reads use one consistent snapshot; searches do not acquire inventory holds.
-    const rooms = await prisma.$transaction(
+    const { rooms, maintenance } = await prisma.$transaction(
         async (transaction) => {
             const active = activeBookingNights(await inventoryTime(transaction));
-            return transaction.roomType.findMany({
+            const rooms = await transaction.roomType.findMany({
                 where: {
                     isPublished: true,
                     ...(query.rooms && query.rooms > 1 ? {} : { maxGuests: { gte: query.guests } }),
@@ -38,6 +43,13 @@ export async function searchAvailability(query: AvailabilityQuery) {
                     },
                 },
             });
+            const maintenance = await maintenanceByNight(
+                transaction,
+                dateRange.gte,
+                dateRange.lt,
+                rooms.map((room) => room.id),
+            );
+            return { rooms, maintenance };
         },
         { isolationLevel: 'RepeatableRead' },
     );
@@ -45,12 +57,18 @@ export async function searchAvailability(query: AvailabilityQuery) {
     const data = rooms.flatMap((room) => {
         if (room.inventoryDays.length !== nights.length || room.dailyRates.length !== nights.length)
             return [];
-        if (
-            room.inventoryDays.some(
-                (day) => day.stopSell || day.allotment - day.blocked - day._count.bookingNights < 1,
-            )
-        )
-            return [];
+        const remaining = room.inventoryDays.map((day) =>
+            day.stopSell
+                ? 0
+                : day.allotment -
+                  day.blocked -
+                  (maintenance.get(
+                      inventoryNightKey({ roomTypeId: room.id, stayDate: day.stayDate }),
+                  ) ?? 0) -
+                  day._count.bookingNights,
+        );
+        const availableRooms = Math.min(...remaining);
+        if (availableRooms < 1) return [];
 
         const nightlyRates = room.dailyRates.map((rate) => ({
             date: rate.stayDate.toISOString().slice(0, 10),
@@ -65,11 +83,7 @@ export async function searchAvailability(query: AvailabilityQuery) {
                     description: room.description,
                     maxGuests: room.maxGuests,
                 },
-                availableRooms: Math.min(
-                    ...room.inventoryDays.map(
-                        (day) => day.allotment - day.blocked - day._count.bookingNights,
-                    ),
-                ),
+                availableRooms,
                 nightlyRates,
                 roomSubtotal: nightlyRates.reduce((total, rate) => total + rate.pricePerNight, 0),
             },

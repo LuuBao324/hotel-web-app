@@ -63,7 +63,7 @@ export function createStaffBookingsService(database: PrismaClient) {
                         },
                     });
                     const [inventory] = await tx.$queryRaw<{ availableRooms: number }[]>`
-                    SELECT COALESCE(SUM(GREATEST(i.allotment - i.blocked - COALESCE(n.reserved, 0), 0)), 0)::integer AS "availableRooms"
+                    SELECT COALESCE(SUM(GREATEST(i.allotment - i.blocked - room_maintenance_count(i.room_type_id, i.stay_date) - COALESCE(n.reserved, 0), 0)), 0)::integer AS "availableRooms"
                     FROM room_inventory_days i
                     JOIN room_types r ON r.id = i.room_type_id AND r.is_published = true
                     JOIN room_daily_rates rates ON rates.room_type_id = i.room_type_id AND rates.stay_date = i.stay_date

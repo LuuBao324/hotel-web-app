@@ -12,6 +12,7 @@ const calendar = {
             pricePerNight: null,
             allotment: null,
             blocked: null,
+            maintenanceBlocked: 0,
             stopSell: null,
             booked: 0,
             available: 0,

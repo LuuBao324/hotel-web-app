@@ -5,7 +5,7 @@ import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import { agreementSnapshotSchema, ensureCurrentAgreement } from './booking-agreements.js';
 import { changeReceiptSchema, type BookingChange } from './booking-changes.schemas.js';
-import { activeBookingNights } from './booking-inventory.js';
+import { activeBookingNights, inventoryNightKey, maintenanceByNight } from './booking-inventory.js';
 import { bookingPolicy } from './booking-policy.js';
 
 function conflict(code: string, message: string): never {
@@ -78,6 +78,7 @@ async function evaluate(
         },
         _count: { _all: true },
     });
+    const maintenance = await maintenanceByNight(tx, range.gte, range.lt, [type.id]);
     const counts = new Map(
         used.map((row) => [row.stayDate.toISOString().slice(0, 10), row._count._all]),
     );
@@ -88,7 +89,11 @@ async function evaluate(
             (day, index) =>
                 day.stayDate.toISOString().slice(0, 10) !== days[index] ||
                 day.stopSell ||
-                day.allotment - day.blocked - (counts.get(days[index]) ?? 0) < 1,
+                day.allotment -
+                    day.blocked -
+                    (maintenance.get(inventoryNightKey(day)) ?? 0) -
+                    (counts.get(days[index]) ?? 0) <
+                    1,
         )
     )
         conflict('ROOM_UNAVAILABLE', 'The changed stay is unavailable for at least one night.');

@@ -152,8 +152,9 @@ onScopeDispose(() => controller.abort());
         <main id="main-content" class="staff-catalogue page-width">
             <h1>Room timeline</h1>
             <p>
-                View assignments and maintenance by night. Manage room-type availability in the
-                sales calendar.
+                Maintenance reduces the room type’s sellable stock for each blocked night.
+                Cancelling the block reopens the remaining nights for sale, subject to other
+                inventory limits.
             </p>
             <form class="timeline-tools" @submit.prevent="load(start)">
                 <label for="timeline-start">Week starting</label>

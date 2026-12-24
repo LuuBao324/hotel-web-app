@@ -2,7 +2,12 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getPropertyDate, getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
-import { activeBookingNights, inventoryTime } from '../bookings/booking-inventory.js';
+import {
+    activeBookingNights,
+    inventoryNightKey,
+    inventoryTime,
+    maintenanceByNight,
+} from '../bookings/booking-inventory.js';
 import type { CalendarRange, CalendarUpdate } from './staff-calendar.schemas.js';
 
 async function readCalendar(tx: Prisma.TransactionClient, id: number, range: CalendarRange) {
@@ -18,6 +23,12 @@ async function readCalendar(tx: Prisma.TransactionClient, id: number, range: Cal
     };
     const inventory = await tx.roomInventoryDay.findMany({ where });
     const rates = await tx.roomDailyRate.findMany({ where });
+    const maintenance = await tx.$queryRaw<{ date: string; blocked: number }[]>`
+        SELECT (${where.stayDate.gte}::date + day_offset)::text AS date,
+            room_maintenance_count(${id}::integer, ${where.stayDate.gte}::date + day_offset) AS blocked
+        FROM generate_series(0, ${where.stayDate.lt}::date - ${where.stayDate.gte}::date - 1) AS day_offset
+    `;
+    const maintenanceCounts = new Map(maintenance.map((day) => [day.date, day.blocked]));
     const allocations = await tx.bookingNight.groupBy({
         by: ['stayDate'],
         where: { ...where, ...activeBookingNights(await inventoryTime(tx)) },
@@ -32,8 +43,10 @@ async function readCalendar(tx: Prisma.TransactionClient, id: number, range: Cal
             const rate = rates.find((row) => row.stayDate.getTime() === time);
             const booked =
                 allocations.find((row) => row.stayDate.getTime() === time)?._count._all ?? 0;
+            const maintenanceBlocked = maintenanceCounts.get(date) ?? 0;
             return {
                 date,
+                maintenanceBlocked,
                 allotment: day?.allotment ?? null,
                 blocked: day?.blocked ?? null,
                 stopSell: day?.stopSell ?? null,
@@ -43,7 +56,7 @@ async function readCalendar(tx: Prisma.TransactionClient, id: number, range: Cal
                     day && rate
                         ? day.stopSell
                             ? 0
-                            : Math.max(0, day.allotment - day.blocked - booked)
+                            : Math.max(0, day.allotment - day.blocked - maintenanceBlocked - booked)
                         : 0,
             };
         }),
@@ -105,8 +118,19 @@ export function createStaffCalendarService(database: PrismaClient) {
                         },
                         _count: { _all: true },
                     });
+                    const maintenance = await maintenanceByNight(tx, start, end, [id]);
                     if (
-                        allocations.some((day) => day._count._all > input.allotment - input.blocked)
+                        allocations.some(
+                            (day) =>
+                                day._count._all +
+                                    (maintenance.get(
+                                        inventoryNightKey({
+                                            roomTypeId: id,
+                                            stayDate: day.stayDate,
+                                        }),
+                                    ) ?? 0) >
+                                input.allotment - input.blocked,
+                        )
                     )
                         throw new HttpError(
                             409,

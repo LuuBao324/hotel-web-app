@@ -7,6 +7,12 @@ import {
     toCalendarDate,
 } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
+import {
+    activeBookingNights,
+    inventoryNightKey,
+    inventoryTime,
+    maintenanceByNight,
+} from '../bookings/booking-inventory.js';
 import type {
     PhysicalRoomHousekeeping,
     PhysicalRoomInput,
@@ -76,9 +82,58 @@ async function requireType(tx: Prisma.TransactionClient, id: number) {
 }
 
 async function lockPhysicalRoom(tx: Prisma.TransactionClient, id: number) {
-    const [room] = await tx.$queryRaw<{ active: boolean }[]>`
-        SELECT is_active AS active FROM physical_rooms WHERE id = ${id} FOR UPDATE`;
+    const [room] = await tx.$queryRaw<{ active: boolean; roomTypeId: number }[]>`
+        SELECT is_active AS active, room_type_id AS "roomTypeId"
+        FROM physical_rooms WHERE id = ${id} FOR UPDATE`;
     return room ?? missing();
+}
+
+async function lockMaintenanceNights(
+    tx: Prisma.TransactionClient,
+    roomTypeId: number,
+    startDate: Date,
+    endDate: Date,
+) {
+    await tx.$queryRaw`
+        SELECT stay_date FROM room_inventory_days
+        WHERE room_type_id = ${roomTypeId} AND stay_date >= ${startDate}::date AND stay_date < ${endDate}::date
+        ORDER BY stay_date FOR UPDATE`;
+}
+
+async function assertMaintenanceCapacity(
+    tx: Prisma.TransactionClient,
+    roomTypeId: number,
+    startDate: Date,
+    endDate: Date,
+) {
+    const where = { roomTypeId, stayDate: { gte: startDate, lt: endDate } };
+    const allocations = await tx.bookingNight.groupBy({
+        by: ['stayDate'],
+        where: { ...where, ...activeBookingNights(await inventoryTime(tx)) },
+        _count: { _all: true },
+    });
+    if (!allocations.length) return;
+    const booked = new Map(
+        allocations.map((night) => [night.stayDate.getTime(), night._count._all]),
+    );
+    const inventory = await tx.roomInventoryDay.findMany({ where, orderBy: { stayDate: 'asc' } });
+    const maintenance = await maintenanceByNight(tx, startDate, endDate, [roomTypeId]);
+    const conflict = inventory.find((night) => {
+        const used = booked.get(night.stayDate.getTime()) ?? 0;
+        return (
+            used > 0 &&
+            used + 1 + (maintenance.get(inventoryNightKey(night)) ?? 0) >
+                night.allotment - night.blocked
+        );
+    });
+    if (conflict)
+        throw new HttpError(
+            409,
+            'MAINTENANCE_INVENTORY_CONFLICT',
+            'Existing bookings or payment holds need the available rooms on ' +
+                conflict.stayDate.toISOString().slice(0, 10) +
+                '.',
+        );
 }
 
 const conflictBooking = { reference: true, checkIn: true, checkOut: true } as const;
@@ -178,14 +233,30 @@ export function createPhysicalRoomsService(database: PrismaClient) {
         async scheduleMaintenance(id: number, input: RoomMaintenanceInput, staffId: string) {
             return database.$transaction(async (tx) => {
                 await authorize(tx, staffId, false);
-                // Room assignments use the same lock before checking or writing their dates.
+                const current = await tx.physicalRoom.findUnique({
+                    where: { id },
+                    select: { roomTypeId: true },
+                });
+                if (!current) missing();
+                const { roomTypeId } = current;
+                // Use the same lock order as assignment and checkout: type, physical room, inventory nights.
+                await tx.$queryRaw`SELECT id FROM room_types WHERE id = ${roomTypeId} FOR SHARE`;
                 const room = await lockPhysicalRoom(tx, id);
+                if (room.roomTypeId !== roomTypeId)
+                    throw new HttpError(
+                        409,
+                        'PHYSICAL_ROOM_CHANGED',
+                        'The room type changed. Refresh the timeline.',
+                    );
                 if (!room.active)
                     throw new HttpError(
                         409,
                         'ROOM_INACTIVE',
                         'Only active rooms can be scheduled.',
                     );
+                const startDate = toCalendarDate(input.startDate);
+                const endDate = toCalendarDate(input.endDate);
+                await lockMaintenanceNights(tx, roomTypeId, startDate, endDate);
                 const [clock] = await tx.$queryRaw<{ today: string }[]>`
                     SELECT (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today`;
                 if (input.startDate < clock.today)
@@ -195,8 +266,6 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                         'Choose today or a future start date.',
                     );
 
-                const startDate = toCalendarDate(input.startDate);
-                const endDate = toCalendarDate(input.endDate);
                 const existing = await tx.roomMaintenanceBlock.findFirst({
                     where: { physicalRoomId: id, ...activeMaintenance(startDate, endDate) },
                     select: { id: true },
@@ -251,10 +320,12 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                     );
                 }
 
+                await assertMaintenanceCapacity(tx, roomTypeId, startDate, endDate);
                 return maintenanceView(
                     await tx.roomMaintenanceBlock.create({
                         data: {
                             physicalRoomId: id,
+                            roomTypeId,
                             startDate,
                             endDate,
                             reason: input.reason,
@@ -268,10 +339,9 @@ export function createPhysicalRoomsService(database: PrismaClient) {
         async cancelMaintenance(id: number, blockId: string, staffId: string) {
             return database.$transaction(async (tx) => {
                 await authorize(tx, staffId, false);
-                await lockPhysicalRoom(tx, id);
                 const block = await tx.roomMaintenanceBlock.findFirst({
                     where: { id: blockId, physicalRoomId: id },
-                    select: { cancelledAt: true },
+                    select: { roomTypeId: true, startDate: true, endDate: true },
                 });
                 if (!block)
                     throw new HttpError(
@@ -279,11 +349,13 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                         'MAINTENANCE_NOT_FOUND',
                         'The maintenance block could not be found.',
                     );
-                if (!block.cancelledAt)
-                    await tx.roomMaintenanceBlock.update({
-                        where: { id: blockId },
-                        data: { cancelledAt: new Date(), cancelledById: staffId },
-                    });
+                await tx.$queryRaw`SELECT id FROM room_types WHERE id = ${block.roomTypeId} FOR SHARE`;
+                await lockPhysicalRoom(tx, id);
+                await lockMaintenanceNights(tx, block.roomTypeId, block.startDate, block.endDate);
+                await tx.roomMaintenanceBlock.updateMany({
+                    where: { id: blockId, cancelledAt: null },
+                    data: { cancelledAt: await inventoryTime(tx), cancelledById: staffId },
+                });
                 return { id: blockId };
             });
         },
@@ -342,6 +414,26 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                                 'Move or remove active booking assignments before inactivating or changing this room type.',
                             );
                         }
+                        if (
+                            input.roomTypeId !== current.roomTypeId &&
+                            (await tx.roomMaintenanceBlock.findFirst({
+                                where: {
+                                    physicalRoomId: id,
+                                    cancelledAt: null,
+                                    endDate: {
+                                        gt: toCalendarDate(
+                                            getPropertyDate(await inventoryTime(tx)),
+                                        ),
+                                    },
+                                },
+                                select: { id: true },
+                            }))
+                        )
+                            throw new HttpError(
+                                409,
+                                'ROOM_HAS_MAINTENANCE',
+                                'Cancel upcoming or current maintenance before changing this room type.',
+                            );
                         await requireType(tx, input.roomTypeId);
                         const { expectedVersion, ...changes } = input;
                         // A conditional update serializes competing saves without silently overwriting one.

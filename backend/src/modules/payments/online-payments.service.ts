@@ -357,7 +357,7 @@ export function createOnlinePaymentsService(
                             SELECT NOT EXISTS (
                                 SELECT 1 FROM held
                                 JOIN room_inventory_days i USING (room_type_id, stay_date)
-                                WHERE i.allotment - i.blocked < held.quantity + (
+                                WHERE i.allotment - i.blocked - room_maintenance_count(i.room_type_id, i.stay_date) < held.quantity + (
                                     SELECT count(*) FROM booking_nights n
                                     JOIN bookings b ON b.id = n.booking_id
                                     WHERE n.room_type_id = held.room_type_id

@@ -1,10 +1,12 @@
 # Delivery Roadmap
 
+**Maintenance and sales inventory — implemented and verified on PostgreSQL.** The sales calendar shows maintenance separately from manual blocks. Scheduling reduces sellable stock for the covered hotel nights. Cancellation reopens the remaining nights once. Integration checks cover nightly availability, a mixed three-room checkout and a concurrent inventory conflict.
+
 **Room maintenance — implemented and verified on PostgreSQL.** Staff schedule
 and cancel dated blocks in Room timeline. Overlap with an assigned booking
 returns its reference and room position. Tests cover access, date boundaries,
 concurrent assignment, cancellation and the second room in a group reservation.
-The sales calendar continues to manage room-type inventory.
+The sales calendar displays the automatic maintenance deduction.
 
 **Room housekeeping status — implemented and verified locally.** ADMIN and RECEPTIONIST can record Dirty, Cleaning or Ready for active physical rooms. The migration gives existing rooms a Not checked status. PostgreSQL HTTP tests covered authorization, stale versions, simultaneous edits and inactive rooms. Chrome verified the receptionist flow at 390px. Checkout now marks the departed room Dirty, including when rooms in a group depart separately. PostgreSQL integration checks covered checkout, unchanged rooms in a group, no-show and receipt replay after a room is cleaned. Check-in requires Ready for each assigned physical room. Dated maintenance is managed in Room timeline.
 
@@ -42,7 +44,7 @@ The sales calendar continues to manage room-type inventory.
 
 **Unassigned arrivals — implemented and verified locally.** Staff Overview opens Reservations for its selected day with the room-assignment filter applied. The API finds active reservations with at least one confirmed room lacking a physical assignment, including partially assigned group bookings. The same filter applies to pagination and CSV. PostgreSQL HTTP checks covered staff authorization, invalid filter values, partial assignment, completion and checkout. Chrome fixtures covered the Overview link, the date range, the active filter and containment at a 390px viewport. API documentation, frontend build and tests, and changed-file formatting passed.
 
-**Room timeline — implemented and verified locally.** ADMIN and RECEPTIONIST can page through a seven-night physical room assignment table and follow an assigned night to its filtered reservation. The endpoint reads unreleased room-night allocations and omits guest contacts. HTTP/PostgreSQL checks covered authentication, invalid dates, the exclusive departure night and release after unassignment. Chrome fixture checks covered week navigation, pagination, the reservation link and contained scrolling at a 390px viewport. The timeline shows physical assignments and maintenance. The sales calendar manages room-type availability.
+**Room timeline — implemented and verified locally.** ADMIN and RECEPTIONIST can page through a seven-night physical room assignment table and follow an assigned night to its filtered reservation. The endpoint reads unreleased room-night allocations and omits guest contacts. HTTP/PostgreSQL checks covered authentication, invalid dates, the exclusive departure night and release after unassignment. Chrome fixture checks covered week navigation, pagination, the reservation link and contained scrolling at a 390px viewport. The timeline shows physical assignments and maintenance. Maintenance feeds room-type availability.
 
 **Filtered reservation CSV — implemented and verified locally.** Staff can download reference, arrival, departure, room, party size, status and total from all pages matching the applied filters. The browser downloaded a two-page fixture while the list displayed only the first page. Tests covered pagination, duplicate rows, permission loss and CSV escaping. Occupancy and finance reports remain planned.
 

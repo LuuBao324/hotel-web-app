@@ -201,7 +201,7 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 ### staff-calendar
 
-Route: `/staff/room-types/:id/calendar`. Source: [StaffCalendarView.vue](../frontend/src/views/admin/StaffCalendarView.vue).
+Route: `/staff/room-types/:id/calendar`. Source: [StaffCalendarView.vue](../frontend/src/views/admin/StaffCalendarView.vue). Calendar days return `maintenanceBlocked` as a separate count. Staff edit `blocked` for manual blocks.
 
 | Feature                                           | Stories | Backend operations or local behavior  |
 | ------------------------------------------------- | ------- | ------------------------------------- |
@@ -220,7 +220,7 @@ Route `/staff/room-timeline`. See [StaffRoomTimelineView.vue](../frontend/src/vi
 | Schedule a maintenance block                     | US-17   | `scheduleRoomMaintenance` |
 | Cancel a maintenance block                       | US-17   | `cancelRoomMaintenance`   |
 
-Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. An assignment links to Reservations with the booking reference and arrival range applied. A maintenance conflict links to the same filter and identifies the booked room position.
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. An assignment links to Reservations with the booking reference and arrival range applied. A maintenance assignment conflict links to the same filter and identifies the booked room position. A block that would displace booked stock or an unexpired hold returns 409 MAINTENANCE_INVENTORY_CONFLICT. Creating a block reduces sales by one unit for each covered night. Cancelling returns the current and remaining nights to sale subject to other inventory limits.
 
 Both maintenance actions require staff Bearer access (ADMIN or RECEPTIONIST),
 the web Origin and JSON. Paths are relative to `/api/v1`.

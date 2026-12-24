@@ -171,6 +171,140 @@ export async function runBookingOperationsChecks(
     }
     try {
         await context.test(
+            'maintenance deducts only its nights and makes mixed checkout atomic',
+            async () => {
+                const checkIn = addCalendarDays(today, 6);
+                const middle = addCalendarDays(checkIn, 1);
+                const checkOut = addCalendarDays(checkIn, 2);
+                const first = await fixture(checkIn, checkOut);
+                const otherType = await fixture(checkIn, checkOut);
+                await db.roomInventoryDay.updateMany({
+                    where: { roomTypeId: first.type.id },
+                    data: { allotment: 4, blocked: 1 },
+                });
+                async function available(id: number, from: string, to: string) {
+                    const query = new URLSearchParams({ checkIn: from, checkOut: to, guests: '1' });
+                    const result = await fetch(baseUrl + '/api/v1/availability?' + query);
+                    assert.equal(result.status, 200);
+                    const { data } = await result.json();
+                    return (
+                        data.find((entry: { roomType: { id: number } }) => entry.roomType.id === id)
+                            ?.availableRooms ?? 0
+                    );
+                }
+                assert.equal(await available(first.type.id, checkIn, checkOut), 2);
+                const input = { startDate: middle, endDate: checkOut, reason: 'Fictional repair.' };
+                const scheduled = await maintenance(first.room.id, input);
+                assert.equal(scheduled.status, 201);
+                const { data: block } = await scheduled.json();
+                assert.equal(await available(first.type.id, checkIn, middle), 2);
+                assert.equal(await available(first.type.id, middle, checkOut), 1);
+                assert.equal(await available(otherType.type.id, middle, checkOut), 1);
+
+                const calendar = await fetch(
+                    baseUrl +
+                        '/api/v1/staff/room-types/' +
+                        first.type.id +
+                        '/calendar?' +
+                        new URLSearchParams({ start: checkIn, end: checkOut }),
+                    { headers: { Authorization: 'Bearer ' + token } },
+                );
+                assert.equal(calendar.status, 200);
+                assert.deepEqual(
+                    (await calendar.json()).data.days.map(
+                        (day: {
+                            blocked: number;
+                            maintenanceBlocked: number;
+                            available: number;
+                        }) => [day.blocked, day.maintenanceBlocked, day.available],
+                    ),
+                    [
+                        [1, 0, 2],
+                        [1, 1, 1],
+                    ],
+                );
+                const { data: policy } = await (
+                    await fetch(baseUrl + '/api/v1/bookings/policy?checkIn=' + checkIn)
+                ).json();
+                const submit = () =>
+                    fetch(baseUrl + '/api/v1/bookings', {
+                        method: 'POST',
+                        headers: {
+                            Origin: 'http://127.0.0.1:5173',
+                            'Content-Type': 'application/json',
+                            'Idempotency-Key': randomUUID(),
+                        },
+                        body: JSON.stringify({
+                            checkIn,
+                            checkOut,
+                            guests: 3,
+                            paymentChoice: 'HOTEL',
+                            rooms: [
+                                { roomTypeId: first.type.id, quantity: 2 },
+                                { roomTypeId: otherType.type.id, quantity: 1 },
+                            ],
+                            guest: {
+                                name: 'Fictional Mixed Booking',
+                                email: 'maintenance-booking@example.test',
+                                phone: '+84000000000',
+                            },
+                            reviewedTotalVnd: '6000000',
+                            reviewedPolicyVersion: policy.version,
+                        }),
+                    });
+                const rejected = await submit();
+                assert.equal(rejected.status, 409);
+                assert.equal((await rejected.json()).code, 'ROOM_UNAVAILABLE');
+                assert.equal(
+                    await db.booking.count({
+                        where: { guestEmail: 'maintenance-booking@example.test' },
+                    }),
+                    0,
+                );
+                assert.equal(await available(otherType.type.id, checkIn, checkOut), 1);
+
+                const cancelPath = '/' + block.id + '/cancel';
+                assert.equal((await maintenance(first.room.id, {}, cancelPath)).status, 200);
+                assert.equal((await maintenance(first.room.id, {}, cancelPath)).status, 200);
+                assert.equal(await available(first.type.id, checkIn, checkOut), 2);
+
+                const [group, competingBlock] = await Promise.all([
+                    submit(),
+                    maintenance(first.room.id, input),
+                ]);
+                assert.equal(
+                    Number(group.status === 201) + Number(competingBlock.status === 201),
+                    1,
+                );
+                if (group.status !== 201) {
+                    assert.equal(group.status, 409);
+                    assert.equal((await group.json()).code, 'ROOM_UNAVAILABLE');
+                    const { data: replacement } = await competingBlock.json();
+                    assert.equal(
+                        (await maintenance(first.room.id, {}, '/' + replacement.id + '/cancel'))
+                            .status,
+                        200,
+                    );
+                    assert.equal((await submit()).status, 201);
+                } else {
+                    assert.equal(competingBlock.status, 409);
+                    assert.equal(
+                        (await competingBlock.json()).code,
+                        'MAINTENANCE_INVENTORY_CONFLICT',
+                    );
+                }
+                const saved = await db.booking.findFirstOrThrow({
+                    where: { guestEmail: 'maintenance-booking@example.test' },
+                    include: { rooms: true, nights: true },
+                });
+                assert.equal(saved.rooms.length, 3);
+                assert.equal(saved.nights.length, 6);
+                const conflict = await maintenance(first.room.id, input);
+                assert.equal(conflict.status, 409);
+                assert.equal((await conflict.json()).code, 'MAINTENANCE_INVENTORY_CONFLICT');
+            },
+        );
+        await context.test(
             'maintenance conflicts are serialized with single-room assignment',
             async () => {
                 const { booking, room, dates } = await fixture();
@@ -262,6 +396,10 @@ export async function runBookingOperationsChecks(
             'staff operate each room independently and close the order after the final departure',
             async () => {
                 const { booking, room, type, dates } = await fixture();
+                await db.roomInventoryDay.updateMany({
+                    where: { roomTypeId: type.id },
+                    data: { allotment: 3 },
+                });
                 const queue = `${baseUrl}/api/v1/staff/bookings?arrivalFrom=${today}&arrivalTo=${addCalendarDays(today, 1)}&reference=${booking.reference}`;
                 const headers = { Authorization: `Bearer ${receptionToken}` };
                 async function expectInQueue(expected: boolean) {

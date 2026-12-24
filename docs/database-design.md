@@ -51,6 +51,7 @@ erDiagram
     room_maintenance_blocks {
         uuid id PK
         int physical_room_id FK
+        int room_type_id FK
         date start_date
         date end_date
         string reason
@@ -234,6 +235,7 @@ erDiagram
     room_types ||--o{ physical_rooms : classifies
     physical_rooms o|--o{ bookings : assigned_to
     physical_rooms ||--o{ room_maintenance_blocks : blocks
+    room_types ||--o{ room_maintenance_blocks : deducts
     staff_users ||--o{ room_maintenance_blocks : schedules
     staff_users o|--o{ room_maintenance_blocks : cancels
     physical_rooms ||--o{ booking_room_nights : allocates

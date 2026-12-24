@@ -2663,7 +2663,7 @@
                 "operationId": "scheduleRoomMaintenance",
                 "tags": ["Physical rooms"],
                 "summary": "Block one physical room for maintenance",
-                "description": "Use hotel dates. An overlap with an active maintenance block returns MAINTENANCE_OVERLAP. An existing booking assignment or current occupant returns MAINTENANCE_BOOKING_CONFLICT and fieldErrors with the reference, roomPosition, checkIn and checkOut. Move or unassign the booked room before retrying. Sales allotment is managed separately.",
+                "description": "Use hotel dates. An overlap with an active maintenance block returns MAINTENANCE_OVERLAP. An existing booking assignment or current occupant returns MAINTENANCE_BOOKING_CONFLICT and fieldErrors with the reference, roomPosition, checkIn and checkOut. Move or unassign the booked room before retrying. Each block subtracts one sellable unit per covered night. A block that would displace active reservations or payment holds returns 409 MAINTENANCE_INVENTORY_CONFLICT.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -2768,7 +2768,7 @@
                 "operationId": "cancelRoomMaintenance",
                 "tags": ["Physical rooms"],
                 "summary": "Cancel a physical-room maintenance block",
-                "description": "Release the physical-room block and retain the audit record. Repeating cancellation returns the same block ID.",
+                "description": "Release the block and restore room-type sellable capacity from the current hotel night onward. Repeating cancellation returns the same block ID.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -9920,7 +9920,7 @@
                     "stopSell"
                 ],
                 "additionalProperties": false,
-                "description": "1–31 nights; end exclusive. blocked <= allotment. Cannot reduce sellable capacity below active accepted allocations or edit past hotel nights. expectedVersion is the room-type version."
+                "description": "1–31 nights; end exclusive. blocked <= allotment. Cannot reduce sellable capacity below active allocations after subtracting maintenance or edit past hotel nights. expectedVersion is the room-type version."
             },
             "Calendar": {
                 "type": "object",
@@ -10008,6 +10008,11 @@
                                         }
                                     ]
                                 },
+                                "maintenanceBlocked": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Sellable rooms deducted for physical maintenance on this night."
+                                },
                                 "booked": {
                                     "type": "integer",
                                     "minimum": 0
@@ -10023,6 +10028,7 @@
                                 "blocked",
                                 "stopSell",
                                 "pricePerNight",
+                                "maintenanceBlocked",
                                 "booked",
                                 "available"
                             ],
