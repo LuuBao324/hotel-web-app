@@ -44,6 +44,7 @@ export async function runBookingOperationsChecks(
     const service = createBookingOperationsService(db);
     const otherDb = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: 3 }) });
     const other = createBookingOperationsService(otherDb);
+    const directory = createPhysicalRoomsService(db);
     const [clock] = await db.$queryRaw<
         { today: string }[]
     >`SELECT (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today`;
@@ -64,6 +65,7 @@ export async function runBookingOperationsChecks(
                 number: randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase(),
                 floor: 1,
                 roomTypeId: type.id,
+                housekeepingStatus: 'READY',
             },
         });
         const dates = getStayDates(arrival, departure);
@@ -227,11 +229,28 @@ export async function runBookingOperationsChecks(
                 assert.equal((await operate(2, 'ASSIGN_ROOM', 2, second.id)).status, 200);
                 await expectInQueue(false);
                 const arrival = { ...input('CHECK_IN', 3), roomPosition: 2 };
-                const arrived = await request(booking.id, arrival);
+                const blocked = await request(booking.id, arrival, receptionToken);
+                assert.equal(blocked.status, 409);
+                assert.equal((await blocked.json()).code, 'ROOM_NOT_READY');
+                const beforeArrival = await db.booking.findUniqueOrThrow({
+                    where: { id: booking.id },
+                });
+                assert.equal(beforeArrival.status, 'CONFIRMED');
+                assert.equal(beforeArrival.version, 3);
+
+                await directory.updateHousekeeping(
+                    second.id,
+                    { status: 'READY', expectedVersion: second.version },
+                    receptionist.id,
+                );
+                const arrived = await request(booking.id, arrival, receptionToken);
                 assert.equal(arrived.status, 200);
                 const receipt = await arrived.json();
                 assert.equal(receipt.data.roomPosition, 2);
-                assert.deepEqual(await (await request(booking.id, arrival)).json(), receipt);
+                assert.deepEqual(
+                    await (await request(booking.id, arrival, receptionToken)).json(),
+                    receipt,
+                );
                 const units = () =>
                     db.bookingRoom.findMany({
                         where: { bookingId: booking.id },
@@ -274,7 +293,23 @@ export async function runBookingOperationsChecks(
                     }),
                     0,
                 );
-                assert.equal((await operate(1, 'CHECK_IN', 5)).status, 200);
+                const cleaning = await directory.updateHousekeeping(
+                    room.id,
+                    { status: 'CLEANING', expectedVersion: room.version },
+                    receptionist.id,
+                );
+                const firstArrival = { ...input('CHECK_IN', 5), roomPosition: 1 };
+                const firstBlocked = await request(booking.id, firstArrival, receptionToken);
+                assert.equal(firstBlocked.status, 409);
+                assert.equal((await firstBlocked.json()).code, 'ROOM_NOT_READY');
+                assert.equal((await parent()).version, 5);
+                assert.equal((await units())[0].status, 'CONFIRMED');
+                await directory.updateHousekeeping(
+                    room.id,
+                    { status: 'READY', expectedVersion: cleaning.version },
+                    receptionist.id,
+                );
+                assert.equal((await request(booking.id, firstArrival, receptionToken)).status, 200);
                 assert.equal((await operate(1, 'CHECK_OUT', 6)).status, 200);
                 assert.equal(
                     (await db.physicalRoom.findUniqueOrThrow({ where: { id: room.id } }))
@@ -943,7 +978,6 @@ export async function runBookingOperationsChecks(
             async () => {
                 const f = await fixture();
                 await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
-                const directory = createPhysicalRoomsService(db);
                 await assert.rejects(
                     directory.update(
                         f.room.id,
@@ -969,18 +1003,32 @@ export async function runBookingOperationsChecks(
             },
         );
         await context.test(
-            'check-in requires a room and hotel dates; in-house moves preserve history and cannot remove the room',
+            'check-in requires a Ready room and valid hotel dates; in-house moves preserve history',
             async () => {
                 const f = await fixture();
                 await assert.rejects(service.apply(f.booking.id, input('CHECK_IN'), admin.id), {
                     code: 'ROOM_REQUIRED',
                 });
                 await service.apply(f.booking.id, input('ASSIGN_ROOM', 1, f.room.id), admin.id);
-                const checkedIn = await service.apply(
-                    f.booking.id,
-                    input('CHECK_IN', 2),
+                const notReady = await directory.updateHousekeeping(
+                    f.room.id,
+                    { status: 'DIRTY', expectedVersion: f.room.version },
                     receptionist.id,
                 );
+                const arrival = input('CHECK_IN', 2);
+                const blocked = await request(f.booking.id, arrival, receptionToken);
+                assert.equal(blocked.status, 409);
+                assert.equal((await blocked.json()).code, 'ROOM_NOT_READY');
+                const pending = await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } });
+                assert.equal(pending.status, 'CONFIRMED');
+                assert.equal(pending.version, 2);
+                assert.equal(pending.checkedInAt, null);
+                await directory.updateHousekeeping(
+                    f.room.id,
+                    { status: 'READY', expectedVersion: notReady.version },
+                    receptionist.id,
+                );
+                const checkedIn = await service.apply(f.booking.id, arrival, receptionist.id);
                 assert.equal(checkedIn.status, 'CHECKED_IN');
                 await assert.rejects(
                     service.apply(f.booking.id, input('UNASSIGN_ROOM', 3), admin.id),

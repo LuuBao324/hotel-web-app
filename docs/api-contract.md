@@ -369,7 +369,7 @@ reflect a snapshot up to 10 seconds old. The API still returns HTTP
 | -------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
 | Assign/change/move physical room | ASSIGN_ROOM   | Matching active room, all remaining nights and current occupancy; physical-room ID required |
 | Remove assignment                | UNASSIGN_ROOM | Confirmed only; preserves room-type sales inventory; room ID must be omitted                |
-| Check in guest                   | CHECK_IN      | Confirmed, assigned room, all-night allocation and valid hotel day                          |
+| Check in guest                   | CHECK_IN      | Confirmed, assigned room marked Ready, all-night allocation and valid hotel day             |
 | Check out guest                  | CHECK_OUT     | In-house only; releases room/unused nights and preserves accepted charge                    |
 | Mark as no-show                  | NO_SHOW       | Confirmed after arrival day ends; release capacity once; terminal outcome                   |
 
@@ -396,7 +396,7 @@ Public access-request, exchange, guest-management and guest-chat throttles are d
 
 ## 6 Internal work and future work
 
-Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. Guest identity, VNPAY IPN, recorded collections/refunds and the read-only assistant are mapped in this contract. Housekeeping and media upload remain planned. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
+Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. Guest identity, VNPAY IPN, recorded collections/refunds and the read-only assistant are mapped in this contract. Scheduled maintenance and media upload remain planned. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
 
 ## 7 Maintenance contract
 
@@ -468,6 +468,6 @@ My reservations uses a one-day HttpOnly session. Checkout requires the configure
 
 ### Phase 2 group checkout
 
-The existing booking creation endpoint accepts either a single roomTypeId or a rooms array of room type IDs and quantities. The total quantity is limited to four. All nights use the same dates. Repeat equivalent mixed selections with the same Idempotency-Key to receive the original receipt. A successful order stores per-unit prices and one confirmation intent. Group cancellation releases all nights together. For a multi-room reservation, staff detail returns an ordered rooms array. Fetch physical room options with the roomPosition query and include the same roomPosition in assignment, unassignment, check-in and checkout requests. Operation receipts report that room’s status and the new order version. Staff can reuse the operation ID with the same input to retrieve its original receipt. The first check-in starts the reservation and the last checkout closes it. Each checkout marks its assigned room Dirty. Exact retries preserve any newer housekeeping status. Date changes and no-show actions currently apply to single-room bookings.
+The existing booking creation endpoint accepts either a single roomTypeId or a rooms array of room type IDs and quantities. The total quantity is limited to four. All nights use the same dates. Repeat equivalent mixed selections with the same Idempotency-Key to receive the original receipt. A successful order stores per-unit prices and one confirmation intent. Group cancellation releases all nights together. For a multi-room reservation, staff detail returns an ordered rooms array. Fetch physical room options with the roomPosition query and include the same roomPosition in assignment, unassignment, check-in and checkout requests. Operation receipts report that room’s status and the new order version. Staff can reuse the operation ID with the same input to retrieve its original receipt. The first check-in starts the reservation and the last checkout closes it. Each check-in requires its own assigned room to be Ready and returns HTTP 409 with code ROOM_NOT_READY otherwise. Each checkout marks its assigned room Dirty. Exact retries preserve any newer housekeeping status. Date changes and no-show actions currently apply to single-room bookings.
 
 For bookings from the room cart, each line includes one room and its guest count. When assigned occupancy is supplied, all lines require it, each count must fit its room and the counts must sum to the order guest count. Room order and guest assignments are stored with the accepted multi-room snapshot.

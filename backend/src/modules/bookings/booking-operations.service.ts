@@ -4,6 +4,7 @@ import {
     type PrismaClient,
     type Booking,
     type BookingRoom,
+    type PhysicalRoom,
 } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
@@ -47,6 +48,11 @@ async function assertUnoccupied(
             'A guest is still checked into this physical room. Check them out or choose another room.',
         );
     }
+}
+
+function assertReadyForCheckIn(status: PhysicalRoom['housekeepingStatus']) {
+    if (status !== 'READY')
+        conflict('ROOM_NOT_READY', 'Set the assigned room to Ready before checking in.');
 }
 
 async function markDepartedRoomDirty(tx: Prisma.TransactionClient, roomId: number | null) {
@@ -151,6 +157,7 @@ async function applyRoomOperation(
                 })) !== dates.length
             )
                 conflict('ROOM_ASSIGNMENT_CONFLICT', 'Reassign the room before check-in.');
+            assertReadyForCheckIn(room.housekeepingStatus);
             status = 'CHECKED_IN';
             changes.checkedInAt = now;
         }
@@ -530,6 +537,7 @@ export function createBookingOperationsService(database: PrismaClient) {
                                     'ROOM_ASSIGNMENT_CONFLICT',
                                     'The physical-room allocation is incomplete. Reassign the room before check-in.',
                                 );
+                            assertReadyForCheckIn(room.housekeepingStatus);
                             newStatus = 'CHECKED_IN';
                             timestamps.checkedInAt = new Date(
                                 Math.max(time.now.getTime(), booking.createdAt.getTime()),

@@ -101,6 +101,12 @@ test('operation errors retain authentication status and do not expose raw backen
             bookingOperationsApi.apply('private', id, operation),
             (error) => error.code === 'BOOKING_CHANGED' && !error.message.includes('SQL'),
         );
+        globalThis.fetch = async () => Response.json({ code: 'ROOM_NOT_READY' }, { status: 409 });
+        await assert.rejects(bookingOperationsApi.apply('private', id, operation), {
+            status: 409,
+            code: 'ROOM_NOT_READY',
+            message: 'Set the assigned room to Ready in Physical rooms, then try check-in again.',
+        });
         globalThis.fetch = async () => Response.json({ code: 'INTERNAL_ERROR' }, { status: 500 });
         await assert.rejects(bookingOperationsApi.apply('private', id, operation), {
             code: 'RESULT_UNKNOWN',
