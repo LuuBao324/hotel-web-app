@@ -34,14 +34,15 @@ reclassification while a room is assigned to a confirmed or checked-in booking.
 
 Staff check-in requires Ready. Checkout marks the departed room Dirty.
 
-## Checkout cleaning tasks
+## Cleaning tasks
 
 In **Staff → Physical rooms**, select **Open cleaning tasks** to see rooms
-awaiting checkout cleaning. Checkout creates one task for each departed
-physical room, including a partial departure from a multi-room reservation.
+awaiting cleaning. Checkout or an in-house move creates a task for the vacated
+physical room, including one room in a group reservation. The directory labels
+each task by its source.
 Claiming a task changes the room to **Cleaning**. The claimant or an
 administrator can complete the work to set the room to **Ready**. The task
-records the claimant, completer and timestamps. Checkout and action replays
+records the claimant, completer and timestamps. Room operation and cleaning action replays
 preserve the existing task and room transition.
 
 The manual status menu applies to rooms without an open task. Rooms already

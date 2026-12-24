@@ -17,7 +17,7 @@ export type HousekeepingUpdate = Exclude<HousekeepingStatus, 'UNKNOWN'>;
 
 export interface PhysicalRoom extends PhysicalRoomInput {
     housekeepingStatus: HousekeepingStatus;
-    cleaningTasks: { id: string; claimedById: string | null }[];
+    cleaningTasks: { id: string; claimedById: string | null; source: 'CHECKOUT' | 'ROOM_MOVE' }[];
     id: number;
     version: number;
     updatedAt: string;
@@ -68,6 +68,7 @@ function isRoom(value: unknown): value is PhysicalRoom {
             (task: unknown) =>
                 record(task) &&
                 typeof task.id === 'string' &&
+                (task.source === 'CHECKOUT' || task.source === 'ROOM_MOVE') &&
                 (task.claimedById === null || typeof task.claimedById === 'string'),
         ) &&
         typeof value.updatedAt === 'string' &&

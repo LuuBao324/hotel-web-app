@@ -191,7 +191,11 @@ test('maintenance confirms the requested range and exposes a safe reservation co
 
 test('checkout cleaning uses the room and task to claim and complete work', async () => {
     const original = globalThis.fetch;
-    const task = { id: '479dc65f-4204-4304-883c-6aaec13c9d02', claimedById: 'staff-id' };
+    const task = {
+        id: '479dc65f-4204-4304-883c-6aaec13c9d02',
+        claimedById: 'staff-id',
+        source: 'ROOM_MOVE',
+    };
     const path = '/api/v1/staff/physical-rooms/1/cleaning-tasks/' + task.id + '/actions';
     try {
         globalThis.fetch = async (url, options) => {

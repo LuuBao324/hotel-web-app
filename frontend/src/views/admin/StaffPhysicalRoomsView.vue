@@ -310,7 +310,7 @@ onScopeDispose(() => {
             <p class="checkout-note">
                 This directory records the hotel's physical rooms. Sellable rooms for each night are
                 managed separately in the inventory calendar. Assign physical rooms from booking
-                details and manage checkout cleaning from the directory.
+                details and manage cleaning tasks from the directory.
             </p>
             <div v-if="error" class="checkout-error" role="alert">
                 {{ error }}
@@ -378,7 +378,12 @@ onScopeDispose(() => {
                         </button>
                         <div v-if="room.cleaningTasks[0]" class="room-housekeeping">
                             <p>
-                                <strong>Checkout cleaning</strong> ·
+                                <strong>{{
+                                    room.cleaningTasks[0].source === 'ROOM_MOVE'
+                                        ? 'Room move cleaning'
+                                        : 'Checkout cleaning'
+                                }}</strong>
+                                ·
                                 {{ housekeepingLabels[room.housekeepingStatus] }}
                             </p>
                             <button

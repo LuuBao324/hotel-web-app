@@ -556,7 +556,56 @@ export async function runBookingOperationsChecks(
                     (await detail.json()).data.rooms.map((unit: { status: string }) => unit.status),
                     ['CONFIRMED', 'CHECKED_IN'],
                 );
-                const secondDeparture = { ...input('CHECK_OUT', 4), roomPosition: 2 };
+                const destination = await db.physicalRoom.create({
+                    data: {
+                        number: randomUUID().slice(0, 8).toUpperCase(),
+                        floor: 1,
+                        roomTypeId: type.id,
+                    },
+                });
+                const move = { ...input('ASSIGN_ROOM', 4, destination.id), roomPosition: 2 };
+                const rejectedMove = await request(booking.id, move, receptionToken);
+                assert.equal(rejectedMove.status, 409);
+                assert.equal((await rejectedMove.json()).code, 'ROOM_MOVE_NOT_READY');
+                assert.equal((await units())[1].assignedRoomId, second.id);
+                assert.deepEqual((await directory.detail(second.id)).cleaningTasks, []);
+                await directory.updateHousekeeping(
+                    destination.id,
+                    { status: 'READY', expectedVersion: destination.version },
+                    receptionist.id,
+                );
+                assert.deepEqual(
+                    (await (await optionsForSecond()).json()).data.map(
+                        (option: { id: number }) => option.id,
+                    ),
+                    [destination.id],
+                );
+
+                const moved = await request(booking.id, move, receptionToken);
+                assert.equal(moved.status, 200);
+                const moveReceipt = await moved.json();
+                assert.deepEqual(
+                    await (await request(booking.id, move, receptionToken)).json(),
+                    moveReceipt,
+                );
+                assert.equal(moveReceipt.data.roomPosition, 2);
+                assert.equal((await units())[0].assignedRoomId, room.id);
+                assert.equal((await units())[0].status, 'CONFIRMED');
+                assert.equal((await units())[1].assignedRoomId, destination.id);
+                assert.equal((await units())[1].status, 'CHECKED_IN');
+                assert.equal(
+                    (await db.booking.findUniqueOrThrow({ where: { id: booking.id } }))
+                        .assignedRoomId,
+                    destination.id,
+                );
+                assert.equal((await directory.detail(destination.id)).housekeepingStatus, 'READY');
+                const vacated = await directory.detail(second.id);
+                assert.equal(vacated.housekeepingStatus, 'DIRTY');
+                assert.equal(vacated.cleaningTasks.length, 1);
+                assert.equal(vacated.cleaningTasks[0].source, 'ROOM_MOVE');
+                assert.deepEqual((await directory.detail(room.id)).cleaningTasks, []);
+
+                const secondDeparture = { ...input('CHECK_OUT', 5), roomPosition: 2 };
                 const departed = await request(booking.id, secondDeparture);
                 assert.equal(departed.status, 200);
                 const departureReceipt = await departed.json();
@@ -564,19 +613,24 @@ export async function runBookingOperationsChecks(
                     await (await request(booking.id, secondDeparture)).json(),
                     departureReceipt,
                 );
-                const secondTask = (await directory.detail(second.id)).cleaningTasks[0];
+                const secondTask = (await directory.detail(destination.id)).cleaningTasks[0];
                 assert.ok(secondTask);
                 assert.equal(secondTask.claimedById, null);
+                assert.equal(secondTask.source, 'CHECKOUT');
                 assert.deepEqual((await directory.detail(room.id)).cleaningTasks, []);
                 assert.equal(
                     (await sendCleaningAction(room.id, secondTask.id, 'CLAIM')).status,
                     404,
                 );
-                const unclaimed = await sendCleaningAction(second.id, secondTask.id, 'COMPLETE');
+                const unclaimed = await sendCleaningAction(
+                    destination.id,
+                    secondTask.id,
+                    'COMPLETE',
+                );
                 assert.equal(unclaimed.status, 409);
                 assert.equal((await unclaimed.json()).code, 'CLEANING_TASK_UNCLAIMED');
                 assert.equal(
-                    (await db.physicalRoom.findUniqueOrThrow({ where: { id: second.id } }))
+                    (await db.physicalRoom.findUniqueOrThrow({ where: { id: destination.id } }))
                         .housekeepingStatus,
                     'DIRTY',
                 );
@@ -585,10 +639,14 @@ export async function runBookingOperationsChecks(
                         .housekeepingStatus,
                     room.housekeepingStatus,
                 );
-                const claimed = await sendCleaningAction(second.id, secondTask.id, 'CLAIM');
+                const claimed = await sendCleaningAction(destination.id, secondTask.id, 'CLAIM');
                 assert.equal(claimed.status, 200);
                 assert.equal((await claimed.json()).data.housekeepingStatus, 'CLEANING');
-                const completed = await sendCleaningAction(second.id, secondTask.id, 'COMPLETE');
+                const completed = await sendCleaningAction(
+                    destination.id,
+                    secondTask.id,
+                    'COMPLETE',
+                );
                 assert.equal(completed.status, 200);
                 assert.equal((await completed.json()).data.housekeepingStatus, 'READY');
                 const parent = () => db.booking.findUniqueOrThrow({ where: { id: booking.id } });
@@ -610,11 +668,11 @@ export async function runBookingOperationsChecks(
                     { status: 'CLEANING', expectedVersion: room.version },
                     receptionist.id,
                 );
-                const firstArrival = { ...input('CHECK_IN', 5), roomPosition: 1 };
+                const firstArrival = { ...input('CHECK_IN', 6), roomPosition: 1 };
                 const firstBlocked = await request(booking.id, firstArrival, receptionToken);
                 assert.equal(firstBlocked.status, 409);
                 assert.equal((await firstBlocked.json()).code, 'ROOM_NOT_READY');
-                assert.equal((await parent()).version, 5);
+                assert.equal((await parent()).version, 6);
                 assert.equal((await units())[0].status, 'CONFIRMED');
                 await directory.updateHousekeeping(
                     room.id,
@@ -622,7 +680,7 @@ export async function runBookingOperationsChecks(
                     receptionist.id,
                 );
                 assert.equal((await request(booking.id, firstArrival, receptionToken)).status, 200);
-                assert.equal((await operate(1, 'CHECK_OUT', 6)).status, 200);
+                assert.equal((await operate(1, 'CHECK_OUT', 7)).status, 200);
                 assert.equal(
                     (await db.physicalRoom.findUniqueOrThrow({ where: { id: room.id } }))
                         .housekeepingStatus,
@@ -632,13 +690,13 @@ export async function runBookingOperationsChecks(
                 const firstTask = (await directory.detail(room.id)).cleaningTasks[0];
                 assert.ok(firstTask);
                 assert.notEqual(firstTask.id, secondTask.id);
-                assert.deepEqual((await directory.detail(second.id)).cleaningTasks, []);
-                assert.equal((await directory.detail(second.id)).housekeepingStatus, 'READY');
+                assert.deepEqual((await directory.detail(destination.id)).cleaningTasks, []);
+                assert.equal((await directory.detail(destination.id)).housekeepingStatus, 'READY');
                 assert.equal(
                     await db.roomCleaningTask.count({
                         where: { bookingRoom: { bookingId: booking.id } },
                     }),
-                    2,
+                    3,
                 );
                 const worklist = await fetch(
                     baseUrl + '/api/v1/staff/physical-rooms?state=CLEANING',
@@ -647,14 +705,14 @@ export async function runBookingOperationsChecks(
                 assert.equal(worklist.status, 200);
                 const listed = (await worklist.json()).data;
                 assert.ok(listed.some((item: { id: number }) => item.id === room.id));
-                assert.ok(!listed.some((item: { id: number }) => item.id === second.id));
+                assert.ok(!listed.some((item: { id: number }) => item.id === destination.id));
                 await expectInQueue(false);
                 assert.equal((await parent()).totalVnd, booking.totalVnd);
                 assert.equal(
                     await db.bookingEvent.count({
                         where: { bookingId: booking.id, eventType: 'BOOKING_ROOM_UPDATED' },
                     }),
-                    6,
+                    7,
                 );
             },
         );
@@ -1372,7 +1430,29 @@ export async function runBookingOperationsChecks(
                         roomTypeId: f.type.id,
                     },
                 });
-                await service.apply(f.booking.id, input('ASSIGN_ROOM', 3, newRoom.id), admin.id);
+                const move = input('ASSIGN_ROOM', 3, newRoom.id);
+                await assert.rejects(service.apply(f.booking.id, move, admin.id), {
+                    code: 'ROOM_MOVE_NOT_READY',
+                });
+                assert.deepEqual((await directory.detail(f.room.id)).cleaningTasks, []);
+                await directory.updateHousekeeping(
+                    newRoom.id,
+                    { status: 'READY', expectedVersion: newRoom.version },
+                    admin.id,
+                );
+                const moved = await service.apply(f.booking.id, move, admin.id);
+                const vacated = await directory.detail(f.room.id);
+                assert.equal(vacated.housekeepingStatus, 'DIRTY');
+                assert.equal(vacated.cleaningTasks.length, 1);
+                const task = vacated.cleaningTasks[0];
+                assert.equal(task.source, 'ROOM_MOVE');
+                assert.equal((await sendCleaningAction(f.room.id, task.id, 'CLAIM')).status, 200);
+                assert.equal(
+                    (await sendCleaningAction(f.room.id, task.id, 'COMPLETE')).status,
+                    200,
+                );
+                assert.deepEqual(await other.apply(f.booking.id, move, admin.id), moved);
+                assert.equal((await directory.detail(f.room.id)).housekeepingStatus, 'READY');
                 assert.equal(
                     await db.bookingRoomNight.count({
                         where: {
@@ -1400,6 +1480,22 @@ export async function runBookingOperationsChecks(
                     }),
                     { code: 'BOOKING_NOT_CANCELLABLE' },
                 );
+                const returned = await service.apply(
+                    f.booking.id,
+                    input('ASSIGN_ROOM', 4, f.room.id),
+                    admin.id,
+                );
+                assert.equal(returned.status, 'CHECKED_IN');
+                await service.apply(f.booking.id, input('CHECK_OUT', 5), receptionist.id);
+                const tasks = await db.roomCleaningTask.findMany({
+                    where: { bookingRoom: { bookingId: f.booking.id } },
+                });
+                assert.equal(tasks.length, 3);
+                assert.equal(tasks.filter((entry) => entry.source === 'ROOM_MOVE').length, 2);
+                assert.equal(tasks.filter((entry) => entry.source === 'CHECKOUT').length, 1);
+                assert.equal((await directory.detail(f.room.id)).housekeepingStatus, 'DIRTY');
+                assert.equal((await directory.detail(newRoom.id)).housekeepingStatus, 'DIRTY');
+
                 const future = await fixture(addCalendarDays(today, 3), addCalendarDays(today, 4));
                 await service.apply(
                     future.booking.id,

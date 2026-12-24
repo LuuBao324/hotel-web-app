@@ -19,7 +19,7 @@ stateDiagram-v2
 ```
 
 Assigning/removing a room keeps a confirmed booking confirmed. Moving an in-house
-guest keeps it checked in; their room cannot simply be removed. Terminal states
+guest keeps it checked in and requires a Ready destination. An in-house guest can be moved or checked out. Terminal states
 cannot be reopened. Creation replays acknowledge the original confirmation;
 retrieve the verified booking or staff detail for the current lifecycle state.
 
@@ -30,7 +30,7 @@ remaining night from the later of arrival and the current hotel day, excluding
 departure. Room choices are suggestions, not holds. PostgreSQL partial unique
 indexes enforce one active assignment per physical room/night and booking/night.
 Adjacent stays may use the same room; overlapping stays cannot. Released allocation
-rows remain as history when a room changes.
+rows remain as history when a room changes. An in-house move creates a cleaning task for the vacated room and marks it Dirty. The move preserves the room-type allocation, accepted price and check-in time.
 
 An arriving or in-house guest cannot use a room occupied by another checked-in
 booking, even if that guest's scheduled departure is in the past. Check-in rechecks
@@ -49,7 +49,7 @@ to a confirmed or checked-in booking; move/remove assignments first.
 
 Checkout creates a cleaning task and marks the assigned physical room Dirty in the same transaction.
 For a multi-room booking, each departure creates a task only for its own physical room.
-Retrying checkout with the original operation ID preserves newer housekeeping
+Retrying a move or checkout with the original operation ID preserves newer housekeeping
 updates. Staff set Cleaning and Ready in Physical rooms. Check-in requires the
 assigned physical room to be Ready at the time of the transaction. Each room in
 a group is checked separately. A room marked Not checked, Dirty or Cleaning

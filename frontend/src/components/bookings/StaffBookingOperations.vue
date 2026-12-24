@@ -50,20 +50,26 @@ const actions = computed(() => {
               ];
     return ids.map((id) => ({
         id,
-        ...presentation[id],
+        ...presentation.value[id],
         blocked: id === 'CHECK_IN' && !props.booking.assignedRoom,
     }));
 });
-const presentation: Record<
-    BookingAction,
-    { title: string; description: string; confirm: string; consequence: string }
-> = {
+const moving = computed(() => props.booking.status === 'CHECKED_IN');
+const presentation = computed<
+    Record<
+        BookingAction,
+        { title: string; description: string; confirm: string; consequence: string }
+    >
+>(() => ({
     ASSIGN_ROOM: {
         title: props.booking.assignedRoom ? 'Change room' : 'Assign room',
-        description: 'Choose a physical room for the remaining nights.',
-        confirm: 'Confirm room assignment',
-        consequence:
-            'The selected room will be reserved for every remaining night. The accepted price stays unchanged.',
+        description: moving.value
+            ? 'Choose a Ready room for the remaining nights.'
+            : 'Choose a physical room for the remaining nights.',
+        confirm: moving.value ? 'Confirm room move' : 'Confirm room assignment',
+        consequence: moving.value
+            ? 'The guest stays checked in and the vacated room gets a cleaning task.'
+            : 'The selected room will be reserved for every remaining night. The accepted price stays unchanged.',
     },
     UNASSIGN_ROOM: {
         title: 'Remove assignment',
@@ -94,8 +100,8 @@ const presentation: Record<
         consequence:
             'After the arrival hotel day has ended, this closes the booking and releases its inventory. It cannot be checked in later or reopened.',
     },
-};
-const selectedAction = computed(() => (action.value ? presentation[action.value] : null));
+}));
+const selectedAction = computed(() => (action.value ? presentation.value[action.value] : null));
 const selectedRoom = computed(() => rooms.value.find((room) => String(room.id) === roomId.value));
 const actionHeading = ref<HTMLHeadingElement | null>(null);
 const operationsHeading = ref<HTMLHeadingElement | null>(null);
@@ -389,7 +395,11 @@ async function submit() {
                                 class="operation-empty"
                                 role="status"
                             >
-                                <strong>No eligible rooms found.</strong>
+                                <strong>{{
+                                    moving
+                                        ? 'No Ready rooms available for this move.'
+                                        : 'No eligible rooms found.'
+                                }}</strong>
                                 <p>
                                     Rooms must be active, match the booked type and be available for
                                     every remaining night. Check the physical-room directory or

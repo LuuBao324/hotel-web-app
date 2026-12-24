@@ -131,10 +131,16 @@ model PhysicalRoom {
   @@map("physical_rooms")
 }
 
+enum RoomCleaningSource {
+  CHECKOUT
+  ROOM_MOVE
+}
+
 model RoomCleaningTask {
   id             String    @id @default(uuid()) @db.Uuid
   physicalRoomId Int       @map("physical_room_id")
-  bookingRoomId  String    @unique @map("booking_room_id") @db.Uuid
+  bookingRoomId  String    @map("booking_room_id") @db.Uuid
+  source         RoomCleaningSource @default(CHECKOUT)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   claimedAt      DateTime? @map("claimed_at") @db.Timestamptz(3)
   claimedById    String?   @map("claimed_by_id") @db.Uuid
@@ -145,6 +151,7 @@ model RoomCleaningTask {
   claimedBy      StaffUser? @relation("CleaningTaskClaimant", fields: [claimedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   completedBy    StaffUser? @relation("CleaningTaskCompleter", fields: [completedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  @@index([bookingRoomId])
   @@map("room_cleaning_tasks")
 }
 
@@ -329,7 +336,7 @@ model BookingRoom {
   assignedRoom     PhysicalRoom? @relation(fields: [assignedRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   nights           BookingNight[]
-  cleaningTask     RoomCleaningTask?
+  cleaningTasks    RoomCleaningTask[]
 
   @@unique([bookingId, position])
   @@unique([bookingId, position, roomTypeId])

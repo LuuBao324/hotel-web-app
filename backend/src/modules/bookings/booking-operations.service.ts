@@ -5,6 +5,7 @@ import {
     type Booking,
     type BookingRoom,
     type PhysicalRoom,
+    type RoomCleaningSource,
 } from '../../generated/prisma/client.js';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
@@ -60,19 +61,22 @@ async function queueRoomCleaning(
     tx: Prisma.TransactionClient,
     roomId: number | null,
     bookingRoomId: string,
+    source: RoomCleaningSource = 'CHECKOUT',
 ) {
     if (roomId === null) return;
     await tx.physicalRoom.update({
         where: { id: roomId },
         data: { housekeepingStatus: 'DIRTY', version: { increment: 1 } },
     });
-    await tx.roomCleaningTask.create({ data: { physicalRoomId: roomId, bookingRoomId } });
+    await tx.roomCleaningTask.create({ data: { physicalRoomId: roomId, bookingRoomId, source } });
 }
 
-async function assertNoOpenCleaningTask(tx: Prisma.TransactionClient, roomId: number) {
+async function assertReadyForMove(tx: Prisma.TransactionClient, room: PhysicalRoom) {
+    if (room.housekeepingStatus !== 'READY')
+        conflict('ROOM_MOVE_NOT_READY', 'Choose a Ready room before moving the guest.');
     if (
         await tx.roomCleaningTask.findFirst({
-            where: { physicalRoomId: roomId, completedAt: null },
+            where: { physicalRoomId: room.id, completedAt: null },
             select: { id: true },
         })
     )
@@ -134,7 +138,8 @@ async function applyRoomOperation(
             await assertUnoccupied(tx, roomId, id, position);
         await assertRoomNotBlocked(tx, roomId, toCalendarDate(dates[0]), checkOut);
         if (action === 'ASSIGN_ROOM') {
-            if (unit.status === 'CHECKED_IN') await assertNoOpenCleaningTask(tx, roomId);
+            const movingGuest = unit.status === 'CHECKED_IN' && assignedRoomId !== roomId;
+            if (movingGuest) await assertReadyForMove(tx, room);
             const occupied = await tx.bookingRoomNight.findFirst({
                 where: {
                     physicalRoomId: roomId,
@@ -162,6 +167,7 @@ async function applyRoomOperation(
                     createdAt: time.now,
                 })),
             });
+            if (movingGuest) await queueRoomCleaning(tx, assignedRoomId, unit.id, 'ROOM_MOVE');
             assignedRoomId = roomId;
         } else {
             if (status !== 'CONFIRMED')
@@ -214,6 +220,13 @@ async function applyRoomOperation(
     if (action === 'CHECK_IN' && booking.status === 'CONFIRMED') {
         orderChanges.status = 'CHECKED_IN';
         orderChanges.checkedInAt = now;
+        orderChanges.assignedRoomId = assignedRoomId;
+    } else if (
+        action === 'ASSIGN_ROOM' &&
+        unit.status === 'CHECKED_IN' &&
+        unit.assignedRoomId !== null &&
+        booking.assignedRoomId === unit.assignedRoomId
+    ) {
         orderChanges.assignedRoomId = assignedRoomId;
     } else if (
         action === 'CHECK_OUT' &&
@@ -286,7 +299,16 @@ export function createBookingOperationsService(database: PrismaClient) {
                             roomTypeId: unit.roomTypeId,
                             ...(cursor ? { id: { gt: cursor } } : {}),
                             ...(unit.status === 'CHECKED_IN'
-                                ? { cleaningTasks: { none: { completedAt: null } } }
+                                ? {
+                                      id: {
+                                          ...(cursor ? { gt: cursor } : {}),
+                                          ...(unit.assignedRoomId === null
+                                              ? {}
+                                              : { not: unit.assignedRoomId }),
+                                      },
+                                      housekeepingStatus: 'READY',
+                                      cleaningTasks: { none: { completedAt: null } },
+                                  }
                                 : {}),
                             maintenanceBlocks: {
                                 none: activeMaintenance(toCalendarDate(dates[0]), booking.checkOut),
@@ -504,8 +526,8 @@ export function createBookingOperationsService(database: PrismaClient) {
                                     toCalendarDate(dates[0]),
                                     booking.checkOut,
                                 );
-                                if (booking.status === 'CHECKED_IN')
-                                    await assertNoOpenCleaningTask(tx, room.id);
+                                if (booking.status === 'CHECKED_IN' && room.id !== assignedRoomId)
+                                    await assertReadyForMove(tx, room);
                                 assignedRoomId = room.id;
                                 roomDescription = `Room ${room.number}. `;
                             } else assignedRoomId = null;
@@ -528,6 +550,16 @@ export function createBookingOperationsService(database: PrismaClient) {
                                     })),
                                 });
                             }
+                            if (
+                                booking.status === 'CHECKED_IN' &&
+                                assignedRoomId !== booking.assignedRoomId
+                            )
+                                await queueRoomCleaning(
+                                    tx,
+                                    booking.assignedRoomId,
+                                    booking.rooms[0].id,
+                                    'ROOM_MOVE',
+                                );
                         } else if (action === 'CHECK_IN') {
                             if (booking.status !== 'CONFIRMED')
                                 conflict(

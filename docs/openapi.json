@@ -2662,7 +2662,7 @@
             "post": {
                 "operationId": "applyRoomCleaningTask",
                 "tags": ["Physical rooms"],
-                "summary": "Claim or complete a checkout cleaning task",
+                "summary": "Claim or complete a room cleaning task",
                 "description": "CLAIM assigns an unclaimed task to the current staff member and sets the room to Cleaning. COMPLETE requires a claimed task and its assignee or an administrator. Completion sets the room to Ready. Replays by the same claimant or completer do not apply the transition twice.",
                 "security": [
                     {
@@ -3384,7 +3384,7 @@
                 "operationId": "listEligiblePhysicalRooms",
                 "tags": ["Staff stay actions"],
                 "summary": "Find eligible remaining-stay physical rooms",
-                "description": "Fixed 30-row pages ordered by ID. Advisory matching-type active rooms, no overlapping allocation and no overdue in-house guest for arrival/in-house use.",
+                "description": "Fixed 30-row pages ordered by ID. Options are active rooms of the booked type that have capacity for the remaining nights and meet occupancy and maintenance rules. For an in-house move, options include only Ready destinations and omit the current room.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -3478,7 +3478,7 @@
                 "operationId": "applyStayOperation",
                 "tags": ["Staff stay actions"],
                 "summary": "Assign/move/remove a room or perform a stay transition",
-                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires an assigned room marked Ready and a valid hotel day. A room that is not Ready returns 409 ROOM_NOT_READY. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order. Assignment and check-in reject blocked rooms with 409 ROOM_UNDER_MAINTENANCE. Checkout creates one cleaning task for the departed physical room in the same transaction.",
+                "description": "ASSIGN_ROOM can move an in-house guest to a Ready destination and creates a cleaning task for the vacated room. A destination that is not Ready returns 409 ROOM_MOVE_NOT_READY. UNASSIGN_ROOM is confirmed-only. CHECK_IN requires an assigned room marked Ready and a valid hotel day. A room that is not Ready returns 409 ROOM_NOT_READY. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order. Assignment and check-in reject blocked rooms with 409 ROOM_UNDER_MAINTENANCE. Checkout creates one cleaning task for the departed physical room in the same transaction.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -10272,11 +10272,12 @@
                     "cleaningTasks": {
                         "type": "array",
                         "maxItems": 1,
-                        "description": "The open checkout cleaning task, when present.",
+                        "description": "The open cleaning task from checkout or in-house move, when present.",
                         "items": {
                             "type": "object",
-                            "required": ["id", "claimedById"],
+                            "required": ["id", "claimedById", "source"],
                             "properties": {
+                                "source": { "type": "string", "enum": ["CHECKOUT", "ROOM_MOVE"] },
                                 "id": {
                                     "type": "string",
                                     "format": "uuid"
@@ -12888,7 +12889,7 @@
                 },
                 {
                     "id": "cleaning-work",
-                    "label": "Claim and complete checkout cleaning tasks",
+                    "label": "Claim and complete room cleaning tasks",
                     "operationIds": ["applyRoomCleaningTask"],
                     "userStories": ["US-17"]
                 }

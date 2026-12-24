@@ -67,6 +67,8 @@ async function request(token: string, path: string, body?: BookingOperation): Pr
             ROOM_NOT_ELIGIBLE: 'Choose an active physical room of the booked room type.',
             ROOM_CLEANING_REQUIRED:
                 'Finish the room’s cleaning task before moving an in-house guest there.',
+            ROOM_MOVE_NOT_READY:
+                'Choose a room marked Ready in Physical rooms before moving the guest.',
             ROOM_NOT_READY:
                 'Set the assigned room to Ready in Physical rooms, then try check-in again.',
             ROOM_UNDER_MAINTENANCE:

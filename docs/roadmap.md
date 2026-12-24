@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**In-house moves and cleaning — implemented and verified on PostgreSQL.** Staff can move a checked-in room unit to a Ready destination. The previous room gets a cleaning task in the same transaction. Tests cover rejected moves, replays, return moves and independent room moves in a multi-room booking.
+
 **Checkout cleaning work orders — implemented and verified on PostgreSQL.** Checkout creates one task per departed physical room. Staff claim and complete tasks from the directory. Tests cover concurrent claims, checkout and completion replay, and independent departures in a multi-room stay.
 
 **Maintenance and sales inventory — implemented and verified on PostgreSQL.** The sales calendar shows maintenance separately from manual blocks. Scheduling reduces sellable stock for the covered hotel nights. Cancellation reopens the remaining nights once. Integration checks cover nightly availability, a mixed three-room checkout and a concurrent inventory conflict.

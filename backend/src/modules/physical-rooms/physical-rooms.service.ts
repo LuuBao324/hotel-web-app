@@ -32,7 +32,10 @@ const fields = {
     version: true,
     housekeepingStatus: true,
     updatedAt: true,
-    cleaningTasks: { where: { completedAt: null }, select: { id: true, claimedById: true } },
+    cleaningTasks: {
+        where: { completedAt: null },
+        select: { id: true, claimedById: true, source: true },
+    },
     roomType: { select: { id: true, name: true } },
 } satisfies Prisma.PhysicalRoomSelect;
 
