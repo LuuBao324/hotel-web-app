@@ -2020,8 +2020,8 @@
             "get": {
                 "operationId": "getStaffRoomTimeline",
                 "tags": ["Physical rooms"],
-                "summary": "Read seven nights of physical room assignments",
-                "description": "Read unreleased room-night assignments. A blank date only means no physical room assignment. Results contain no guest contact details.",
+                "summary": "Read a week of physical room assignments and maintenance",
+                "description": "Read unreleased room-night assignments and uncancelled maintenance in the requested week. Results omit guest contacts and do not describe room-type sales availability.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -2065,7 +2065,8 @@
                                                     "floor",
                                                     "isActive",
                                                     "roomType",
-                                                    "assignments"
+                                                    "assignments",
+                                                    "maintenance"
                                                 ],
                                                 "properties": {
                                                     "id": {
@@ -2116,6 +2117,12 @@
                                                                     "format": "date"
                                                                 }
                                                             }
+                                                        }
+                                                    },
+                                                    "maintenance": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "$ref": "#/components/schemas/RoomMaintenanceBlock"
                                                         }
                                                     }
                                                 }
@@ -2651,6 +2658,215 @@
                 "x-ui-features": ["staff-physical-rooms:housekeeping"]
             }
         },
+        "/staff/physical-rooms/{id}/maintenance": {
+            "post": {
+                "operationId": "scheduleRoomMaintenance",
+                "tags": ["Physical rooms"],
+                "summary": "Block one physical room for maintenance",
+                "description": "Use hotel dates. An overlap with an active maintenance block returns MAINTENANCE_OVERLAP. An existing booking assignment or current occupant returns MAINTENANCE_BOOKING_CONFLICT and fieldErrors with the reference, roomPosition, checkIn and checkOut. Move or unassign the booked room before retrying. Sales allotment is managed separately.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The maintenance block was scheduled.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/RoomMaintenanceBlock"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-17"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uri"
+                        },
+                        "description": "Must equal WEB_ORIGIN exactly. Browsers supply Origin for these requests."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["startDate", "endDate", "reason"],
+                                "properties": {
+                                    "startDate": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "endDate": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "description": "Exclusive reopening date."
+                                    },
+                                    "reason": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-ui-features": ["staff-room-timeline:maintenance"]
+            }
+        },
+        "/staff/physical-rooms/{id}/maintenance/{blockId}/cancel": {
+            "post": {
+                "operationId": "cancelRoomMaintenance",
+                "tags": ["Physical rooms"],
+                "summary": "Cancel a physical-room maintenance block",
+                "description": "Release the physical-room block and retain the audit record. Repeating cancellation returns the same block ID.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The maintenance block is cancelled.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["id"],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-17"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "blockId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uri"
+                        },
+                        "description": "Must equal WEB_ORIGIN exactly. Browsers supply Origin for these requests."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "x-ui-features": ["staff-room-timeline:maintenance"]
+            }
+        },
         "/staff/bookings": {
             "get": {
                 "operationId": "listStaffBookings",
@@ -3141,7 +3357,7 @@
                 "operationId": "applyStayOperation",
                 "tags": ["Staff stay actions"],
                 "summary": "Assign/move/remove a room or perform a stay transition",
-                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires an assigned room marked Ready and a valid hotel day. A room that is not Ready returns 409 ROOM_NOT_READY. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order.",
+                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires an assigned room marked Ready and a valid hotel day. A room that is not Ready returns 409 ROOM_NOT_READY. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order. Assignment and check-in reject blocked rooms with 409 ROOM_UNDER_MAINTENANCE.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -11767,6 +11983,30 @@
                         "maximum": 2147483646
                     }
                 }
+            },
+            "RoomMaintenanceBlock": {
+                "type": "object",
+                "required": ["id", "startDate", "endDate", "reason"],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "startDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "endDate": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Exclusive reopening date."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                    }
+                }
             }
         },
         "responses": {
@@ -12442,8 +12682,14 @@
             "features": [
                 {
                     "id": "week",
-                    "label": "Read and page seven nights of room assignments",
+                    "label": "Read and page seven nights of room assignments and maintenance",
                     "operationIds": ["getStaffRoomTimeline"],
+                    "userStories": ["US-17"]
+                },
+                {
+                    "id": "maintenance",
+                    "label": "Schedule and cancel maintenance blocks",
+                    "operationIds": ["scheduleRoomMaintenance", "cancelRoomMaintenance"],
                     "userStories": ["US-17"]
                 }
             ]
@@ -12918,7 +13164,6 @@
         ],
         "notImplemented": [
             "guest accounts/refresh transport",
-            "housekeeping/readiness API",
             "AI/RAG tools",
             "public media upload API",
             "invoices",

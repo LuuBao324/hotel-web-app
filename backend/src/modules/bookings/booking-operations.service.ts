@@ -9,6 +9,7 @@ import {
 import { HttpError } from '../../shared/errors/http-error.js';
 import { getStayDates, toCalendarDate } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
+import { activeMaintenance, assertRoomNotBlocked } from '../physical-rooms/room-maintenance.js';
 import { operationReceiptSchema, type BookingOperation } from './booking-operations.schemas.js';
 
 function conflict(code: string, message: string): never {
@@ -113,6 +114,7 @@ async function applyRoomOperation(
             checkIn <= toCalendarDate(time.today)
         )
             await assertUnoccupied(tx, roomId, id, position);
+        await assertRoomNotBlocked(tx, roomId, toCalendarDate(dates[0]), checkOut);
         if (action === 'ASSIGN_ROOM') {
             const occupied = await tx.bookingRoomNight.findFirst({
                 where: {
@@ -264,6 +266,9 @@ export function createBookingOperationsService(database: PrismaClient) {
                             isActive: true,
                             roomTypeId: unit.roomTypeId,
                             ...(cursor ? { id: { gt: cursor } } : {}),
+                            maintenanceBlocks: {
+                                none: activeMaintenance(toCalendarDate(dates[0]), booking.checkOut),
+                            },
                             roomNights: {
                                 none: {
                                     releasedAt: null,
@@ -471,6 +476,12 @@ export function createBookingOperationsService(database: PrismaClient) {
                                         'ROOM_ASSIGNMENT_CONFLICT',
                                         'This physical room is already allocated for part of the stay.',
                                     );
+                                await assertRoomNotBlocked(
+                                    tx,
+                                    room.id,
+                                    toCalendarDate(dates[0]),
+                                    booking.checkOut,
+                                );
                                 assignedRoomId = room.id;
                                 roomDescription = `Room ${room.number}. `;
                             } else assignedRoomId = null;
@@ -537,6 +548,12 @@ export function createBookingOperationsService(database: PrismaClient) {
                                     'ROOM_ASSIGNMENT_CONFLICT',
                                     'The physical-room allocation is incomplete. Reassign the room before check-in.',
                                 );
+                            await assertRoomNotBlocked(
+                                tx,
+                                assignedRoomId,
+                                toCalendarDate(dates[0]),
+                                booking.checkOut,
+                            );
                             assertReadyForCheckIn(room.housekeepingStatus);
                             newStatus = 'CHECKED_IN';
                             timestamps.checkedInAt = new Date(

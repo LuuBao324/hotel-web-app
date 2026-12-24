@@ -152,7 +152,112 @@ export async function runBookingOperationsChecks(
             ...(body ? { body: JSON.stringify(body) } : {}),
         });
     }
+    function maintenance(
+        id: number,
+        body: unknown,
+        path = '',
+        credential: string | null = receptionToken,
+        origin = 'http://127.0.0.1:5173',
+    ) {
+        return fetch(baseUrl + '/api/v1/staff/physical-rooms/' + id + '/maintenance' + path, {
+            method: 'POST',
+            headers: {
+                ...(credential ? { Authorization: 'Bearer ' + credential } : {}),
+                Origin: origin,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+        });
+    }
     try {
+        await context.test(
+            'maintenance conflicts are serialized with single-room assignment',
+            async () => {
+                const { booking, room, dates } = await fixture();
+                const startDate = dates[0];
+                const endDate = dates[1];
+                const blockInput = { startDate, endDate, reason: 'Fictional repair.' };
+                const assign = input('ASSIGN_ROOM', 1, room.id);
+                assert.equal((await maintenance(room.id, blockInput, '', null)).status, 401);
+                assert.equal(
+                    (await maintenance(room.id, blockInput, '', token, 'https://other.test'))
+                        .status,
+                    403,
+                );
+                assert.equal(
+                    (await maintenance(room.id, { ...blockInput, endDate: startDate })).status,
+                    422,
+                );
+                assert.equal(
+                    (
+                        await maintenance(room.id, {
+                            ...blockInput,
+                            startDate: addCalendarDays(startDate, -1),
+                        })
+                    ).status,
+                    422,
+                );
+
+                const [assigned, blocked] = await Promise.all([
+                    request(booking.id, assign),
+                    maintenance(room.id, blockInput),
+                ]);
+                assert.equal(Number(assigned.status === 200) + Number(blocked.status === 201), 1);
+                if (assigned.status === 200) {
+                    assert.equal(blocked.status, 409);
+                    assert.equal((await blocked.json()).code, 'MAINTENANCE_BOOKING_CONFLICT');
+                    assert.equal(
+                        (await request(booking.id, input('UNASSIGN_ROOM', 2))).status,
+                        200,
+                    );
+                } else {
+                    assert.equal(assigned.status, 409);
+                    assert.equal((await assigned.json()).code, 'ROOM_UNDER_MAINTENANCE');
+                }
+
+                const saved =
+                    blocked.status === 201 ? blocked : await maintenance(room.id, blockInput);
+                assert.equal(saved.status, 201);
+                const { data: block } = await saved.json();
+                assert.equal((await maintenance(room.id, blockInput)).status, 409);
+                const week = await fetch(
+                    baseUrl + '/api/v1/staff/physical-rooms/timeline?start=' + startDate,
+                    {
+                        headers: { Authorization: 'Bearer ' + receptionToken },
+                    },
+                );
+                assert.equal(week.status, 200);
+                const rows = (await week.json()).data;
+                assert.deepEqual(
+                    rows.find((row: { id: number }) => row.id === room.id).maintenance,
+                    [block],
+                );
+
+                const departure = booking.checkOut.toISOString().slice(0, 10);
+                assert.equal(
+                    (
+                        await maintenance(room.id, {
+                            startDate: departure,
+                            endDate: addCalendarDays(departure, 1),
+                            reason: 'Adjacent repair.',
+                        })
+                    ).status,
+                    201,
+                );
+                const cancelPath = '/' + block.id + '/cancel';
+                assert.equal((await maintenance(room.id, {}, cancelPath)).status, 200);
+                assert.equal((await maintenance(room.id, {}, cancelPath)).status, 200);
+                assert.equal(
+                    (
+                        await request(
+                            booking.id,
+                            input('ASSIGN_ROOM', assigned.status === 200 ? 3 : 1, room.id),
+                        )
+                    ).status,
+                    200,
+                );
+            },
+        );
         await context.test(
             'staff operate each room independently and close the order after the final departure',
             async () => {
@@ -213,13 +318,27 @@ export async function runBookingOperationsChecks(
                 );
                 assert.equal((await operate(1, 'ASSIGN_ROOM', 1, room.id)).status, 200);
                 await expectInQueue(true);
-                const options = await request(
-                    booking.id,
-                    undefined,
-                    token,
-                    undefined,
-                    'room-options?roomPosition=2',
+                const weekBlock = {
+                    startDate: dates[0],
+                    endDate: dates[1],
+                    reason: 'Fixture HVAC work.',
+                };
+                const scheduled = await maintenance(second.id, weekBlock);
+                assert.equal(scheduled.status, 201);
+                const { data: block } = await scheduled.json();
+                const optionsForSecond = () =>
+                    request(booking.id, undefined, token, undefined, 'room-options?roomPosition=2');
+                const excluded = await optionsForSecond();
+                assert.equal(excluded.status, 200);
+                assert.deepEqual((await excluded.json()).data, []);
+                const blockedAssignment = await operate(2, 'ASSIGN_ROOM', 2, second.id);
+                assert.equal(blockedAssignment.status, 409);
+                assert.equal((await blockedAssignment.json()).code, 'ROOM_UNDER_MAINTENANCE');
+                assert.equal(
+                    (await maintenance(second.id, {}, '/' + block.id + '/cancel')).status,
+                    200,
                 );
+                const options = await optionsForSecond();
                 assert.equal(options.status, 200);
                 assert.deepEqual(
                     (await options.json()).data.map((entry: { id: number }) => entry.id),
@@ -227,6 +346,12 @@ export async function runBookingOperationsChecks(
                 );
                 assert.equal((await operate(2, 'ASSIGN_ROOM', 2, room.id)).status, 409);
                 assert.equal((await operate(2, 'ASSIGN_ROOM', 2, second.id)).status, 200);
+                const bookingConflict = await maintenance(second.id, weekBlock);
+                assert.equal(bookingConflict.status, 409);
+                const conflictResponse = await bookingConflict.json();
+                assert.equal(conflictResponse.code, 'MAINTENANCE_BOOKING_CONFLICT');
+                assert.deepEqual(conflictResponse.fieldErrors.reference, [booking.reference]);
+                assert.deepEqual(conflictResponse.fieldErrors.roomPosition, ['2']);
                 await expectInQueue(false);
                 const arrival = { ...input('CHECK_IN', 3), roomPosition: 2 };
                 const blocked = await request(booking.id, arrival, receptionToken);

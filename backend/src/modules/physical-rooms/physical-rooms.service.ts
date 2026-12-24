@@ -12,7 +12,9 @@ import type {
     PhysicalRoomInput,
     PhysicalRoomUpdate,
     PhysicalRoomQuery,
+    RoomMaintenanceInput,
 } from './physical-rooms.schemas.js';
+import { activeMaintenance } from './room-maintenance.js';
 
 const fields = {
     id: true,
@@ -25,6 +27,23 @@ const fields = {
     updatedAt: true,
     roomType: { select: { id: true, name: true } },
 } satisfies Prisma.PhysicalRoomSelect;
+
+const maintenanceFields = {
+    id: true,
+    startDate: true,
+    endDate: true,
+    reason: true,
+} satisfies Prisma.RoomMaintenanceBlockSelect;
+
+function maintenanceView(
+    block: Prisma.RoomMaintenanceBlockGetPayload<{ select: typeof maintenanceFields }>,
+) {
+    return {
+        ...block,
+        startDate: block.startDate.toISOString().slice(0, 10),
+        endDate: block.endDate.toISOString().slice(0, 10),
+    };
+}
 
 function missing(): never {
     throw new HttpError(404, 'PHYSICAL_ROOM_NOT_FOUND', 'The physical room could not be found.');
@@ -55,6 +74,14 @@ async function requireType(tx: Prisma.TransactionClient, id: number) {
         throw new HttpError(422, 'ROOM_TYPE_NOT_FOUND', 'Choose an existing room type.');
     }
 }
+
+async function lockPhysicalRoom(tx: Prisma.TransactionClient, id: number) {
+    const [room] = await tx.$queryRaw<{ active: boolean }[]>`
+        SELECT is_active AS active FROM physical_rooms WHERE id = ${id} FOR UPDATE`;
+    return room ?? missing();
+}
+
+const conflictBooking = { reference: true, checkIn: true, checkOut: true } as const;
 
 export function createPhysicalRoomsService(database: PrismaClient) {
     return {
@@ -91,6 +118,11 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                     floor: true,
                     isActive: true,
                     roomType: { select: { name: true } },
+                    maintenanceBlocks: {
+                        where: activeMaintenance(toCalendarDate(start), toCalendarDate(end)),
+                        orderBy: { startDate: 'asc' },
+                        select: maintenanceFields,
+                    },
                     roomNights: {
                         where: {
                             stayDate: { gte: toCalendarDate(start), lt: toCalendarDate(end) },
@@ -110,8 +142,9 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                     },
                 },
             });
-            const data = rows.slice(0, limit).map(({ roomNights, ...room }) => ({
+            const data = rows.slice(0, limit).map(({ roomNights, maintenanceBlocks, ...room }) => ({
                 ...room,
+                maintenance: maintenanceBlocks.map(maintenanceView),
                 assignments: roomNights.map(({ stayDate, bookingNight: { booking } }) => ({
                     date: stayDate.toISOString().slice(0, 10),
                     reference: booking.reference,
@@ -141,6 +174,118 @@ export function createPhysicalRoomsService(database: PrismaClient) {
             } catch (error) {
                 translate(error);
             }
+        },
+        async scheduleMaintenance(id: number, input: RoomMaintenanceInput, staffId: string) {
+            return database.$transaction(async (tx) => {
+                await authorize(tx, staffId, false);
+                // Room assignments use the same lock before checking or writing their dates.
+                const room = await lockPhysicalRoom(tx, id);
+                if (!room.active)
+                    throw new HttpError(
+                        409,
+                        'ROOM_INACTIVE',
+                        'Only active rooms can be scheduled.',
+                    );
+                const [clock] = await tx.$queryRaw<{ today: string }[]>`
+                    SELECT (clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today`;
+                if (input.startDate < clock.today)
+                    throw new HttpError(
+                        422,
+                        'MAINTENANCE_START_PASSED',
+                        'Choose today or a future start date.',
+                    );
+
+                const startDate = toCalendarDate(input.startDate);
+                const endDate = toCalendarDate(input.endDate);
+                const existing = await tx.roomMaintenanceBlock.findFirst({
+                    where: { physicalRoomId: id, ...activeMaintenance(startDate, endDate) },
+                    select: { id: true },
+                });
+                if (existing)
+                    throw new HttpError(
+                        409,
+                        'MAINTENANCE_OVERLAP',
+                        'This room already has maintenance during those dates.',
+                    );
+
+                let conflict = await tx.bookingRoomNight
+                    .findFirst({
+                        where: {
+                            physicalRoomId: id,
+                            releasedAt: null,
+                            stayDate: { gte: startDate, lt: endDate },
+                        },
+                        orderBy: { stayDate: 'asc' },
+                        select: {
+                            roomPosition: true,
+                            bookingNight: { select: { booking: { select: conflictBooking } } },
+                        },
+                    })
+                    .then(
+                        (night) =>
+                            night && {
+                                position: night.roomPosition,
+                                booking: night.bookingNight.booking,
+                            },
+                    );
+
+                if (!conflict && input.startDate === clock.today) {
+                    const occupied = await tx.bookingRoom.findFirst({
+                        where: { assignedRoomId: id, status: 'CHECKED_IN' },
+                        select: { position: true, booking: { select: conflictBooking } },
+                    });
+                    conflict = occupied;
+                }
+                if (conflict) {
+                    const { booking, position } = conflict;
+                    throw new HttpError(
+                        409,
+                        'MAINTENANCE_BOOKING_CONFLICT',
+                        'Move or unassign the reserved room before scheduling maintenance.',
+                        {
+                            reference: [booking.reference],
+                            checkIn: [booking.checkIn.toISOString().slice(0, 10)],
+                            checkOut: [booking.checkOut.toISOString().slice(0, 10)],
+                            roomPosition: [String(position)],
+                        },
+                    );
+                }
+
+                return maintenanceView(
+                    await tx.roomMaintenanceBlock.create({
+                        data: {
+                            physicalRoomId: id,
+                            startDate,
+                            endDate,
+                            reason: input.reason,
+                            createdById: staffId,
+                        },
+                        select: maintenanceFields,
+                    }),
+                );
+            });
+        },
+        async cancelMaintenance(id: number, blockId: string, staffId: string) {
+            return database.$transaction(async (tx) => {
+                await authorize(tx, staffId, false);
+                await lockPhysicalRoom(tx, id);
+                const block = await tx.roomMaintenanceBlock.findFirst({
+                    where: { id: blockId, physicalRoomId: id },
+                    select: { cancelledAt: true },
+                });
+                if (!block)
+                    throw new HttpError(
+                        404,
+                        'MAINTENANCE_NOT_FOUND',
+                        'The maintenance block could not be found.',
+                    );
+                if (!block.cancelledAt)
+                    await tx.roomMaintenanceBlock.update({
+                        where: { id: blockId },
+                        data: { cancelledAt: new Date(), cancelledById: staffId },
+                    });
+                return { id: blockId };
+            });
         },
         async updateHousekeeping(id: number, input: PhysicalRoomHousekeeping, staffId: string) {
             return database.$transaction(async (tx) => {

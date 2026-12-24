@@ -67,6 +67,8 @@ async function request(token: string, path: string, body?: BookingOperation): Pr
             ROOM_NOT_ELIGIBLE: 'Choose an active physical room of the booked room type.',
             ROOM_NOT_READY:
                 'Set the assigned room to Ready in Physical rooms, then try check-in again.',
+            ROOM_UNDER_MAINTENANCE:
+                'This physical room is blocked for maintenance during the stay. Choose another room.',
             ROOM_ASSIGNMENT_CONFLICT:
                 'The room allocation changed. Reload the booking and room options.',
             ROOM_STILL_OCCUPIED:

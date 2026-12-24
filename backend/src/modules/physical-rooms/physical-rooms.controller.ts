@@ -8,6 +8,8 @@ import {
     physicalRoomQuery,
     physicalRoomUpdate,
     roomTimelineQuery,
+    roomMaintenanceInput,
+    roomMaintenanceParams,
 } from './physical-rooms.schemas.js';
 import type { createPhysicalRoomsService } from './physical-rooms.service.js';
 
@@ -45,6 +47,22 @@ export function createPhysicalRoomsController(
             res.status(201).json({
                 data: await service.create(validate(physicalRoomInput, req.body), actor(req)),
             });
+        },
+        async scheduleMaintenance(req: Request, res: Response) {
+            validate(z.strictObject({}), req.query);
+            res.status(201).json({
+                data: await service.scheduleMaintenance(
+                    validate(physicalRoomParams, req.params).id,
+                    validate(roomMaintenanceInput, req.body),
+                    actor(req),
+                ),
+            });
+        },
+        async cancelMaintenance(req: Request, res: Response) {
+            validate(z.strictObject({}), req.query);
+            validate(z.strictObject({}), req.body);
+            const { id, blockId } = validate(roomMaintenanceParams, req.params);
+            res.json({ data: await service.cancelMaintenance(id, blockId, actor(req)) });
         },
         async updateHousekeeping(req: Request, res: Response) {
             validate(z.strictObject({}), req.query);

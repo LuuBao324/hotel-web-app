@@ -135,3 +135,55 @@ test('authorization failures survive malformed JSON and raw backend errors stay 
         globalThis.fetch = original;
     }
 });
+
+test('maintenance confirms the requested range and exposes a safe reservation conflict', async () => {
+    const original = globalThis.fetch;
+    const signal = new AbortController().signal;
+    const input = { startDate: '2026-12-24', endDate: '2026-12-26', reason: 'HVAC service' };
+    const block = { ...input, id: '432d13bb-352a-4979-a19a-c4ec7dde4781' };
+    try {
+        globalThis.fetch = async (url, options) => {
+            assert.equal(url, '/api/v1/staff/physical-rooms/1/maintenance');
+            assert.equal(options.method, 'POST');
+            assert.deepEqual(JSON.parse(options.body), input);
+            return Response.json({ data: block }, { status: 201 });
+        };
+        assert.deepEqual(
+            await physicalRoomsApi.scheduleMaintenance('access', 1, input, signal),
+            block,
+        );
+
+        globalThis.fetch = async () =>
+            Response.json(
+                {
+                    code: 'MAINTENANCE_BOOKING_CONFLICT',
+                    fieldErrors: {
+                        reference: ['H-AB012'],
+                        checkIn: ['2026-12-24'],
+                        checkOut: ['2026-12-27'],
+                        roomPosition: ['2'],
+                    },
+                },
+                { status: 409 },
+            );
+        await assert.rejects(physicalRoomsApi.scheduleMaintenance('access', 1, input, signal), {
+            code: 'MAINTENANCE_BOOKING_CONFLICT',
+            booking: {
+                reference: 'H-AB012',
+                checkIn: '2026-12-24',
+                checkOut: '2026-12-27',
+                roomPosition: '2',
+            },
+        });
+        globalThis.fetch = async (url, options) => {
+            assert.equal(url, '/api/v1/staff/physical-rooms/1/maintenance/' + block.id + '/cancel');
+            assert.equal(options.method, 'POST');
+            return Response.json({ data: { id: 'another-block' } });
+        };
+        await assert.rejects(physicalRoomsApi.cancelMaintenance('access', 1, block.id, signal), {
+            code: 'RESULT_UNKNOWN',
+        });
+    } finally {
+        globalThis.fetch = original;
+    }
+});

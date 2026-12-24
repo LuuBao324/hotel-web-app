@@ -123,9 +123,28 @@ model PhysicalRoom {
   assignedBookings Booking[]
   assignedBookingRooms BookingRoom[]
   roomNights BookingRoomNight[]
+  maintenanceBlocks RoomMaintenanceBlock[]
 
   @@index([roomTypeId, id])
   @@map("physical_rooms")
+}
+
+model RoomMaintenanceBlock {
+  id             String   @id @default(uuid()) @db.Uuid
+  physicalRoomId Int      @map("physical_room_id")
+  startDate      DateTime @map("start_date") @db.Date
+  endDate        DateTime @map("end_date") @db.Date
+  reason         String   @db.VarChar(200)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdById    String   @map("created_by_id") @db.Uuid
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById  String?  @map("cancelled_by_id") @db.Uuid
+  physicalRoom   PhysicalRoom @relation(fields: [physicalRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      StaffUser @relation("RoomMaintenanceCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledBy    StaffUser? @relation("RoomMaintenanceCanceller", fields: [cancelledById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([physicalRoomId, startDate, endDate], map: "room_maintenance_room_dates_idx")
+  @@map("room_maintenance_blocks")
 }
 
 model RoomInventoryDay {
@@ -427,6 +446,8 @@ model StaffUser {
   serviceRequestsUpdated BookingServiceRequest[] @relation("ServiceOperator")
   serviceChargesPosted BookingServiceRequest[] @relation("ServiceChargeActor")
   serviceChargesReversed BookingServiceRequest[] @relation("ServiceReversalActor")
+  maintenanceCreated RoomMaintenanceBlock[] @relation("RoomMaintenanceCreator")
+  maintenanceCancelled RoomMaintenanceBlock[] @relation("RoomMaintenanceCanceller")
   refreshSessions RefreshSession[]
   bookingEvents   BookingEvent[]
   chatMessages    ChatMessage[]

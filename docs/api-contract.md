@@ -214,11 +214,21 @@ Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
 
 Route `/staff/room-timeline`. See [StaffRoomTimelineView.vue](../frontend/src/views/admin/StaffRoomTimelineView.vue).
 
-| Feature                                                 | Stories | Backend operation      |
-| ------------------------------------------------------- | ------- | ---------------------- |
-| Read seven nights of assignments and page through rooms | US-17   | `getStaffRoomTimeline` |
+| Feature                                          | Stories | Backend operation         |
+| ------------------------------------------------ | ------- | ------------------------- |
+| Read seven nights of assignments and maintenance | US-17   | `getStaffRoomTimeline`    |
+| Schedule a maintenance block                     | US-17   | `scheduleRoomMaintenance` |
+| Cancel a maintenance block                       | US-17   | `cancelRoomMaintenance`   |
 
-Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. An assignment links to Reservations with the booking reference and arrival range applied.
+Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`. An assignment links to Reservations with the booking reference and arrival range applied. A maintenance conflict links to the same filter and identifies the booked room position.
+
+Both maintenance actions require staff Bearer access (ADMIN or RECEPTIONIST),
+the web Origin and JSON. Paths are relative to `/api/v1`.
+
+| Method | Path                                                      |
+| ------ | --------------------------------------------------------- |
+| POST   | `/staff/physical-rooms/{id}/maintenance`                  |
+| POST   | `/staff/physical-rooms/{id}/maintenance/{blockId}/cancel` |
 
 ### staff-physical-rooms
 
@@ -396,7 +406,7 @@ Public access-request, exchange, guest-management and guest-chat throttles are d
 
 ## 6 Internal work and future work
 
-Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. Guest identity, VNPAY IPN, recorded collections/refunds and the read-only assistant are mapped in this contract. Scheduled maintenance and media upload remain planned. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
+Staff provisioning, Prisma migrations/seeds, notification/mailbox workers, provider adapters and automatic processors have CLI/configuration boundaries, not HTTP administration endpoints. Guest identity, VNPAY IPN, recorded collections/refunds and the read-only assistant are mapped in this contract. Public media upload remains planned. [Product stories](hotel-business-specification.md) and [roadmap](roadmap.md) distinguish these additions from missing documentation for implemented functions.
 
 ## 7 Maintenance contract
 

@@ -48,6 +48,17 @@ erDiagram
     bookings ||--o{ booking_payments : records
     staff_users ||--o{ booking_payments : records
     bookings ||--o{ payment_attempts : simulates
+    room_maintenance_blocks {
+        uuid id PK
+        int physical_room_id FK
+        date start_date
+        date end_date
+        string reason
+        uuid created_by_id FK
+        uuid cancelled_by_id FK
+        timestamptz created_at
+        timestamptz cancelled_at
+    }
     physical_rooms {
         integer id PK
         varchar(12) number UK
@@ -222,6 +233,9 @@ erDiagram
     room_types ||--o{ room_daily_rates : has
     room_types ||--o{ physical_rooms : classifies
     physical_rooms o|--o{ bookings : assigned_to
+    physical_rooms ||--o{ room_maintenance_blocks : blocks
+    staff_users ||--o{ room_maintenance_blocks : schedules
+    staff_users o|--o{ room_maintenance_blocks : cancels
     physical_rooms ||--o{ booking_room_nights : allocates
     booking_nights ||--o{ booking_room_nights : has_history
     room_types ||--o{ room_inventory_days : has

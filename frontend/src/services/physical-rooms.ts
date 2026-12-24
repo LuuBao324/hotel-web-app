@@ -23,11 +23,20 @@ export interface PhysicalRoom extends PhysicalRoomInput {
     roomType: { id: number; name: string };
 }
 export type RoomState = 'ALL' | 'ACTIVE' | 'INACTIVE';
+interface MaintenanceConflict {
+    reference: string;
+    checkIn: string;
+    checkOut: string;
+    roomPosition: string;
+}
+
 export class PhysicalRoomError extends StaffApiError {
     readonly code: string;
-    constructor(status: number, code: string, message: string) {
+    readonly booking?: MaintenanceConflict;
+    constructor(status: number, code: string, message: string, booking?: MaintenanceConflict) {
         super(status, message);
         this.code = code;
+        this.booking = booking;
     }
 }
 function record(value: unknown): value is Record<string, unknown> {
@@ -108,12 +117,19 @@ async function request(
             ROOM_NUMBER_CONFLICT:
                 'This room number is already used, including inactive rooms. Refresh the directory to check it.',
             PHYSICAL_ROOM_CHANGED: 'This room changed. Refresh the directory before saving.',
-            ROOM_INACTIVE: 'Only active rooms can change housekeeping status.',
+            ROOM_INACTIVE: 'This action is only available for active rooms.',
+            MAINTENANCE_OVERLAP: 'This room already has maintenance during those dates.',
+            MAINTENANCE_START_PASSED: 'Choose today or a future start date.',
+            MAINTENANCE_NOT_FOUND:
+                'This maintenance block could not be found. Refresh the timeline.',
+            MAINTENANCE_BOOKING_CONFLICT:
+                'Move or unassign the reserved room before scheduling maintenance.',
             PHYSICAL_ROOM_NOT_FOUND: 'This room could not be found. Refresh the directory.',
             ROOM_TYPE_NOT_FOUND:
                 'Choose an existing room type. Refresh the room-type options if needed.',
-            VALIDATION_ERROR:
-                'Use a room number of 1–12 letters, digits or hyphens, a floor from -5 to 200, and an existing room type.',
+            VALIDATION_ERROR: path.includes('/maintenance')
+                ? 'Choose a valid start and reopening date and enter a reason of up to 200 characters.'
+                : 'Use a room number of 1–12 letters, digits or hyphens, a floor from -5 to 200, and an existing room type.',
             FORBIDDEN: 'Your current staff permissions do not allow this action.',
             ORIGIN_REJECTED: 'Open the configured hotel website before saving changes.',
         };
@@ -124,6 +140,9 @@ async function request(
                 ? 'Sign in to continue.'
                 : (messages[code] ??
                       'The request failed. Refresh the directory before retrying a change.'),
+            code === 'MAINTENANCE_BOOKING_CONFLICT' && record(result)
+                ? parseMaintenanceConflict(result.fieldErrors)
+                : undefined,
         );
     }
     return result;
@@ -132,6 +151,49 @@ function item(result: unknown): PhysicalRoom {
     if (!record(result) || !isRoom(result.data)) unknownResult();
     return result.data;
 }
+function parseMaintenanceConflict(fields: unknown): MaintenanceConflict | undefined {
+    if (!record(fields)) return;
+    const first = (key: string): unknown =>
+        Array.isArray(fields[key]) ? fields[key][0] : undefined;
+    const reference = first('reference');
+    const checkIn = first('checkIn');
+    const checkOut = first('checkOut');
+    const roomPosition = first('roomPosition');
+    if (
+        typeof reference === 'string' &&
+        /^H-[A-Z0-9]+$/.test(reference) &&
+        isTimelineDate(checkIn) &&
+        isTimelineDate(checkOut) &&
+        checkIn < checkOut &&
+        typeof roomPosition === 'string' &&
+        /^[1-4]$/.test(roomPosition)
+    ) {
+        return { reference, checkIn, checkOut, roomPosition };
+    }
+}
+
+export interface MaintenanceInput {
+    startDate: string;
+    endDate: string;
+    reason: string;
+}
+
+interface MaintenanceBlock extends MaintenanceInput {
+    id: string;
+}
+
+function isMaintenanceBlock(value: unknown): value is MaintenanceBlock {
+    return (
+        record(value) &&
+        typeof value.id === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.id) &&
+        isTimelineDate(value.startDate) &&
+        isTimelineDate(value.endDate) &&
+        value.startDate < value.endDate &&
+        typeof value.reason === 'string'
+    );
+}
+
 interface TimelineAssignment {
     date: string;
     reference: string;
@@ -145,6 +207,7 @@ interface TimelineRoom {
     isActive: boolean;
     roomType: { name: string };
     assignments: TimelineAssignment[];
+    maintenance: MaintenanceBlock[];
 }
 
 function isTimelineDate(value: unknown): value is string {
@@ -160,6 +223,8 @@ function isTimelineRoom(value: unknown): value is TimelineRoom {
         typeof value.isActive === 'boolean' &&
         record(value.roomType) &&
         typeof value.roomType.name === 'string' &&
+        Array.isArray(value.maintenance) &&
+        value.maintenance.every(isMaintenanceBlock) &&
         Array.isArray(value.assignments) &&
         value.assignments.every(
             (assignment: unknown) =>
@@ -223,6 +288,33 @@ export const physicalRoomsApi = {
         )
             unknownResult();
         return { data: rows, nextCursor: result.pagination.nextCursor };
+    },
+    async scheduleMaintenance(
+        token: string,
+        id: number,
+        input: MaintenanceInput,
+        signal: AbortSignal,
+    ) {
+        const result = await request(token, `/${id}/maintenance`, 'POST', input, signal);
+        if (
+            !record(result) ||
+            !isMaintenanceBlock(result.data) ||
+            result.data.startDate !== input.startDate ||
+            result.data.endDate !== input.endDate ||
+            result.data.reason !== input.reason.trim()
+        )
+            unknownResult();
+        return result.data;
+    },
+    async cancelMaintenance(token: string, id: number, blockId: string, signal: AbortSignal) {
+        const result = await request(
+            token,
+            `/${id}/maintenance/${blockId}/cancel`,
+            'POST',
+            {},
+            signal,
+        );
+        if (!record(result) || !record(result.data) || result.data.id !== blockId) unknownResult();
     },
     async detail(token: string, id: number) {
         const room = item(await request(token, `/${id}`));

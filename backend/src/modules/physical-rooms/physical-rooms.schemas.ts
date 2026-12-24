@@ -7,6 +7,20 @@ const id = z
     .transform(Number)
     .pipe(z.int().positive().max(2147483647));
 export const physicalRoomParams = z.object({ id }).strict();
+const maintenanceDate = z.iso.date().refine((date) => date >= '0001-01-01');
+export const roomMaintenanceInput = z
+    .strictObject({
+        startDate: maintenanceDate,
+        endDate: maintenanceDate,
+        reason: z.string().trim().min(1).max(200),
+    })
+    .refine(({ startDate, endDate }) => startDate < endDate, {
+        path: ['endDate'],
+        message: 'The reopening date must be after the start date.',
+    });
+export const roomMaintenanceParams = physicalRoomParams.extend({ blockId: z.uuid() });
+export type RoomMaintenanceInput = z.infer<typeof roomMaintenanceInput>;
+
 export const physicalRoomQuery = z
     .object({
         cursor: id.optional(),

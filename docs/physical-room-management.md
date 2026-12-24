@@ -32,8 +32,24 @@ sellable capacity by counting directory rows. Assignment now has its own overlap
 constraints and shared transactions. Directory writes reject inactivation or
 reclassification while a room is assigned to a confirmed or checked-in booking.
 
-Housekeeping currently records manual cleaning updates. Checkout-triggered work,
-readiness enforcement at check-in and dated maintenance blocks are planned.
+Staff check-in requires Ready. Checkout marks the departed room Dirty.
+
+## Dated maintenance
+
+In **Staff → Room timeline**, ADMIN and RECEPTIONIST choose a physical room,
+the first blocked night, the reopening date and a reason. A block starting on
+the 24th and reopening on the 26th covers nights 24 and 25. Staff can schedule
+blocks starting today or later and cancel them from the timeline. Cancellation
+keeps the original record and staff actor.
+
+A conflict identifies the booking reference and room position. Open the
+reservation and move the assigned room or remove a confirmed room assignment
+before retrying. An in-house stay requires a move or checkout before staff can
+block an overlapping date. Rejection preserves the booking.
+
+Blocked rooms are excluded from assignment options. The API still checks
+the range under the room lock when saving from a stale screen. Update the
+sales calendar separately if maintenance reduces sellable capacity.
 
 ## HTTP contract
 
@@ -41,13 +57,15 @@ All routes use `/api/v1/staff/physical-rooms` and require a staff Bearer access
 token. Responses are private (`Cache-Control: no-store`, `Vary: Authorization`).
 Mutations additionally require the configured web Origin and JSON content type.
 
-| Method | Path                | Permission          | Behavior                                                             |
-| ------ | ------------------- | ------------------- | -------------------------------------------------------------------- |
-| GET    | `/`                 | ADMIN, RECEPTIONIST | Filter and paginate the directory                                    |
-| GET    | `/:id`              | ADMIN, RECEPTIONIST | Read one physical room                                               |
-| POST   | `/`                 | ADMIN               | Create a physical room; return 201                                   |
-| PUT    | `/:id`              | ADMIN               | Replace editable fields using the reviewed version                   |
-| PATCH  | `/:id/housekeeping` | ADMIN, RECEPTIONIST | Record cleaning status for an active room using the reviewed version |
+| Method | Path                               | Permission          | Behavior                                                             |
+| ------ | ---------------------------------- | ------------------- | -------------------------------------------------------------------- |
+| GET    | `/`                                | ADMIN, RECEPTIONIST | Filter and paginate the directory                                    |
+| GET    | `/:id`                             | ADMIN, RECEPTIONIST | Read one physical room                                               |
+| POST   | `/`                                | ADMIN               | Create a physical room; return 201                                   |
+| PUT    | `/:id`                             | ADMIN               | Replace editable fields using the reviewed version                   |
+| POST   | `/:id/maintenance`                 | ADMIN, RECEPTIONIST | Schedule dated maintenance                                           |
+| POST   | `/:id/maintenance/:blockId/cancel` | ADMIN, RECEPTIONIST | Cancel a block and retain the audit record                           |
+| PATCH  | `/:id/housekeeping`                | ADMIN, RECEPTIONIST | Record cleaning status for an active room using the reviewed version |
 
 List query parameters are `state=ALL|ACTIVE|INACTIVE` (default ALL), optional
 `roomTypeId`, `limit=1..50` (default 30) and optional `cursor` (positive room ID).

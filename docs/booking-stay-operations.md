@@ -53,7 +53,9 @@ Retrying checkout with the original operation ID preserves newer housekeeping
 updates. Staff set Cleaning and Ready in Physical rooms. Check-in requires the
 assigned physical room to be Ready at the time of the transaction. Each room in
 a group is checked separately. A room marked Not checked, Dirty or Cleaning
-returns HTTP 409 with code ROOM_NOT_READY. Scheduled maintenance remains planned.
+returns HTTP 409 with code ROOM_NOT_READY. Assignment and check-in reject a
+[maintenance block](physical-room-management.md#dated-maintenance) that overlaps
+the remaining booked nights.
 
 ## HTTP and UI
 
@@ -128,6 +130,5 @@ operational writes remain separate checks.
 
 Staff date amendments are now implemented in [booking date changes](booking-date-changes.md).
 
-Occupancy changes, maintenance and an external
-PMS integration remain planned. For online checkout and payment reconciliation,
+Occupancy changes, cleaning work orders and an external PMS integration remain planned. For online checkout and payment reconciliation,
 see the [API contract](api-contract.md).
