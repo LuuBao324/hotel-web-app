@@ -5,6 +5,8 @@ import StaffShell from '../../components/layout/StaffShell.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
     physicalRoomsApi,
+    housekeepingLabels,
+    type HousekeepingUpdate,
     PhysicalRoomError,
     type PhysicalRoom,
     type PhysicalRoomInput,
@@ -199,6 +201,30 @@ async function save() {
         if (current === revision) saving.value = false;
     }
 }
+async function updateHousekeeping(room: PhysicalRoom, event: Event) {
+    if (!(event.target instanceof HTMLSelectElement)) return;
+    const status = event.target.value;
+    event.target.value = room.housekeepingStatus;
+    if (busy.value || blocked.value || editing.value || status === room.housekeepingStatus) return;
+    if (status !== 'DIRTY' && status !== 'CLEANING' && status !== 'READY') return;
+    const nextStatus: HousekeepingUpdate = status;
+    const current = revision;
+    saving.value = true;
+    error.value = '';
+    success.value = '';
+    try {
+        const saved = await session.authorized((token) =>
+            physicalRoomsApi.updateHousekeeping(token, room.id, nextStatus, room.version),
+        );
+        if (revision !== current) return;
+        rooms.value = rooms.value.map((row) => (row.id === saved.id ? saved : row));
+        success.value = `Room ${saved.number} housekeeping updated.`;
+    } catch (failure) {
+        if (revision === current) fail(failure);
+    } finally {
+        if (revision === current) saving.value = false;
+    }
+}
 watch(
     () => [session.state.status, session.state.staff?.id, session.state.staff?.role],
     ([status, id, role]) => {
@@ -256,7 +282,7 @@ onScopeDispose(() => {
             <p class="checkout-note">
                 This directory records the hotel's physical rooms. Sellable rooms for each night are
                 managed separately in the inventory calendar. Assign physical rooms from booking
-                details. Housekeeping readiness is not tracked yet.
+                details and update housekeeping from the directory.
             </p>
             <div v-if="error" class="checkout-error" role="alert">
                 {{ error }}
@@ -321,6 +347,28 @@ onScopeDispose(() => {
                         >
                             Edit room {{ room.number }}
                         </button>
+                        <label v-if="room.isActive" class="room-housekeeping">
+                            <span
+                                >Housekeeping<span class="sr-only">
+                                    for room {{ room.number }}</span
+                                ></span
+                            >
+                            <select
+                                :value="room.housekeepingStatus"
+                                :disabled="busy || blocked || editing"
+                                @change="updateHousekeeping(room, $event)"
+                            >
+                                <option disabled value="UNKNOWN">
+                                    {{ housekeepingLabels.UNKNOWN }}
+                                </option>
+                                <option value="DIRTY">{{ housekeepingLabels.DIRTY }}</option>
+                                <option value="CLEANING">{{ housekeepingLabels.CLEANING }}</option>
+                                <option value="READY">{{ housekeepingLabels.READY }}</option>
+                            </select>
+                        </label>
+                        <small v-else
+                            >Housekeeping: {{ housekeepingLabels[room.housekeepingStatus] }}</small
+                        >
                     </article>
                     <button
                         v-if="cursor"
@@ -415,3 +463,19 @@ onScopeDispose(() => {
         </main>
     </StaffShell>
 </template>
+
+<style scoped>
+.room-housekeeping {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.875rem;
+}
+.room-housekeeping select {
+    min-height: 44px;
+    padding-inline: 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    background: var(--paper);
+    color: var(--ink);
+}
+</style>

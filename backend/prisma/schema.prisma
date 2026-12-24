@@ -102,7 +102,15 @@ model RoomType {
   @@map("room_types")
 }
 
+enum HousekeepingStatus {
+  UNKNOWN
+  DIRTY
+  CLEANING
+  READY
+}
+
 model PhysicalRoom {
+  housekeepingStatus HousekeepingStatus @default(UNKNOWN) @map("housekeeping_status")
   id         Int      @id @default(autoincrement())
   number     String   @unique @db.VarChar(12)
   floor      Int

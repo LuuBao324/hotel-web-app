@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Room housekeeping status — implemented and verified locally.** ADMIN and RECEPTIONIST can record Dirty, Cleaning or Ready for active physical rooms. The migration gives existing rooms a Not checked status. PostgreSQL HTTP tests covered authorization, stale versions, simultaneous edits and inactive rooms. Chrome verified the receptionist flow at 390px. Automatic checkout actions and check-in enforcement remain planned.
+
 **Share and find reservation references — implemented and verified locally.** Guests can copy the reference from a verified stay. Staff can combine the exact reference with date, department and status filters. PostgreSQL HTTP tests covered invalid references, case normalization, scoped results and pagination. Chrome fixtures verified copying and filter retention at 390px.
 
 **Guest support workspace — implemented and verified locally.** Guests send a first message in one step. Staff can switch between the inbox and thread on small screens while retaining the current reply draft. Chrome fixtures verified both sides at 390px and the desktop split layout. The Render Blueprint enables human chat. Live activation depends on Blueprint sync or the web service environment.

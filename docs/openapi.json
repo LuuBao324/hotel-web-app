@@ -2547,6 +2547,110 @@
                 "x-ui-features": ["staff-physical-rooms:edit"]
             }
         },
+        "/staff/physical-rooms/{id}/housekeeping": {
+            "patch": {
+                "operationId": "updatePhysicalRoomHousekeeping",
+                "tags": ["Physical rooms"],
+                "summary": "Update active-room housekeeping status",
+                "description": "Records a manual cleaning state. The reviewed room version must still be current. Inactive rooms return 409.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "headers": {
+                            "X-Request-Id": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "description": "Request correlation ID."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PhysicalRoom"
+                                        }
+                                    },
+                                    "required": ["data"],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-17"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                        }
+                    },
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uri"
+                        },
+                        "description": "Must equal WEB_ORIGIN exactly. Browsers supply Origin for these requests."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PhysicalRoomHousekeepingUpdate"
+                            }
+                        }
+                    }
+                },
+                "x-ui-features": ["staff-physical-rooms:housekeeping"]
+            }
+        },
         "/staff/bookings": {
             "get": {
                 "operationId": "listStaffBookings",
@@ -9817,6 +9921,10 @@
                         },
                         "required": ["id", "name"],
                         "additionalProperties": false
+                    },
+                    "housekeepingStatus": {
+                        "type": "string",
+                        "enum": ["UNKNOWN", "DIRTY", "CLEANING", "READY"]
                     }
                 },
                 "required": [
@@ -9827,7 +9935,8 @@
                     "isActive",
                     "version",
                     "updatedAt",
-                    "roomType"
+                    "roomType",
+                    "housekeepingStatus"
                 ],
                 "additionalProperties": false
             },
@@ -11642,6 +11751,22 @@
                     null
                 ],
                 "description": "Current catalogue department. Null means unassigned."
+            },
+            "PhysicalRoomHousekeepingUpdate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["status", "expectedVersion"],
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": ["DIRTY", "CLEANING", "READY"]
+                    },
+                    "expectedVersion": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483646
+                    }
+                }
             }
         },
         "responses": {
@@ -12348,7 +12473,7 @@
                 },
                 {
                     "id": "role-presentation",
-                    "label": "Receptionist read-only controls",
+                    "label": "Metadata editor requires administrator access",
                     "operationIds": [],
                     "userStories": ["US-17"],
                     "localOnly": true,
@@ -12361,6 +12486,12 @@
                     "userStories": ["US-06"],
                     "localOnly": true,
                     "localBehavior": "Vue navigation exposes all staff sections, including ADMIN-only catalogue/calendar; active sections remain visible in a contained narrow-screen navigation strip. Backend checks authorize every request."
+                },
+                {
+                    "id": "housekeeping",
+                    "label": "Update active-room housekeeping status",
+                    "operationIds": ["updatePhysicalRoomHousekeeping"],
+                    "userStories": ["US-17"]
                 }
             ]
         },

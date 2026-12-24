@@ -111,6 +111,7 @@ export async function runPhysicalRoomChecks(
                 id = data.id;
                 assert.equal(data.number, 'P101');
                 assert.equal(data.version, 1);
+                assert.equal(data.housekeepingStatus, 'UNKNOWN');
                 assert.deepEqual(data.roomType, { id: type.id, name: type.name });
                 const duplicate = await request('POST', '', { ...input, isActive: false });
                 assert.equal(duplicate.status, 409);
@@ -285,6 +286,72 @@ export async function runPhysicalRoomChecks(
                     await assert.rejects(database.physicalRoom.create({ data }));
                 }
                 await assert.rejects(database.roomType.delete({ where: { id: type.id } }));
+            },
+        );
+        await context.test(
+            'active rooms accept versioned housekeeping updates from staff',
+            async () => {
+                const room = await service.create({ ...input, number: 'P-HOUSE' }, admin.id);
+                const path = `/${room.id}/housekeeping`;
+                const dirty = { status: 'DIRTY', expectedVersion: room.version };
+                assert.equal((await request('PATCH', path, dirty, null)).status, 401);
+                assert.equal(
+                    (
+                        await request(
+                            'PATCH',
+                            path,
+                            dirty,
+                            receptionToken,
+                            'https://untrusted.example',
+                        )
+                    ).status,
+                    403,
+                );
+                assert.equal(
+                    (await request('PATCH', path, { ...dirty, status: 'UNKNOWN' }, receptionToken))
+                        .status,
+                    422,
+                );
+                assert.equal(
+                    (await request('PATCH', path, { ...dirty, floor: 3 }, receptionToken)).status,
+                    422,
+                );
+                const choices = await Promise.all([
+                    request('PATCH', path, dirty, receptionToken),
+                    request('PATCH', path, { ...dirty, status: 'CLEANING' }),
+                ]);
+                assert.deepEqual(choices.map((response) => response.status).sort(), [200, 409]);
+                const stale = choices.find((response) => response.status === 409);
+                assert.equal((await stale?.json()).code, 'PHYSICAL_ROOM_CHANGED');
+                const latest = await service.detail(room.id);
+                assert.equal(latest.version, room.version + 1);
+                const ready = await request(
+                    'PATCH',
+                    path,
+                    { status: 'READY', expectedVersion: latest.version },
+                    receptionToken,
+                );
+                assert.equal(ready.status, 200);
+                assert.equal((await ready.json()).data.housekeepingStatus, 'READY');
+                const inactive = await service.update(
+                    room.id,
+                    {
+                        ...input,
+                        number: room.number,
+                        isActive: false,
+                        expectedVersion: latest.version + 1,
+                    },
+                    admin.id,
+                );
+                const denied = await request(
+                    'PATCH',
+                    path,
+                    { ...dirty, expectedVersion: inactive.version },
+                    receptionToken,
+                );
+                assert.equal(denied.status, 409);
+                assert.equal((await denied.json()).code, 'ROOM_INACTIVE');
+                assert.equal((await service.detail(room.id)).housekeepingStatus, 'READY');
             },
         );
         await context.test(

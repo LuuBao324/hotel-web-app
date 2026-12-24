@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HousekeepingStatus } from '../../generated/prisma/enums.js';
 
 const id = z
     .string()
@@ -40,6 +41,11 @@ export const physicalRoomUpdate = physicalRoomInput
         expectedVersion: z.int().positive().max(2147483646),
     })
     .strict();
+export const physicalRoomHousekeeping = z.strictObject({
+    status: z.enum(HousekeepingStatus).exclude(['UNKNOWN']),
+    expectedVersion: z.int().positive().max(2147483646),
+});
+export type PhysicalRoomHousekeeping = z.infer<typeof physicalRoomHousekeeping>;
 export type PhysicalRoomInput = z.infer<typeof physicalRoomInput>;
 export type PhysicalRoomUpdate = z.infer<typeof physicalRoomUpdate>;
 export type PhysicalRoomQuery = z.infer<typeof physicalRoomQuery>;

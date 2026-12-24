@@ -21,6 +21,7 @@ export function createPhysicalRoomsRouter(
     router.get('/', controller.list);
     router.get('/timeline', controller.timeline);
     router.get('/:id', controller.detail);
+    router.patch('/:id/housekeeping', requireWebOrigin(origin), controller.updateHousekeeping);
     router.use(requireStaff(identity, ['ADMIN']), requireWebOrigin(origin));
     router.post('/', controller.create);
     router.put('/:id', controller.update);

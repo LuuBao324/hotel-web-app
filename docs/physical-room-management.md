@@ -11,9 +11,11 @@ rooms to stays, check-in/out and housekeeping. A subsequent increment now implem
 AI/RAG work is deferred at the user's request.
 
 ADMIN can create rooms and update their number, floor, type and active state.
-ADMIN and RECEPTIONIST can read the directory and individual records. The web
-page is `/staff/physical-rooms`, linked from staff navigation. Receptionists see
-the directory without editing controls; the API independently enforces permissions.
+ADMIN and RECEPTIONIST can read the directory and update housekeeping for active
+rooms. In **Staff -> Physical rooms**, choose **Dirty**, **Cleaning** or **Ready**
+from the room's Housekeeping menu. Rooms without a recorded status display
+**Not checked**. The room version protects concurrent housekeeping and directory
+updates. Refresh the directory if another staff member changed the room.
 
 Room numbers are trimmed and converted to uppercase. They contain 1–12 ASCII
 letters, digits or hyphens, beginning with a letter or digit. A number remains
@@ -30,18 +32,22 @@ sellable capacity by counting directory rows. Assignment now has its own overlap
 constraints and shared transactions. Directory writes reject inactivation or
 reclassification while a room is assigned to a confirmed or checked-in booking.
 
+Housekeeping currently records manual cleaning updates. Checkout-triggered work,
+readiness enforcement at check-in and dated maintenance blocks are planned.
+
 ## HTTP contract
 
 All routes use `/api/v1/staff/physical-rooms` and require a staff Bearer access
 token. Responses are private (`Cache-Control: no-store`, `Vary: Authorization`).
 Mutations additionally require the configured web Origin and JSON content type.
 
-| Method | Path   | Permission          | Behavior                                           |
-| ------ | ------ | ------------------- | -------------------------------------------------- |
-| GET    | `/`    | ADMIN, RECEPTIONIST | Filter and paginate the directory                  |
-| GET    | `/:id` | ADMIN, RECEPTIONIST | Read one physical room                             |
-| POST   | `/`    | ADMIN               | Create a physical room; return 201                 |
-| PUT    | `/:id` | ADMIN               | Replace editable fields using the reviewed version |
+| Method | Path                | Permission          | Behavior                                                             |
+| ------ | ------------------- | ------------------- | -------------------------------------------------------------------- |
+| GET    | `/`                 | ADMIN, RECEPTIONIST | Filter and paginate the directory                                    |
+| GET    | `/:id`              | ADMIN, RECEPTIONIST | Read one physical room                                               |
+| POST   | `/`                 | ADMIN               | Create a physical room; return 201                                   |
+| PUT    | `/:id`              | ADMIN               | Replace editable fields using the reviewed version                   |
+| PATCH  | `/:id/housekeeping` | ADMIN, RECEPTIONIST | Record cleaning status for an active room using the reviewed version |
 
 List query parameters are `state=ALL|ACTIVE|INACTIVE` (default ALL), optional
 `roomTypeId`, `limit=1..50` (default 30) and optional `cursor` (positive room ID).

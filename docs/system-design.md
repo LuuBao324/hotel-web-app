@@ -160,6 +160,8 @@ render.yaml                  Render Blueprint
 
 Normal flow is Vue view/component → API client → HTTP middleware → controller/Zod → service → Prisma/parameterized SQL → PostgreSQL. API clients validate responses and keep uncertain writes distinct from confirmed success. The staff session retries a rejected access token once; it does not blindly replay uncertain writes or cross an account change.
 
+Staff can record housekeeping status for active physical rooms. The update shares the room's version with administrator edits, so concurrent changes require a refresh instead of silently overwriting each other. It records the cleaning state independently of nightly inventory and booking lifecycle actions.
+
 ## 6 Booking correctness and security boundaries
 
 The staff reservation list uses the booking-room relation to filter arrivals with a confirmed unit lacking a physical assignment. This includes partially assigned group bookings and uses the existing arrival range and cursor.

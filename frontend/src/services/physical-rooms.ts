@@ -6,7 +6,17 @@ export interface PhysicalRoomInput {
     roomTypeId: number;
     isActive: boolean;
 }
+export const housekeepingLabels = {
+    UNKNOWN: 'Not checked',
+    DIRTY: 'Dirty',
+    CLEANING: 'Cleaning',
+    READY: 'Ready',
+} as const;
+export type HousekeepingStatus = keyof typeof housekeepingLabels;
+export type HousekeepingUpdate = Exclude<HousekeepingStatus, 'UNKNOWN'>;
+
 export interface PhysicalRoom extends PhysicalRoomInput {
+    housekeepingStatus: HousekeepingStatus;
     id: number;
     version: number;
     updatedAt: string;
@@ -39,6 +49,8 @@ function isRoom(value: unknown): value is PhysicalRoom {
         value.floor <= 200 &&
         positive(value.roomTypeId) &&
         typeof value.isActive === 'boolean' &&
+        typeof value.housekeepingStatus === 'string' &&
+        Object.hasOwn(housekeepingLabels, value.housekeepingStatus) &&
         typeof value.updatedAt === 'string' &&
         Number.isFinite(Date.parse(value.updatedAt)) &&
         record(value.roomType) &&
@@ -95,8 +107,8 @@ async function request(
                 'Move or remove active booking assignments before inactivating this room or changing its type.',
             ROOM_NUMBER_CONFLICT:
                 'This room number is already used, including inactive rooms. Refresh the directory to check it.',
-            PHYSICAL_ROOM_CHANGED:
-                'Another administrator changed this room. Reload its latest details before saving.',
+            PHYSICAL_ROOM_CHANGED: 'This room changed. Refresh the directory before saving.',
+            ROOM_INACTIVE: 'Only active rooms can change housekeeping status.',
             PHYSICAL_ROOM_NOT_FOUND: 'This room could not be found. Refresh the directory.',
             ROOM_TYPE_NOT_FOUND:
                 'Choose an existing room type. Refresh the room-type options if needed.',
@@ -225,6 +237,23 @@ export const physicalRoomsApi = {
             room.floor !== input.floor ||
             room.roomTypeId !== input.roomTypeId ||
             room.isActive !== input.isActive
+        )
+            unknownResult();
+        return room;
+    },
+    async updateHousekeeping(
+        token: string,
+        id: number,
+        status: HousekeepingUpdate,
+        expectedVersion: number,
+    ) {
+        const room = item(
+            await request(token, `/${id}/housekeeping`, 'PATCH', { status, expectedVersion }),
+        );
+        if (
+            room.id !== id ||
+            room.housekeepingStatus !== status ||
+            room.version !== expectedVersion + 1
         )
             unknownResult();
         return room;

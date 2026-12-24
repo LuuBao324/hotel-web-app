@@ -8,6 +8,7 @@ import {
 } from '../../shared/utils/stay-dates.js';
 import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import type {
+    PhysicalRoomHousekeeping,
     PhysicalRoomInput,
     PhysicalRoomUpdate,
     PhysicalRoomQuery,
@@ -20,6 +21,7 @@ const fields = {
     roomTypeId: true,
     isActive: true,
     version: true,
+    housekeepingStatus: true,
     updatedAt: true,
     roomType: { select: { id: true, name: true } },
 } satisfies Prisma.PhysicalRoomSelect;
@@ -40,13 +42,13 @@ function translate(error: unknown): never {
     }
     throw error;
 }
-async function authorize(tx: Prisma.TransactionClient, staffId: string) {
+async function authorize(tx: Prisma.TransactionClient, staffId: string, adminOnly = true) {
     await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${staffId}::uuid FOR SHARE`;
     const staff = await tx.staffUser.findUnique({
         where: { id: staffId },
         select: { role: true, isActive: true },
     });
-    assertStaffPermissions(staff, ['ADMIN']);
+    assertStaffPermissions(staff, adminOnly ? ['ADMIN'] : ['ADMIN', 'RECEPTIONIST']);
 }
 async function requireType(tx: Prisma.TransactionClient, id: number) {
     if (!(await tx.roomType.findUnique({ where: { id }, select: { id: true } }))) {
@@ -139,6 +141,37 @@ export function createPhysicalRoomsService(database: PrismaClient) {
             } catch (error) {
                 translate(error);
             }
+        },
+        async updateHousekeeping(id: number, input: PhysicalRoomHousekeeping, staffId: string) {
+            return database.$transaction(async (tx) => {
+                await authorize(tx, staffId, false);
+                const changed = await tx.physicalRoom.updateMany({
+                    where: { id, isActive: true, version: input.expectedVersion },
+                    data: {
+                        housekeepingStatus: input.status,
+                        version: { increment: 1 },
+                    },
+                });
+                if (!changed.count) {
+                    const room = await tx.physicalRoom.findUnique({
+                        where: { id },
+                        select: { isActive: true },
+                    });
+                    if (!room) missing();
+                    if (!room.isActive)
+                        throw new HttpError(
+                            409,
+                            'ROOM_INACTIVE',
+                            'Only active rooms can change housekeeping status.',
+                        );
+                    throw new HttpError(
+                        409,
+                        'PHYSICAL_ROOM_CHANGED',
+                        'This room changed. Refresh the directory before saving.',
+                    );
+                }
+                return tx.physicalRoom.findUniqueOrThrow({ where: { id }, select: fields });
+            });
         },
         async update(id: number, input: PhysicalRoomUpdate, staffId: string) {
             try {

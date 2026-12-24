@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../shared/errors/http-error.js';
 import {
+    physicalRoomHousekeeping,
     physicalRoomInput,
     physicalRoomParams,
     physicalRoomQuery,
@@ -43,6 +44,16 @@ export function createPhysicalRoomsController(
             validate(z.object({}).strict(), req.query);
             res.status(201).json({
                 data: await service.create(validate(physicalRoomInput, req.body), actor(req)),
+            });
+        },
+        async updateHousekeeping(req: Request, res: Response) {
+            validate(z.strictObject({}), req.query);
+            res.json({
+                data: await service.updateHousekeeping(
+                    validate(physicalRoomParams, req.params).id,
+                    validate(physicalRoomHousekeeping, req.body),
+                    actor(req),
+                ),
             });
         },
         async update(req: Request, res: Response) {

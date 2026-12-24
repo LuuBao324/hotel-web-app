@@ -9,6 +9,7 @@ const room = {
     roomTypeId: 2,
     roomType: { id: 2, name: 'Deluxe' },
     isActive: true,
+    housekeepingStatus: 'UNKNOWN',
     version: 2,
     updatedAt: '2026-12-10T00:00:00Z',
 };
@@ -27,6 +28,28 @@ test('physical room writes use Bearer authentication and optimistic versions', a
         assert.equal(calls[0].headers.Authorization, 'Bearer access');
         assert.equal(calls[0].cache, 'no-store');
         assert.equal(calls[0].method, 'PUT');
+    } finally {
+        globalThis.fetch = original;
+    }
+});
+test('housekeeping saves use an explicit action and require the matching response', async () => {
+    const original = globalThis.fetch;
+    try {
+        globalThis.fetch = async (url, options) => {
+            assert.equal(url, '/api/v1/staff/physical-rooms/1/housekeeping');
+            assert.equal(options.method, 'PATCH');
+            assert.deepEqual(JSON.parse(options.body), { status: 'CLEANING', expectedVersion: 1 });
+            return Response.json({ data: { ...room, housekeepingStatus: 'CLEANING' } });
+        };
+        assert.equal(
+            (await physicalRoomsApi.updateHousekeeping('access', 1, 'CLEANING', 1))
+                .housekeepingStatus,
+            'CLEANING',
+        );
+        globalThis.fetch = async () => Response.json({ data: room });
+        await assert.rejects(physicalRoomsApi.updateHousekeeping('access', 1, 'CLEANING', 1), {
+            code: 'RESULT_UNKNOWN',
+        });
     } finally {
         globalThis.fetch = original;
     }
