@@ -3141,7 +3141,7 @@
                 "operationId": "applyStayOperation",
                 "tags": ["Staff stay actions"],
                 "summary": "Assign/move/remove a room or perform a stay transition",
-                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires a room and valid hotel day. CHECK_OUT also releases unused nights on early departure while preserving the charge. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order.",
+                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires a room and valid hotel day. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order.",
                 "security": [
                     {
                         "StaffBearer": []

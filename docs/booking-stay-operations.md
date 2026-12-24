@@ -47,9 +47,11 @@ cancellation releases physical allocations in its existing inventory/outbox
 transaction. Directory changes cannot inactivate or reclassify a room assigned
 to a confirmed or checked-in booking; move/remove assignments first.
 
-Housekeeping readiness and maintenance tasks remain separate work. An active
-directory flag does not certify that the room is clean. Staff must follow their
-room preparation procedure until that module exists.
+Checkout marks the assigned physical room Dirty in the same transaction.
+For a multi-room booking, each departure changes only its own physical room.
+Retrying checkout with the original operation ID preserves newer housekeeping
+updates. Staff set Cleaning and Ready in Physical rooms. Readiness checks at
+check-in and scheduled maintenance remain planned.
 
 ## HTTP and UI
 
@@ -123,7 +125,7 @@ retry behavior, runtime validation and authorization. Browser visuals and produc
 operational writes remain separate checks.
 
 Staff date amendments are now implemented in [booking date changes](booking-date-changes.md).
-Occupancy amendments, guest accounts, housekeeping, payment records/invoices,
-online payments/refunds, multi-room reservations and external PMS remain further
-work. This module adds the core stay lifecycle; the expanded hotel system is not
-declared complete.
+
+Occupancy changes, readiness checks at check-in, maintenance and an external
+PMS integration remain planned. For online checkout and payment reconciliation,
+see the [API contract](api-contract.md).

@@ -160,7 +160,7 @@ render.yaml                  Render Blueprint
 
 Normal flow is Vue view/component → API client → HTTP middleware → controller/Zod → service → Prisma/parameterized SQL → PostgreSQL. API clients validate responses and keep uncertain writes distinct from confirmed success. The staff session retries a rejected access token once; it does not blindly replay uncertain writes or cross an account change.
 
-Staff can record housekeeping status for active physical rooms. The update shares the room's version with administrator edits, so concurrent changes require a refresh instead of silently overwriting each other. It records the cleaning state independently of nightly inventory and booking lifecycle actions.
+Staff can record housekeeping status for active physical rooms. The update shares the room's version with administrator edits, so concurrent changes require a refresh instead of silently overwriting each other. Checkout marks the departed physical room Dirty and increments the room version in the same transaction. An exact retry returns the existing receipt and preserves later housekeeping edits.
 
 ## 6 Booking correctness and security boundaries
 

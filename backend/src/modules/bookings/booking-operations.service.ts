@@ -49,6 +49,14 @@ async function assertUnoccupied(
     }
 }
 
+async function markDepartedRoomDirty(tx: Prisma.TransactionClient, roomId: number | null) {
+    if (roomId === null) return;
+    await tx.physicalRoom.update({
+        where: { id: roomId },
+        data: { housekeepingStatus: 'DIRTY', version: { increment: 1 } },
+    });
+}
+
 async function applyRoomOperation(
     tx: Prisma.TransactionClient,
     booking: Booking,
@@ -166,6 +174,7 @@ async function applyRoomOperation(
             where: allocation,
             data: { releasedAt: departure.now },
         });
+        await markDepartedRoomDirty(tx, assignedRoomId);
         status = 'CHECKED_OUT';
         changes.checkedOutAt = new Date(Math.max(now.getTime(), departure.now.getTime()));
     }
@@ -534,6 +543,7 @@ export function createBookingOperationsService(database: PrismaClient) {
                             // An early departure returns unused capacity, while the accepted charge remains unchanged.
                             await tx.$queryRaw`SELECT stay_date FROM room_inventory_days WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date ORDER BY room_type_id, stay_date FOR UPDATE`;
                             const departureTime = await clock(tx);
+                            await markDepartedRoomDirty(tx, assignedRoomId);
                             newStatus = 'CHECKED_OUT';
                             timestamps.checkedOutAt = new Date(
                                 Math.max(

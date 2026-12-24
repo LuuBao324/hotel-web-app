@@ -250,6 +250,16 @@ export async function runBookingOperationsChecks(
                     ['CONFIRMED', 'CHECKED_IN'],
                 );
                 assert.equal((await operate(2, 'CHECK_OUT', 4)).status, 200);
+                assert.equal(
+                    (await db.physicalRoom.findUniqueOrThrow({ where: { id: second.id } }))
+                        .housekeepingStatus,
+                    'DIRTY',
+                );
+                assert.equal(
+                    (await db.physicalRoom.findUniqueOrThrow({ where: { id: room.id } }))
+                        .housekeepingStatus,
+                    room.housekeepingStatus,
+                );
                 const parent = () => db.booking.findUniqueOrThrow({ where: { id: booking.id } });
                 assert.equal((await parent()).status, 'CHECKED_IN');
                 assert.equal(
@@ -266,6 +276,11 @@ export async function runBookingOperationsChecks(
                 );
                 assert.equal((await operate(1, 'CHECK_IN', 5)).status, 200);
                 assert.equal((await operate(1, 'CHECK_OUT', 6)).status, 200);
+                assert.equal(
+                    (await db.physicalRoom.findUniqueOrThrow({ where: { id: room.id } }))
+                        .housekeepingStatus,
+                    'DIRTY',
+                );
                 assert.equal((await parent()).status, 'CHECKED_OUT');
                 await expectInQueue(false);
                 assert.equal((await parent()).totalVnd, booking.totalVnd);
@@ -1028,6 +1043,9 @@ export async function runBookingOperationsChecks(
                 const body = input('CHECK_OUT', 3);
                 const receipt = await service.apply(f.booking.id, body, receptionist.id);
                 assert.equal(receipt.status, 'CHECKED_OUT');
+                const room = () => db.physicalRoom.findUniqueOrThrow({ where: { id: f.room.id } });
+                assert.equal((await room()).housekeepingStatus, 'DIRTY');
+                assert.equal((await room()).version, f.room.version + 1);
                 const recorded = await db.booking.findUniqueOrThrow({
                     where: { id: f.booking.id },
                 });
@@ -1046,7 +1064,13 @@ export async function runBookingOperationsChecks(
                     (await db.booking.findUniqueOrThrow({ where: { id: f.booking.id } })).totalVnd,
                     f.booking.totalVnd,
                 );
+                const cleaned = await db.physicalRoom.update({
+                    where: { id: f.room.id },
+                    data: { housekeepingStatus: 'READY', version: { increment: 1 } },
+                });
                 assert.deepEqual(await other.apply(f.booking.id, body, receptionist.id), receipt);
+                assert.equal((await room()).housekeepingStatus, 'READY');
+                assert.equal((await room()).version, cleaned.version);
             },
         );
         await context.test(
@@ -1091,6 +1115,11 @@ export async function runBookingOperationsChecks(
                 const body = input('NO_SHOW', 2);
                 const receipt = await service.apply(f.booking.id, body, admin.id);
                 assert.equal(receipt.status, 'NO_SHOW');
+                const roomAfterNoShow = await db.physicalRoom.findUniqueOrThrow({
+                    where: { id: f.room.id },
+                });
+                assert.equal(roomAfterNoShow.housekeepingStatus, f.room.housekeepingStatus);
+                assert.equal(roomAfterNoShow.version, f.room.version);
                 assert.deepEqual(await other.apply(f.booking.id, body, admin.id), receipt);
                 assert.equal(
                     await db.bookingNight.count({
