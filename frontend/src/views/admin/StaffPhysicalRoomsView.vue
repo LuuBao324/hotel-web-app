@@ -7,6 +7,7 @@ import {
     physicalRoomsApi,
     housekeepingLabels,
     type HousekeepingUpdate,
+    type CleaningTaskAction,
     PhysicalRoomError,
     type PhysicalRoom,
     type PhysicalRoomInput,
@@ -201,6 +202,33 @@ async function save() {
         if (current === revision) saving.value = false;
     }
 }
+async function applyCleaningTask(room: PhysicalRoom, action: CleaningTaskAction) {
+    const task = room.cleaningTasks[0];
+    if (!task || busy.value || blocked.value || editing.value) return;
+    const current = revision;
+    saving.value = true;
+    error.value = '';
+    success.value = '';
+    try {
+        const saved = await session.authorized((token) =>
+            physicalRoomsApi.applyCleaningTask(token, room.id, task.id, action),
+        );
+        if (revision !== current) return;
+        rooms.value = rooms.value.flatMap((row) => {
+            if (row.id !== saved.id) return [row];
+            return filter.value === 'CLEANING' && !saved.cleaningTasks.length ? [] : [saved];
+        });
+        success.value =
+            action === 'CLAIM'
+                ? `Cleaning task claimed for room ${room.number}.`
+                : `Cleaning task completed for room ${room.number}.`;
+    } catch (failure) {
+        if (revision === current) fail(failure);
+    } finally {
+        if (revision === current) saving.value = false;
+    }
+}
+
 async function updateHousekeeping(room: PhysicalRoom, event: Event) {
     if (!(event.target instanceof HTMLSelectElement)) return;
     const status = event.target.value;
@@ -282,7 +310,7 @@ onScopeDispose(() => {
             <p class="checkout-note">
                 This directory records the hotel's physical rooms. Sellable rooms for each night are
                 managed separately in the inventory calendar. Assign physical rooms from booking
-                details and update housekeeping from the directory.
+                details and manage checkout cleaning from the directory.
             </p>
             <div v-if="error" class="checkout-error" role="alert">
                 {{ error }}
@@ -312,6 +340,7 @@ onScopeDispose(() => {
                             >Show
                             <select v-model="filter" :disabled="busy" @change="load()">
                                 <option value="ALL">All rooms</option>
+                                <option value="CLEANING">Open cleaning tasks</option>
                                 <option value="ACTIVE">Active rooms</option>
                                 <option value="INACTIVE">Inactive rooms</option>
                             </select></label
@@ -347,7 +376,40 @@ onScopeDispose(() => {
                         >
                             Edit room {{ room.number }}
                         </button>
-                        <label v-if="room.isActive" class="room-housekeeping">
+                        <div v-if="room.cleaningTasks[0]" class="room-housekeeping">
+                            <p>
+                                <strong>Checkout cleaning</strong> ·
+                                {{ housekeepingLabels[room.housekeepingStatus] }}
+                            </p>
+                            <button
+                                v-if="!room.cleaningTasks[0].claimedById"
+                                type="button"
+                                class="button button-outline"
+                                :disabled="busy || blocked || editing"
+                                :aria-label="'Claim cleaning task for room ' + room.number"
+                                @click="applyCleaningTask(room, 'CLAIM')"
+                            >
+                                Claim task
+                            </button>
+                            <template v-else>
+                                <small>{{
+                                    room.cleaningTasks[0].claimedById === actorId
+                                        ? 'Assigned to you'
+                                        : 'Claimed by another staff member'
+                                }}</small>
+                                <button
+                                    v-if="room.cleaningTasks[0].claimedById === actorId || canEdit"
+                                    type="button"
+                                    class="button button-outline"
+                                    :disabled="busy || blocked || editing"
+                                    :aria-label="'Complete cleaning for room ' + room.number"
+                                    @click="applyCleaningTask(room, 'COMPLETE')"
+                                >
+                                    Complete cleaning
+                                </button>
+                            </template>
+                        </div>
+                        <label v-else-if="room.isActive" class="room-housekeeping">
                             <span
                                 >Housekeeping<span class="sr-only">
                                     for room {{ room.number }}</span

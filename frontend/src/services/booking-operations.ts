@@ -65,6 +65,8 @@ async function request(token: string, path: string, body?: BookingOperation): Pr
                 'Check-in is allowed during the scheduled stay. No-show is allowed after the arrival hotel day ends.',
             ROOM_REQUIRED: 'Assign a physical room before checking in.',
             ROOM_NOT_ELIGIBLE: 'Choose an active physical room of the booked room type.',
+            ROOM_CLEANING_REQUIRED:
+                'Finish the room’s cleaning task before moving an in-house guest there.',
             ROOM_NOT_READY:
                 'Set the assigned room to Ready in Physical rooms, then try check-in again.',
             ROOM_UNDER_MAINTENANCE:

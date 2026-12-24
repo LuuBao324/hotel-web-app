@@ -47,8 +47,8 @@ cancellation releases physical allocations in its existing inventory/outbox
 transaction. Directory changes cannot inactivate or reclassify a room assigned
 to a confirmed or checked-in booking; move/remove assignments first.
 
-Checkout marks the assigned physical room Dirty in the same transaction.
-For a multi-room booking, each departure changes only its own physical room.
+Checkout creates a cleaning task and marks the assigned physical room Dirty in the same transaction.
+For a multi-room booking, each departure creates a task only for its own physical room.
 Retrying checkout with the original operation ID preserves newer housekeeping
 updates. Staff set Cleaning and Ready in Physical rooms. Check-in requires the
 assigned physical room to be Ready at the time of the transaction. Each room in
@@ -130,5 +130,5 @@ operational writes remain separate checks.
 
 Staff date amendments are now implemented in [booking date changes](booking-date-changes.md).
 
-Occupancy changes, cleaning work orders and an external PMS integration remain planned. For online checkout and payment reconciliation,
+Occupancy changes, recurring housekeeping and an external PMS integration remain planned. For online checkout and payment reconciliation,
 see the [API contract](api-contract.md).

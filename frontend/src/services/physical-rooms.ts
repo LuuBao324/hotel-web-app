@@ -17,12 +17,14 @@ export type HousekeepingUpdate = Exclude<HousekeepingStatus, 'UNKNOWN'>;
 
 export interface PhysicalRoom extends PhysicalRoomInput {
     housekeepingStatus: HousekeepingStatus;
+    cleaningTasks: { id: string; claimedById: string | null }[];
     id: number;
     version: number;
     updatedAt: string;
     roomType: { id: number; name: string };
 }
-export type RoomState = 'ALL' | 'ACTIVE' | 'INACTIVE';
+export type RoomState = 'ALL' | 'ACTIVE' | 'INACTIVE' | 'CLEANING';
+export type CleaningTaskAction = 'CLAIM' | 'COMPLETE';
 interface MaintenanceConflict {
     reference: string;
     checkIn: string;
@@ -60,6 +62,14 @@ function isRoom(value: unknown): value is PhysicalRoom {
         typeof value.isActive === 'boolean' &&
         typeof value.housekeepingStatus === 'string' &&
         Object.hasOwn(housekeepingLabels, value.housekeepingStatus) &&
+        Array.isArray(value.cleaningTasks) &&
+        value.cleaningTasks.length <= 1 &&
+        value.cleaningTasks.every(
+            (task: unknown) =>
+                record(task) &&
+                typeof task.id === 'string' &&
+                (task.claimedById === null || typeof task.claimedById === 'string'),
+        ) &&
         typeof value.updatedAt === 'string' &&
         Number.isFinite(Date.parse(value.updatedAt)) &&
         record(value.roomType) &&
@@ -117,6 +127,13 @@ async function request(
             ROOM_NUMBER_CONFLICT:
                 'This room number is already used, including inactive rooms. Refresh the directory to check it.',
             PHYSICAL_ROOM_CHANGED: 'This room changed. Refresh the directory before saving.',
+            CLEANING_TASK_NOT_FOUND: 'Refresh the directory to see the current cleaning task.',
+            CLEANING_TASK_CLAIMED: 'Another staff member claimed this task. Refresh the directory.',
+            CLEANING_TASK_CLOSED: 'This task has been completed. Refresh the directory.',
+            CLEANING_TASK_UNCLAIMED: 'Claim the cleaning task before completing it.',
+            CLEANING_TASK_ASSIGNEE_REQUIRED:
+                'The assigned staff member or an administrator can complete this task.',
+            CLEANING_TASK_OPEN: 'Finish the open cleaning task before changing this room.',
             ROOM_INACTIVE: 'This action is only available for active rooms.',
             MAINTENANCE_INVENTORY_CONFLICT:
                 'This block would leave too few rooms for existing bookings or payment holds. Review the sales calendar.',
@@ -285,7 +302,9 @@ export const physicalRoomsApi = {
                 (room, index) =>
                     (cursor !== undefined && room.id >= cursor) ||
                     (index > 0 && room.id >= rows[index - 1].id) ||
-                    (state !== 'ALL' && room.isActive !== (state === 'ACTIVE')),
+                    (state === 'CLEANING'
+                        ? room.cleaningTasks.length !== 1
+                        : state !== 'ALL' && room.isActive !== (state === 'ACTIVE')),
             ) ||
             (result.pagination.nextCursor !== null &&
                 (rows.length !== 30 || rows[rows.length - 1].id !== result.pagination.nextCursor))
@@ -336,6 +355,13 @@ export const physicalRoomsApi = {
         )
             unknownResult();
         return room;
+    },
+    async applyCleaningTask(token: string, id: number, taskId: string, action: CleaningTaskAction) {
+        const saved = item(
+            await request(token, `/${id}/cleaning-tasks/${taskId}/actions`, 'POST', { action }),
+        );
+        if (saved.id !== id) unknownResult();
+        return saved;
     },
     async updateHousekeeping(
         token: string,

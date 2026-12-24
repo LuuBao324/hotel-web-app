@@ -25,7 +25,7 @@ export const physicalRoomQuery = z
     .object({
         cursor: id.optional(),
         limit: id.pipe(z.number().max(50)).default(30),
-        state: z.enum(['ALL', 'ACTIVE', 'INACTIVE']).default('ALL'),
+        state: z.enum(['ALL', 'ACTIVE', 'INACTIVE', 'CLEANING']).default('ALL'),
         roomTypeId: id.optional(),
     })
     .strict();
@@ -55,6 +55,10 @@ export const physicalRoomUpdate = physicalRoomInput
         expectedVersion: z.int().positive().max(2147483646),
     })
     .strict();
+export const roomCleaningTaskParams = physicalRoomParams.extend({ taskId: z.uuid() });
+export const roomCleaningTaskInput = z.strictObject({ action: z.enum(['CLAIM', 'COMPLETE']) });
+export type RoomCleaningTaskInput = z.infer<typeof roomCleaningTaskInput>;
+
 export const physicalRoomHousekeeping = z.strictObject({
     status: z.enum(HousekeepingStatus).exclude(['UNKNOWN']),
     expectedVersion: z.int().positive().max(2147483646),

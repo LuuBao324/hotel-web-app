@@ -56,12 +56,30 @@ function assertReadyForCheckIn(status: PhysicalRoom['housekeepingStatus']) {
         conflict('ROOM_NOT_READY', 'Set the assigned room to Ready before checking in.');
 }
 
-async function markDepartedRoomDirty(tx: Prisma.TransactionClient, roomId: number | null) {
+async function queueRoomCleaning(
+    tx: Prisma.TransactionClient,
+    roomId: number | null,
+    bookingRoomId: string,
+) {
     if (roomId === null) return;
     await tx.physicalRoom.update({
         where: { id: roomId },
         data: { housekeepingStatus: 'DIRTY', version: { increment: 1 } },
     });
+    await tx.roomCleaningTask.create({ data: { physicalRoomId: roomId, bookingRoomId } });
+}
+
+async function assertNoOpenCleaningTask(tx: Prisma.TransactionClient, roomId: number) {
+    if (
+        await tx.roomCleaningTask.findFirst({
+            where: { physicalRoomId: roomId, completedAt: null },
+            select: { id: true },
+        })
+    )
+        conflict(
+            'ROOM_CLEANING_REQUIRED',
+            'Complete the room’s cleaning task before moving an in-house guest there.',
+        );
 }
 
 async function applyRoomOperation(
@@ -116,6 +134,7 @@ async function applyRoomOperation(
             await assertUnoccupied(tx, roomId, id, position);
         await assertRoomNotBlocked(tx, roomId, toCalendarDate(dates[0]), checkOut);
         if (action === 'ASSIGN_ROOM') {
+            if (unit.status === 'CHECKED_IN') await assertNoOpenCleaningTask(tx, roomId);
             const occupied = await tx.bookingRoomNight.findFirst({
                 where: {
                     physicalRoomId: roomId,
@@ -183,7 +202,7 @@ async function applyRoomOperation(
             where: allocation,
             data: { releasedAt: departure.now },
         });
-        await markDepartedRoomDirty(tx, assignedRoomId);
+        await queueRoomCleaning(tx, assignedRoomId, unit.id);
         status = 'CHECKED_OUT';
         changes.checkedOutAt = new Date(Math.max(now.getTime(), departure.now.getTime()));
     }
@@ -266,6 +285,9 @@ export function createBookingOperationsService(database: PrismaClient) {
                             isActive: true,
                             roomTypeId: unit.roomTypeId,
                             ...(cursor ? { id: { gt: cursor } } : {}),
+                            ...(unit.status === 'CHECKED_IN'
+                                ? { cleaningTasks: { none: { completedAt: null } } }
+                                : {}),
                             maintenanceBlocks: {
                                 none: activeMaintenance(toCalendarDate(dates[0]), booking.checkOut),
                             },
@@ -482,6 +504,8 @@ export function createBookingOperationsService(database: PrismaClient) {
                                     toCalendarDate(dates[0]),
                                     booking.checkOut,
                                 );
+                                if (booking.status === 'CHECKED_IN')
+                                    await assertNoOpenCleaningTask(tx, room.id);
                                 assignedRoomId = room.id;
                                 roomDescription = `Room ${room.number}. `;
                             } else assignedRoomId = null;
@@ -568,7 +592,7 @@ export function createBookingOperationsService(database: PrismaClient) {
                             // An early departure returns unused capacity, while the accepted charge remains unchanged.
                             await tx.$queryRaw`SELECT stay_date FROM room_inventory_days WHERE room_type_id = ${booking.roomTypeId} AND stay_date >= ${booking.checkIn}::date AND stay_date < ${booking.checkOut}::date ORDER BY room_type_id, stay_date FOR UPDATE`;
                             const departureTime = await clock(tx);
-                            await markDepartedRoomDirty(tx, assignedRoomId);
+                            await queueRoomCleaning(tx, assignedRoomId, booking.rooms[0].id);
                             newStatus = 'CHECKED_OUT';
                             timestamps.checkedOutAt = new Date(
                                 Math.max(

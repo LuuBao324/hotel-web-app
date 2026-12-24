@@ -13,7 +13,7 @@ AI/RAG work is deferred at the user's request.
 ADMIN can create rooms and update their number, floor, type and active state.
 ADMIN and RECEPTIONIST can read the directory and update housekeeping for active
 rooms. In **Staff -> Physical rooms**, choose **Dirty**, **Cleaning** or **Ready**
-from the room's Housekeeping menu. Rooms without a recorded status display
+from the room's Housekeeping menu when there is no open cleaning task. Rooms without a recorded status display
 **Not checked**. The room version protects concurrent housekeeping and directory
 updates. Refresh the directory if another staff member changed the room.
 
@@ -33,6 +33,19 @@ constraints and shared transactions. Directory writes reject inactivation or
 reclassification while a room is assigned to a confirmed or checked-in booking.
 
 Staff check-in requires Ready. Checkout marks the departed room Dirty.
+
+## Checkout cleaning tasks
+
+In **Staff → Physical rooms**, select **Open cleaning tasks** to see rooms
+awaiting checkout cleaning. Checkout creates one task for each departed
+physical room, including a partial departure from a multi-room reservation.
+Claiming a task changes the room to **Cleaning**. The claimant or an
+administrator can complete the work to set the room to **Ready**. The task
+records the claimant, completer and timestamps. Checkout and action replays
+preserve the existing task and room transition.
+
+The manual status menu applies to rooms without an open task. Rooms already
+marked Dirty before this release remain available through the manual process.
 
 ## Dated maintenance
 
@@ -72,7 +85,7 @@ Mutations additionally require the configured web Origin and JSON content type.
 | POST   | `/:id/maintenance/:blockId/cancel` | ADMIN, RECEPTIONIST | Cancel a block and retain the audit record                           |
 | PATCH  | `/:id/housekeeping`                | ADMIN, RECEPTIONIST | Record cleaning status for an active room using the reviewed version |
 
-List query parameters are `state=ALL|ACTIVE|INACTIVE` (default ALL), optional
+List query parameters are `state=ALL|ACTIVE|INACTIVE|CLEANING` (default ALL), optional
 `roomTypeId`, `limit=1..50` (default 30) and optional `cursor` (positive room ID).
 Rows are ordered by ID descending. A non-null `pagination.nextCursor` is the last
 returned ID; keep the same filters when fetching the next page. The UI deduplicates

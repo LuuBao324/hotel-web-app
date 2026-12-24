@@ -2,7 +2,7 @@
 
 Updated: 10 December 2026. Status: implemented booking/chat schema and expanded delivery roadmap.
 
-The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations, physical-room assignment/moves and stay lifecycle operations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production operational writes and live ordinary notification delivery retain their documented verification gates. Guest accounts, housekeeping, real provider payments and RAG knowledge models remain roadmap work.
+The current database supports one-hotel bookings, dated inventory/rates, accepted agreements, staff identity, private booking verification, notification intent, guest/staff conversations, physical-room assignment/moves and stay lifecycle operations. Guest verification and booking reads are enabled on Render and confirmed by the user. Production operational writes and live ordinary notification delivery retain their documented verification gates. Physical rooms track checkout cleaning tasks. Real provider payments and expanded RAG knowledge models remain roadmap work.
 
 ## 1 Entity relationships
 
@@ -48,6 +48,16 @@ erDiagram
     bookings ||--o{ booking_payments : records
     staff_users ||--o{ booking_payments : records
     bookings ||--o{ payment_attempts : simulates
+    room_cleaning_tasks {
+        uuid id PK
+        int physical_room_id FK
+        uuid booking_room_id FK, UK
+        uuid claimed_by_id FK
+        uuid completed_by_id FK
+        timestamptz created_at
+        timestamptz claimed_at
+        timestamptz completed_at
+    }
     room_maintenance_blocks {
         uuid id PK
         int physical_room_id FK
@@ -234,6 +244,10 @@ erDiagram
     room_types ||--o{ room_daily_rates : has
     room_types ||--o{ physical_rooms : classifies
     physical_rooms o|--o{ bookings : assigned_to
+    physical_rooms ||--o{ room_cleaning_tasks : needs
+    booking_rooms ||--o| room_cleaning_tasks : generates
+    staff_users o|--o{ room_cleaning_tasks : claims
+    staff_users o|--o{ room_cleaning_tasks : completes
     physical_rooms ||--o{ room_maintenance_blocks : blocks
     room_types ||--o{ room_maintenance_blocks : deducts
     staff_users ||--o{ room_maintenance_blocks : schedules

@@ -19,6 +19,7 @@ import type {
     PhysicalRoomUpdate,
     PhysicalRoomQuery,
     RoomMaintenanceInput,
+    RoomCleaningTaskInput,
 } from './physical-rooms.schemas.js';
 import { activeMaintenance } from './room-maintenance.js';
 
@@ -31,6 +32,7 @@ const fields = {
     version: true,
     housekeepingStatus: true,
     updatedAt: true,
+    cleaningTasks: { where: { completedAt: null }, select: { id: true, claimedById: true } },
     roomType: { select: { id: true, name: true } },
 } satisfies Prisma.PhysicalRoomSelect;
 
@@ -74,6 +76,7 @@ async function authorize(tx: Prisma.TransactionClient, staffId: string, adminOnl
         select: { role: true, isActive: true },
     });
     assertStaffPermissions(staff, adminOnly ? ['ADMIN'] : ['ADMIN', 'RECEPTIONIST']);
+    return staff;
 }
 async function requireType(tx: Prisma.TransactionClient, id: number) {
     if (!(await tx.roomType.findUnique({ where: { id }, select: { id: true } }))) {
@@ -145,7 +148,11 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                 where: {
                     ...(query.cursor ? { id: { lt: query.cursor } } : {}),
                     ...(query.roomTypeId ? { roomTypeId: query.roomTypeId } : {}),
-                    ...(query.state === 'ALL' ? {} : { isActive: query.state === 'ACTIVE' }),
+                    ...(query.state === 'CLEANING'
+                        ? { cleaningTasks: { some: { completedAt: null } } }
+                        : query.state === 'ALL'
+                          ? {}
+                          : { isActive: query.state === 'ACTIVE' }),
                 },
                 select: fields,
                 orderBy: { id: 'desc' },
@@ -359,9 +366,92 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                 return { id: blockId };
             });
         },
+        async applyCleaningTask(
+            id: number,
+            taskId: string,
+            input: RoomCleaningTaskInput,
+            staffId: string,
+        ) {
+            return database.$transaction(async (tx) => {
+                const actor = await authorize(tx, staffId, false);
+                const room = await lockPhysicalRoom(tx, id);
+                const task = await tx.roomCleaningTask.findFirst({
+                    where: { id: taskId, physicalRoomId: id },
+                });
+                if (!task)
+                    throw new HttpError(
+                        404,
+                        'CLEANING_TASK_NOT_FOUND',
+                        'The cleaning task could not be found.',
+                    );
+                const readRoom = () =>
+                    tx.physicalRoom.findUniqueOrThrow({ where: { id }, select: fields });
+                if (task.completedAt) {
+                    if (input.action === 'COMPLETE' && task.completedById === staffId)
+                        return readRoom();
+                    throw new HttpError(
+                        409,
+                        'CLEANING_TASK_CLOSED',
+                        'This task has already been completed.',
+                    );
+                }
+                if (!room.active)
+                    throw new HttpError(409, 'ROOM_INACTIVE', 'Only active rooms can be cleaned.');
+                if (input.action === 'CLAIM') {
+                    if (task.claimedById === staffId) return readRoom();
+                    if (task.claimedById)
+                        throw new HttpError(
+                            409,
+                            'CLEANING_TASK_CLAIMED',
+                            'Another staff member has claimed this task.',
+                        );
+                    await tx.roomCleaningTask.update({
+                        where: { id: taskId },
+                        data: { claimedAt: await inventoryTime(tx), claimedById: staffId },
+                    });
+                } else {
+                    if (!task.claimedById)
+                        throw new HttpError(
+                            409,
+                            'CLEANING_TASK_UNCLAIMED',
+                            'Claim the task before completing it.',
+                        );
+                    if (task.claimedById !== staffId && actor.role !== 'ADMIN')
+                        throw new HttpError(
+                            409,
+                            'CLEANING_TASK_ASSIGNEE_REQUIRED',
+                            'Only the assigned staff member or an administrator can complete this task.',
+                        );
+                    await tx.roomCleaningTask.update({
+                        where: { id: taskId },
+                        data: { completedAt: await inventoryTime(tx), completedById: staffId },
+                    });
+                }
+                return tx.physicalRoom.update({
+                    where: { id },
+                    data: {
+                        housekeepingStatus: input.action === 'CLAIM' ? 'CLEANING' : 'READY',
+                        version: { increment: 1 },
+                    },
+                    select: fields,
+                });
+            });
+        },
         async updateHousekeeping(id: number, input: PhysicalRoomHousekeeping, staffId: string) {
             return database.$transaction(async (tx) => {
                 await authorize(tx, staffId, false);
+                await lockPhysicalRoom(tx, id);
+                if (
+                    await tx.roomCleaningTask.findFirst({
+                        where: { physicalRoomId: id, completedAt: null },
+                        select: { id: true },
+                    })
+                )
+                    throw new HttpError(
+                        409,
+                        'CLEANING_TASK_OPEN',
+                        'Finish the open cleaning task to update this room.',
+                    );
                 const changed = await tx.physicalRoom.updateMany({
                     where: { id, isActive: true, version: input.expectedVersion },
                     data: {
@@ -433,6 +523,18 @@ export function createPhysicalRoomsService(database: PrismaClient) {
                                 409,
                                 'ROOM_HAS_MAINTENANCE',
                                 'Cancel upcoming or current maintenance before changing this room type.',
+                            );
+                        if (
+                            !input.isActive &&
+                            (await tx.roomCleaningTask.findFirst({
+                                where: { physicalRoomId: id, completedAt: null },
+                                select: { id: true },
+                            }))
+                        )
+                            throw new HttpError(
+                                409,
+                                'CLEANING_TASK_OPEN',
+                                'Complete the cleaning task before inactivating this room.',
                             );
                         await requireType(tx, input.roomTypeId);
                         const { expectedVersion, ...changes } = input;

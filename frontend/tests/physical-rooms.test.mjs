@@ -10,6 +10,7 @@ const room = {
     roomType: { id: 2, name: 'Deluxe' },
     isActive: true,
     housekeepingStatus: 'UNKNOWN',
+    cleaningTasks: [],
     version: 2,
     updatedAt: '2026-12-10T00:00:00Z',
 };
@@ -183,6 +184,43 @@ test('maintenance confirms the requested range and exposes a safe reservation co
         await assert.rejects(physicalRoomsApi.cancelMaintenance('access', 1, block.id, signal), {
             code: 'RESULT_UNKNOWN',
         });
+    } finally {
+        globalThis.fetch = original;
+    }
+});
+
+test('checkout cleaning uses the room and task to claim and complete work', async () => {
+    const original = globalThis.fetch;
+    const task = { id: '479dc65f-4204-4304-883c-6aaec13c9d02', claimedById: 'staff-id' };
+    const path = '/api/v1/staff/physical-rooms/1/cleaning-tasks/' + task.id + '/actions';
+    try {
+        globalThis.fetch = async (url, options) => {
+            assert.equal(url, path);
+            assert.equal(options.method, 'POST');
+            assert.equal(options.headers.Authorization, 'Bearer access');
+            assert.deepEqual(JSON.parse(options.body), { action: 'CLAIM' });
+            return Response.json({
+                data: { ...room, housekeepingStatus: 'CLEANING', cleaningTasks: [task] },
+            });
+        };
+        const claimed = await physicalRoomsApi.applyCleaningTask('access', 1, task.id, 'CLAIM');
+        assert.equal(claimed.housekeepingStatus, 'CLEANING');
+        assert.deepEqual(claimed.cleaningTasks, [task]);
+        globalThis.fetch = async (url, options) => {
+            assert.equal(url, path);
+            assert.deepEqual(JSON.parse(options.body), { action: 'COMPLETE' });
+            return Response.json({
+                data: { ...room, housekeepingStatus: 'READY', cleaningTasks: [] },
+            });
+        };
+        const completed = await physicalRoomsApi.applyCleaningTask(
+            'access',
+            1,
+            task.id,
+            'COMPLETE',
+        );
+        assert.equal(completed.housekeepingStatus, 'READY');
+        assert.deepEqual(completed.cleaningTasks, []);
     } finally {
         globalThis.fetch = original;
     }

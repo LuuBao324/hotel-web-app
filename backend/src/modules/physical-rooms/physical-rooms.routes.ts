@@ -22,6 +22,11 @@ export function createPhysicalRoomsRouter(
     router.get('/timeline', controller.timeline);
     router.get('/:id', controller.detail);
     router.patch('/:id/housekeeping', requireWebOrigin(origin), controller.updateHousekeeping);
+    router.post(
+        '/:id/cleaning-tasks/:taskId/actions',
+        requireWebOrigin(origin),
+        controller.applyCleaningTask,
+    );
     router.post('/:id/maintenance', requireWebOrigin(origin), controller.scheduleMaintenance);
     router.post(
         '/:id/maintenance/:blockId/cancel',

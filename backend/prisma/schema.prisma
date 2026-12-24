@@ -125,9 +125,27 @@ model PhysicalRoom {
   assignedBookingRooms BookingRoom[]
   roomNights BookingRoomNight[]
   maintenanceBlocks RoomMaintenanceBlock[]
+  cleaningTasks RoomCleaningTask[]
 
   @@index([roomTypeId, id])
   @@map("physical_rooms")
+}
+
+model RoomCleaningTask {
+  id             String    @id @default(uuid()) @db.Uuid
+  physicalRoomId Int       @map("physical_room_id")
+  bookingRoomId  String    @unique @map("booking_room_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  claimedAt      DateTime? @map("claimed_at") @db.Timestamptz(3)
+  claimedById    String?   @map("claimed_by_id") @db.Uuid
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(3)
+  completedById  String?   @map("completed_by_id") @db.Uuid
+  physicalRoom   PhysicalRoom @relation(fields: [physicalRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  bookingRoom    BookingRoom @relation(fields: [bookingRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  claimedBy      StaffUser? @relation("CleaningTaskClaimant", fields: [claimedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  completedBy    StaffUser? @relation("CleaningTaskCompleter", fields: [completedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("room_cleaning_tasks")
 }
 
 model RoomMaintenanceBlock {
@@ -311,6 +329,7 @@ model BookingRoom {
   assignedRoom     PhysicalRoom? @relation(fields: [assignedRoomId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   nights           BookingNight[]
+  cleaningTask     RoomCleaningTask?
 
   @@unique([bookingId, position])
   @@unique([bookingId, position, roomTypeId])
@@ -450,6 +469,8 @@ model StaffUser {
   serviceRequestsUpdated BookingServiceRequest[] @relation("ServiceOperator")
   serviceChargesPosted BookingServiceRequest[] @relation("ServiceChargeActor")
   serviceChargesReversed BookingServiceRequest[] @relation("ServiceReversalActor")
+  cleaningClaimed RoomCleaningTask[] @relation("CleaningTaskClaimant")
+  cleaningCompleted RoomCleaningTask[] @relation("CleaningTaskCompleter")
   maintenanceCreated RoomMaintenanceBlock[] @relation("RoomMaintenanceCreator")
   maintenanceCancelled RoomMaintenanceBlock[] @relation("RoomMaintenanceCanceller")
   refreshSessions RefreshSession[]

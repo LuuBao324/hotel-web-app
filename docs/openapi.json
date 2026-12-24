@@ -2268,7 +2268,7 @@
                         "required": false,
                         "schema": {
                             "type": "string",
-                            "enum": ["ALL", "ACTIVE", "INACTIVE"]
+                            "enum": ["ALL", "ACTIVE", "INACTIVE", "CLEANING"]
                         }
                     },
                     {
@@ -2656,6 +2656,127 @@
                     }
                 },
                 "x-ui-features": ["staff-physical-rooms:housekeeping"]
+            }
+        },
+        "/staff/physical-rooms/{id}/cleaning-tasks/{taskId}/actions": {
+            "post": {
+                "operationId": "applyRoomCleaningTask",
+                "tags": ["Physical rooms"],
+                "summary": "Claim or complete a checkout cleaning task",
+                "description": "CLAIM assigns an unclaimed task to the current staff member and sets the room to Cleaning. COMPLETE requires a claimed task and its assignee or an administrator. Completion sets the room to Ready. Replays by the same claimant or completer do not apply the transition twice.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "headers": {
+                            "X-Request-Id": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "description": "Request correlation ID."
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PhysicalRoom"
+                                        }
+                                    },
+                                    "required": ["data"],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Http404"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Http409"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Http415"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-17"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-web-origin-required": true,
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                        }
+                    },
+                    {
+                        "name": "taskId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "Origin",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uri"
+                        },
+                        "description": "Must equal WEB_ORIGIN exactly. Browsers supply Origin for these requests."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["action"],
+                                "additionalProperties": false,
+                                "properties": {
+                                    "action": {
+                                        "type": "string",
+                                        "enum": ["CLAIM", "COMPLETE"]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "x-ui-features": ["staff-physical-rooms:cleaning-work"]
             }
         },
         "/staff/physical-rooms/{id}/maintenance": {
@@ -3357,7 +3478,7 @@
                 "operationId": "applyStayOperation",
                 "tags": ["Staff stay actions"],
                 "summary": "Assign/move/remove a room or perform a stay transition",
-                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires an assigned room marked Ready and a valid hotel day. A room that is not Ready returns 409 ROOM_NOT_READY. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order. Assignment and check-in reject blocked rooms with 409 ROOM_UNDER_MAINTENANCE.",
+                "description": "ASSIGN_ROOM also moves an in-house guest; UNASSIGN_ROOM is confirmed-only. CHECK_IN requires an assigned room marked Ready and a valid hotel day. A room that is not Ready returns 409 ROOM_NOT_READY. CHECK_OUT also releases unused nights on early departure while preserving the charge and marks the departed physical room Dirty. NO_SHOW is allowed after arrival day ends. Reviewed version, current permissions and unique same-actor operation replay are enforced. For a multi-room order, supply roomPosition to assign, unassign, check in or check out one room. The version always identifies the whole order. Assignment and check-in reject blocked rooms with 409 ROOM_UNDER_MAINTENANCE. Checkout creates one cleaning task for the departed physical room in the same transaction.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -10147,6 +10268,25 @@
                     "housekeepingStatus": {
                         "type": "string",
                         "enum": ["UNKNOWN", "DIRTY", "CLEANING", "READY"]
+                    },
+                    "cleaningTasks": {
+                        "type": "array",
+                        "maxItems": 1,
+                        "description": "The open checkout cleaning task, when present.",
+                        "items": {
+                            "type": "object",
+                            "required": ["id", "claimedById"],
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "claimedById": {
+                                    "type": ["string", "null"],
+                                    "format": "uuid"
+                                }
+                            }
+                        }
                     }
                 },
                 "required": [
@@ -10158,7 +10298,8 @@
                     "version",
                     "updatedAt",
                     "roomType",
-                    "housekeepingStatus"
+                    "housekeepingStatus",
+                    "cleaningTasks"
                 ],
                 "additionalProperties": false
             },
@@ -12743,6 +12884,12 @@
                     "id": "housekeeping",
                     "label": "Update active-room housekeeping status",
                     "operationIds": ["updatePhysicalRoomHousekeeping"],
+                    "userStories": ["US-17"]
+                },
+                {
+                    "id": "cleaning-work",
+                    "label": "Claim and complete checkout cleaning tasks",
+                    "operationIds": ["applyRoomCleaningTask"],
                     "userStories": ["US-17"]
                 }
             ]

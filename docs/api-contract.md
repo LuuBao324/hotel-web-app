@@ -234,14 +234,22 @@ the web Origin and JSON. Paths are relative to `/api/v1`.
 
 Route: `/staff/physical-rooms`. Source: [StaffPhysicalRoomsView.vue](../frontend/src/views/admin/StaffPhysicalRoomsView.vue).
 
-| Feature                                      | Stories | Backend operations or local behavior                                       |
-| -------------------------------------------- | ------- | -------------------------------------------------------------------------- |
-| Filter, page and read physical rooms         | US-17   | `listPhysicalRooms`, `getPhysicalRoom`                                     |
-| Update active-room housekeeping status       | US-17   | `updatePhysicalRoomHousekeeping`                                           |
-| ADMIN type options, create and reviewed edit | US-17   | `listStaffRoomTypes`, `createPhysicalRoom`, `updatePhysicalRoom`           |
-| Receptionist read-only controls              | US-17   | Vue hides write controls; the backend independently enforces ADMIN writes. |
+| Feature                                      | Stories | Backend operations or local behavior                             |
+| -------------------------------------------- | ------- | ---------------------------------------------------------------- |
+| Filter, page and read physical rooms         | US-17   | `listPhysicalRooms`, `getPhysicalRoom`                           |
+| Update active-room housekeeping status       | US-17   | `updatePhysicalRoomHousekeeping`                                 |
+| Claim and complete checkout cleaning         | US-17   | `applyRoomCleaningTask`                                          |
+| ADMIN type options, create and reviewed edit | US-17   | `listStaffRoomTypes`, `createPhysicalRoom`, `updatePhysicalRoom` |
+| Restrict room directory edits to ADMIN       | US-17   | The server enforces ADMIN for room configuration changes.        |
 
 Shared session: `refreshStaffSession`, `getCurrentStaff`, `logoutStaff`.
+
+Use `state=CLEANING` on `listPhysicalRooms` to list rooms with open tasks.
+`POST /api/v1/staff/physical-rooms/{id}/cleaning-tasks/{taskId}/actions`
+accepts `{"action":"CLAIM"}` or `{"action":"COMPLETE"}` with a staff Bearer
+token and the configured Origin. The room response includes its open
+`cleaningTasks` entry when present. Manual updates reject rooms with an open
+task. Completion requires the claimant or an ADMIN.
 
 ### staff-service-worklist
 
@@ -478,6 +486,6 @@ My reservations uses a one-day HttpOnly session. Checkout requires the configure
 
 ### Phase 2 group checkout
 
-The existing booking creation endpoint accepts either a single roomTypeId or a rooms array of room type IDs and quantities. The total quantity is limited to four. All nights use the same dates. Repeat equivalent mixed selections with the same Idempotency-Key to receive the original receipt. A successful order stores per-unit prices and one confirmation intent. Group cancellation releases all nights together. For a multi-room reservation, staff detail returns an ordered rooms array. Fetch physical room options with the roomPosition query and include the same roomPosition in assignment, unassignment, check-in and checkout requests. Operation receipts report that room’s status and the new order version. Staff can reuse the operation ID with the same input to retrieve its original receipt. The first check-in starts the reservation and the last checkout closes it. Each check-in requires its own assigned room to be Ready and returns HTTP 409 with code ROOM_NOT_READY otherwise. Each checkout marks its assigned room Dirty. Exact retries preserve any newer housekeeping status. Date changes and no-show actions currently apply to single-room bookings.
+The existing booking creation endpoint accepts either a single roomTypeId or a rooms array of room type IDs and quantities. The total quantity is limited to four. All nights use the same dates. Repeat equivalent mixed selections with the same Idempotency-Key to receive the original receipt. A successful order stores per-unit prices and one confirmation intent. Group cancellation releases all nights together. For a multi-room reservation, staff detail returns an ordered rooms array. Fetch physical room options with the roomPosition query and include the same roomPosition in assignment, unassignment, check-in and checkout requests. Operation receipts report that room’s status and the new order version. Staff can reuse the operation ID with the same input to retrieve its original receipt. The first check-in starts the reservation and the last checkout closes it. Each check-in requires its own assigned room to be Ready and returns HTTP 409 with code ROOM_NOT_READY otherwise. Each checkout marks its assigned room Dirty and creates one cleaning task. Exact retries preserve later housekeeping work. Date changes and no-show actions currently apply to single-room bookings.
 
 For bookings from the room cart, each line includes one room and its guest count. When assigned occupancy is supplied, all lines require it, each count must fit its room and the counts must sum to the order guest count. Room order and guest assignments are stored with the accepted multi-room snapshot.
