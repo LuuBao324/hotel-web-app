@@ -35,6 +35,53 @@ function summary(booking: Summary) {
 }
 export function createStaffBookingsService(database: PrismaClient) {
     return {
+        async roomNightReport(start: string, end: string) {
+            const from = toCalendarDate(start);
+            const to = toCalendarDate(end);
+            // One statement gives the whole period a consistent inventory snapshot and hold cutoff.
+            const days = await database.$queryRaw<
+                {
+                    date: string;
+                    reserved: number;
+                    held: number;
+                    available: number;
+                    openTypes: number;
+                }[]
+            >`
+                WITH nights AS (
+                    SELECT ${from}::date + offset_day AS stay_date
+                    FROM generate_series(0, ${to}::date - ${from}::date - 1) AS offset_day
+                ), allocations AS (
+                    SELECT n.stay_date, n.room_type_id,
+                        count(*) FILTER (WHERE b.status IN ('CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT')) AS reserved,
+                        count(*) FILTER (WHERE b.status = 'PENDING_PAYMENT' AND b.hold_expires_at > statement_timestamp()) AS held
+                    FROM booking_nights n JOIN bookings b ON b.id = n.booking_id
+                    WHERE n.stay_date >= ${from}::date AND n.stay_date < ${to}::date AND n.released_at IS NULL
+                    GROUP BY n.stay_date, n.room_type_id
+                ), stock AS (
+                    SELECT i.stay_date, count(*) AS open_types,
+                        sum(greatest(i.allotment - i.blocked - room_maintenance_count(i.room_type_id, i.stay_date)
+                            - coalesce(a.reserved, 0) - coalesce(a.held, 0), 0)) AS available
+                    FROM room_inventory_days i
+                    JOIN room_types r ON r.id = i.room_type_id AND r.is_published
+                    JOIN room_daily_rates rate USING (room_type_id, stay_date)
+                    LEFT JOIN allocations a ON a.stay_date = i.stay_date AND a.room_type_id = i.room_type_id
+                    WHERE i.stay_date >= ${from}::date AND i.stay_date < ${to}::date AND NOT i.stop_sell
+                    GROUP BY i.stay_date
+                ), booked AS (
+                    SELECT stay_date, sum(reserved) AS reserved, sum(held) AS held
+                    FROM allocations GROUP BY stay_date
+                )
+                SELECT to_char(n.stay_date, 'YYYY-MM-DD') AS date,
+                    coalesce(b.reserved, 0)::integer AS reserved,
+                    coalesce(b.held, 0)::integer AS held,
+                    coalesce(s.available, 0)::integer AS available,
+                    coalesce(s.open_types, 0)::integer AS "openTypes"
+                FROM nights n LEFT JOIN booked b USING (stay_date) LEFT JOIN stock s USING (stay_date)
+                ORDER BY n.stay_date
+            `;
+            return { start, end, days };
+        },
         async overview(requestedDate?: string) {
             return database.$transaction(
                 async (tx) => {

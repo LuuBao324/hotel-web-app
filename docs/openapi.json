@@ -862,7 +862,8 @@
                     "staff-room-timeline:session",
                     "staff-employees:session",
                     "staff-hotel-services:session",
-                    "staff-service-worklist:session"
+                    "staff-service-worklist:session",
+                    "staff-room-night-report:session"
                 ]
             }
         },
@@ -958,7 +959,8 @@
                     "staff-room-timeline:session",
                     "staff-employees:session",
                     "staff-hotel-services:session",
-                    "staff-service-worklist:session"
+                    "staff-service-worklist:session",
+                    "staff-room-night-report:session"
                 ]
             }
         },
@@ -1027,7 +1029,8 @@
                     "staff-room-timeline:session",
                     "staff-employees:session",
                     "staff-hotel-services:session",
-                    "staff-service-worklist:session"
+                    "staff-service-worklist:session",
+                    "staff-room-night-report:session"
                 ]
             }
         },
@@ -9012,6 +9015,126 @@
                 "x-web-origin-required": false,
                 "x-ui-features": ["staff-service-worklist:browse"]
             }
+        },
+        "/staff/bookings/room-night-report": {
+            "get": {
+                "operationId": "getStaffRoomNightReport",
+                "tags": ["Staff bookings"],
+                "summary": "Read a bounded room-night report",
+                "description": "Aggregates reserved room-nights, unexpired payment holds, sellable availability and open room types by hotel date. The range is 1–31 nights with an exclusive end. No guest information is returned.",
+                "security": [
+                    {
+                        "StaffBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "start",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "end",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Private aggregate report.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["data"],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "required": ["start", "end", "days"],
+                                            "properties": {
+                                                "start": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "end": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "days": {
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "maxItems": 31,
+                                                    "items": {
+                                                        "type": "object",
+                                                        "required": [
+                                                            "date",
+                                                            "reserved",
+                                                            "held",
+                                                            "available",
+                                                            "openTypes"
+                                                        ],
+                                                        "properties": {
+                                                            "date": {
+                                                                "type": "string",
+                                                                "format": "date"
+                                                            },
+                                                            "reserved": {
+                                                                "type": "integer",
+                                                                "minimum": 0
+                                                            },
+                                                            "held": {
+                                                                "type": "integer",
+                                                                "minimum": 0
+                                                            },
+                                                            "available": {
+                                                                "type": "integer",
+                                                                "minimum": 0
+                                                            },
+                                                            "openTypes": {
+                                                                "type": "integer",
+                                                                "minimum": 0
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Http400"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Http401"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Http403"
+                    },
+                    "413": {
+                        "$ref": "#/components/responses/Http413"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Http422"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/Http500"
+                    }
+                },
+                "x-user-stories": ["US-27"],
+                "x-roles": ["ADMIN", "RECEPTIONIST"],
+                "x-ui-features": ["staff-room-night-report:report"]
+            }
         }
     },
     "components": {
@@ -10277,7 +10400,10 @@
                             "type": "object",
                             "required": ["id", "claimedById", "source"],
                             "properties": {
-                                "source": { "type": "string", "enum": ["CHECKOUT", "ROOM_MOVE"] },
+                                "source": {
+                                    "type": "string",
+                                    "enum": ["CHECKOUT", "ROOM_MOVE"]
+                                },
                                 "id": {
                                     "type": "string",
                                     "format": "uuid"
@@ -13300,6 +13426,21 @@
                     "label": "Filter and page daily service requests across reservations",
                     "operationIds": ["listServiceWorklist"],
                     "userStories": ["US-26"]
+                }
+            ]
+        },
+        {
+            "id": "staff-room-night-report",
+            "route": "/staff/reports/room-nights",
+            "source": "frontend/src/views/admin/StaffRoomNightReportView.vue",
+            "kind": "screen",
+            "sharedOperationIds": ["refreshStaffSession", "getCurrentStaff", "logoutStaff"],
+            "features": [
+                {
+                    "id": "report",
+                    "label": "Read room-night totals and export the visible range",
+                    "operationIds": ["getStaffRoomNightReport"],
+                    "userStories": ["US-27"]
                 }
             ]
         }

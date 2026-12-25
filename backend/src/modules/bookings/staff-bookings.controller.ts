@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { HttpError } from '../../shared/errors/http-error.js';
 import { staffBookingParamsSchema, staffBookingsQuerySchema } from './staff-bookings.schemas.js';
 import { staffCancellationSchema } from './staff-bookings.schemas.js';
-import { staffOverviewQuerySchema } from './staff-bookings.schemas.js';
+import { staffOverviewQuerySchema, staffRoomNightsQuerySchema } from './staff-bookings.schemas.js';
 import type { createStaffCancellationService } from './staff-cancellation.service.js';
 import type { createStaffBookingsService } from './staff-bookings.service.js';
 import type { createBookingOperationsService } from './booking-operations.service.js';
@@ -80,6 +80,16 @@ export function createStaffBookingsController(
                 );
             if (!req.staff) throw new HttpError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
             res.json({ data: await operations.apply(params.data.id, body.data, req.staff.id) });
+        },
+        async roomNightReport(req: Request, res: Response) {
+            const parsed = staffRoomNightsQuerySchema.safeParse(req.query);
+            if (!parsed.success)
+                throw new HttpError(
+                    422,
+                    'VALIDATION_ERROR',
+                    'Choose 1–31 hotel nights. The end date is excluded.',
+                );
+            res.json({ data: await service.roomNightReport(parsed.data.start, parsed.data.end) });
         },
         async overview(req: Request, res: Response): Promise<void> {
             const parsed = staffOverviewQuerySchema.safeParse(req.query);

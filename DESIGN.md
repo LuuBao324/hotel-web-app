@@ -31,6 +31,10 @@ polish increment. Review guidance: [baseline-ui](https://github.com/ibelick/ui-s
 - Avoid unsolicited animation. The user-requested composing bubble uses three staggered bouncing dots, with no visible participant label. Keep its status text screen-reader-only and disable animation for reduced-motion preferences. Preserve safe-area spacing for fixed chat controls.
 - Guest chat is a circular launcher with a non-modal, two-sided message panel. Minimize retains the conversation/draft, incoming replies have an unread count, confirmed messages remain visible immediately, and explicit closure retains loaded history. Avoid automatic scrolling when a guest is reading older messages.
 
+## Staff reports
+
+Use the compact hierarchy and restrained borders from the [Linear design study](https://getdesign.md/linear.app/design-md) with the Serein palette. Pair a primary date-range action with a secondary export. Keep icons alongside labels, and use tabular numerals for comparison. Keep results visible while loading another range, announce progress and label the displayed dates. Contain narrow table scrolling within a labelled and focusable region.
+
 ## Acceptance boundary
 
 Review all fourteen routed screens and the cross-page chat widget at desktop and

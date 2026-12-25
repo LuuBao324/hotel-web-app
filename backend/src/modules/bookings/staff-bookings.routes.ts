@@ -57,6 +57,7 @@ export function createStaffBookingsRouter(
         payments.refund,
     );
     router.get('/overview', controller.overview);
+    router.get('/room-night-report', controller.roomNightReport);
     router.get('/', controller.list);
     router.post('/', requireWebOrigin(origin), createStaffBooking);
     router.post('/:id/change-quote', requireWebOrigin(origin), controller.changeQuote);

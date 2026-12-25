@@ -128,6 +128,90 @@ export async function runStaffOverviewChecks(
             headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
     await context.test(
+        'room-night report is staff-only and preserves daily sales boundaries',
+        async () => {
+            const params = new URLSearchParams({ start: previous, end: addCalendarDays(next, 1) });
+            const path = baseUrl + '/api/v1/staff/bookings/room-night-report';
+            assert.equal((await fetch(path + '?' + params)).status, 401);
+            for (const token of tokens) {
+                const headers = { Authorization: 'Bearer ' + token };
+                const result = await fetch(path + '?' + params, { headers });
+                assert.equal(result.status, 200);
+                assert.equal(result.headers.get('cache-control'), 'no-store');
+                assert.deepEqual((await result.json()).data, {
+                    start: previous,
+                    end: addCalendarDays(next, 1),
+                    days: [
+                        { date: previous, reserved: 2, held: 0, available: 8, openTypes: 1 },
+                        { date, reserved: 8, held: 0, available: 2, openTypes: 1 },
+                        { date: next, reserved: 0, held: 0, available: 0, openTypes: 0 },
+                    ],
+                });
+                assert.equal(
+                    (
+                        await fetch(path + '?start=' + date + '&end=' + addCalendarDays(date, 32), {
+                            headers,
+                        })
+                    ).status,
+                    422,
+                );
+            }
+        },
+    );
+    await context.test('the report separates live payment holds from expired holds', async () => {
+        const bookingId = arrivals[1].bookingId;
+        const path =
+            baseUrl +
+            '/api/v1/staff/bookings/room-night-report?' +
+            new URLSearchParams({ start: date, end: next });
+        const readDay = async () => {
+            const response = await fetch(path, {
+                headers: { Authorization: 'Bearer ' + tokens[1] },
+            });
+            assert.equal(response.status, 200);
+            return (await response.json()).data.days[0];
+        };
+        try {
+            await database.booking.update({
+                where: { id: bookingId },
+                data: {
+                    status: 'PENDING_PAYMENT',
+                    paymentChoice: 'ONLINE_SANDBOX',
+                    holdExpiresAt: new Date(Date.now() + 600000),
+                },
+            });
+            assert.deepEqual(await readDay(), {
+                date,
+                reserved: 7,
+                held: 1,
+                available: 2,
+                openTypes: 1,
+            });
+            await database.booking.update({
+                where: { id: bookingId },
+                data: {
+                    holdExpiresAt: new Date(Date.now() - 600000),
+                },
+            });
+            assert.deepEqual(await readDay(), {
+                date,
+                reserved: 7,
+                held: 0,
+                available: 3,
+                openTypes: 1,
+            });
+        } finally {
+            await database.booking.update({
+                where: { id: bookingId },
+                data: {
+                    status: 'CONFIRMED',
+                    paymentChoice: 'HOTEL',
+                    holdExpiresAt: null,
+                },
+            });
+        }
+    });
+    await context.test(
         'overview requires staff bearer authentication and never accepts reference-only or cookie access',
         async () => {
             for (const token of [undefined, 'invalid.token.signature']) {

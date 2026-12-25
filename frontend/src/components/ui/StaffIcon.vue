@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const paths = {
+    report: 'M4 4v16h16 M8 16v-4 M12 16V8 M16 16V5',
+    download: 'M12 3v12 m-4-4 4 4 4-4 M5 17v4h14v-4',
     overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     reservations: 'M7 3v4 M17 3v4 M4 5h16v16H4z M4 10h16 M8 14h4 M8 17h7',
     rooms: 'M3 18v-7m18 7v-7 M3 15h18 M5 15V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7 M5 11h14 M12 8v3',

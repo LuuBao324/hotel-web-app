@@ -100,6 +100,12 @@ export const router = createRouter({
             meta: { staffArea: true, requiresStaff: true, requiresAdmin: true },
         },
         {
+            path: '/staff/reports/room-nights',
+            name: 'staff-room-night-report',
+            component: () => import('../views/admin/StaffRoomNightReportView.vue'),
+            meta: { staffArea: true, requiresStaff: true },
+        },
+        {
             path: '/staff/login',
             name: 'staff-login',
             component: () => import('../views/admin/StaffLoginView.vue'),

@@ -251,6 +251,10 @@ token and the configured Origin. The room response includes its open
 `cleaningTasks` entry when present. Manual updates reject rooms with an open
 task. Completion requires the claimant or an ADMIN.
 
+### staff-room-night-report
+
+`GET /api/v1/staff/bookings/room-night-report?start=YYYY-MM-DD&end=YYYY-MM-DD` returns one aggregate row per hotel night. ADMIN and RECEPTIONIST may read it. The end date is exclusive and ranges are limited to 31 nights. Reserved counts include confirmed, checked-in and checked-out unreleased nights. Payment holds are counted separately and only before expiry. Available stock includes open, published and priced inventory after manual blocks, maintenance and booked nights. The CSV is generated from the displayed rows and contains no guest information.
+
 ### staff-service-worklist
 
 Route `/staff/service-worklist`. ADMIN and RECEPTIONIST use `listServiceWorklist` to filter service requests by property date, status, service catalogue department and optional exact booking reference. The reference is case-insensitive. OPEN includes REQUESTED and SCHEDULED. Omit department for all departments, or pass UNASSIGNED for services without a department. Use the same filters when continuing with a cursor. Rows show department, quantity, request and reservation statuses and booking reference. Select the reservation link to open its Services tab.

@@ -3,6 +3,14 @@ import { DAY_IN_MILLISECONDS, toCalendarDate } from '../../shared/utils/stay-dat
 
 const uuid = z.uuid();
 export const staffOverviewQuerySchema = z.object({ date: z.iso.date().optional() }).strict();
+export const staffRoomNightsQuerySchema = z
+    .strictObject({ start: z.iso.date(), end: z.iso.date() })
+    .refine(({ start, end }) => {
+        const nights =
+            (toCalendarDate(end).getTime() - toCalendarDate(start).getTime()) / DAY_IN_MILLISECONDS;
+        return start >= '0001-01-01' && nights >= 1 && nights <= 31;
+    }, 'Choose 1–31 hotel nights with an exclusive end date.');
+
 const cursor = z
     .string()
     .max(47)
