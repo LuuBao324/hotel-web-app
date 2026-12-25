@@ -101,7 +101,10 @@ function afterOperation(action: BookingAction) {
 }
 function afterDateChange() {
     if (!selected.value || !permitted.value) return;
-    cancellationSuccess.value = 'Stay dates updated. Assign a physical room for the new dates.';
+    cancellationSuccess.value =
+        selected.value.status === 'CHECKED_IN'
+            ? 'Stay extended. The current physical rooms are still assigned.'
+            : 'Stay dates updated. Assign a physical room for the new dates.';
     cancelling.value = false;
     void open(selected.value.id);
 }
@@ -734,12 +737,23 @@ void load().then(async () => {
                                 @completed="afterOperation"
                             />
                             <details
-                                v-if="selected.status === 'CONFIRMED' && !selected.rooms"
+                                v-if="
+                                    (selected.status === 'CONFIRMED' && !selected.rooms) ||
+                                    (selected.status === 'CHECKED_IN' &&
+                                        (!selected.rooms ||
+                                            selected.rooms.every(
+                                                (unit) => unit.status === 'CHECKED_IN',
+                                            )))
+                                "
                                 class="booking-secondary-action"
                             >
                                 <summary>
                                     <span
-                                        ><strong>Change stay dates</strong
+                                        ><strong>{{
+                                            selected.status === 'CHECKED_IN'
+                                                ? 'Extend stay'
+                                                : 'Change stay dates'
+                                        }}</strong
                                         ><small
                                             >Review a new quote and the guest’s acceptance.</small
                                         ></span

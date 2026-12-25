@@ -52,7 +52,17 @@ async function request(token: string, id: string, path: string, body: unknown): 
             ROOM_UNAVAILABLE:
                 'The new stay is unavailable for at least one night. No dates were changed.',
             CHANGE_DEADLINE_PASSED: 'The accepted flexible-change deadline has passed.',
-            INVALID_BOOKING_STATE: 'Only a confirmed booking can change dates.',
+            INVALID_BOOKING_STATE:
+                'This reservation is no longer eligible for a date change or extension.',
+            INVALID_EXTENSION_DATES:
+                'Choose a later departure while the current stay is still active.',
+            EXTENSION_ROOMS_NOT_IN_HOUSE:
+                'Every room must be checked in and assigned before extending.',
+            PHYSICAL_ROOM_UNAVAILABLE: 'An assigned room is booked during the requested extension.',
+            ROOM_UNDER_MAINTENANCE:
+                'An assigned room has maintenance during the requested extension.',
+            BOOKING_ALLOCATION_CONFLICT:
+                'The current nightly allocation needs review. No dates were changed.',
             STAY_DATE_INVALID: 'Choose a new arrival on or after the current hotel day.',
             STAY_UNCHANGED: 'Choose different arrival or departure dates.',
             VALIDATION_ERROR:

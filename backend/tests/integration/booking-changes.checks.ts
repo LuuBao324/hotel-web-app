@@ -125,6 +125,252 @@ export async function runBookingChangesChecks(
     }
     try {
         await context.test(
+            'extend occupied single and mixed multi-room stays without repricing or partial writes',
+            async () => {
+                const checkIn = clock.today;
+                const currentDeparture = addCalendarDays(checkIn, 1);
+                const newDeparture = addCalendarDays(checkIn, 3);
+                const extraLastDay = toCalendarDate(addCalendarDays(checkIn, 2));
+                const dates = { checkIn, checkOut: newDeparture };
+                const bookingService = createBookingService(db, bookingPolicy);
+                const operations = createBookingOperationsService(db);
+                for (const grouped of [false, true]) {
+                    const types = [];
+                    for (const index of grouped ? [0, 1] : [0]) {
+                        const type = await db.roomType.create({
+                            data: {
+                                slug: 'extension-' + randomUUID(),
+                                name: 'Fictional extension room',
+                                description: 'Test only.',
+                                pricePerNight: 1000000,
+                                maxGuests: 2,
+                                isPublished: true,
+                            },
+                        });
+                        const nights = getStayDates(checkIn, newDeparture);
+                        await db.roomInventoryDay.createMany({
+                            data: nights.map((date) => ({
+                                roomTypeId: type.id,
+                                stayDate: toCalendarDate(date),
+                                allotment: index === 0 && grouped ? 2 : 1,
+                            })),
+                        });
+                        await db.roomDailyRate.createMany({
+                            data: nights.map((date) => ({
+                                roomTypeId: type.id,
+                                stayDate: toCalendarDate(date),
+                                pricePerNight: date === checkIn ? 1000000 : 1200000,
+                            })),
+                        });
+                        types.push(type);
+                    }
+                    const rooms = grouped ? [types[0], types[0], types[1]] : types;
+                    const { bookingId: id } = await bookingService.createBooking(
+                        {
+                            checkIn,
+                            checkOut: currentDeparture,
+                            guests: rooms.length,
+                            rooms: rooms.map((type) => ({
+                                roomTypeId: type.id,
+                                quantity: 1,
+                                guests: 1,
+                            })),
+                            guest: {
+                                name: 'Fictional Extension Guest',
+                                email: 'extension@example.test',
+                                phone: '+84000000000',
+                            },
+                            reviewedTotalVnd: String(1000000 * rooms.length),
+                            reviewedPolicyVersion: bookingPolicy.version,
+                        },
+                        randomUUID(),
+                    );
+                    const assignedIds: number[] = [];
+                    let version = 1;
+                    for (const [index, type] of rooms.entries()) {
+                        const physical = await db.physicalRoom.create({
+                            data: {
+                                number: randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase(),
+                                floor: 1,
+                                roomTypeId: type.id,
+                                housekeepingStatus: 'READY',
+                            },
+                        });
+                        assignedIds.push(physical.id);
+                        const assignment = await operations.apply(
+                            id,
+                            {
+                                action: 'ASSIGN_ROOM',
+                                roomPosition: index + 1,
+                                physicalRoomId: physical.id,
+                                expectedVersion: version,
+                                operationId: randomUUID(),
+                                reason: 'Assign fixture room.',
+                            },
+                            admin.id,
+                        );
+                        const occupied = await operations.apply(
+                            id,
+                            {
+                                action: 'CHECK_IN',
+                                roomPosition: index + 1,
+                                expectedVersion: assignment.version,
+                                operationId: randomUUID(),
+                                reason: 'Check in fixture guest.',
+                            },
+                            admin.id,
+                        );
+                        version = occupied.version;
+                        if (grouped && index === 0) {
+                            const partial = await request(id, 'change-quote', dates);
+                            assert.equal(partial.status, 409);
+                            assert.equal(
+                                (await partial.json()).code,
+                                'EXTENSION_ROOMS_NOT_IN_HOUSE',
+                            );
+                        }
+                    }
+                    const original = await db.booking.findUniqueOrThrow({ where: { id } });
+                    const invalid = await request(id, 'change-quote', {
+                        ...dates,
+                        checkIn: currentDeparture,
+                    });
+                    assert.equal((await invalid.json()).code, 'INVALID_EXTENSION_DATES');
+                    assert.equal((await request(id, 'change-quote', dates, null)).status, 401);
+
+                    const type = types[0];
+                    const tailInventory = {
+                        roomTypeId_stayDate: { roomTypeId: type.id, stayDate: extraLastDay },
+                    };
+                    if (grouped) {
+                        await db.roomInventoryDay.update({
+                            where: tailInventory,
+                            data: { allotment: 1 },
+                        });
+                        const shortage = await request(id, 'change-quote', dates);
+                        assert.equal(shortage.status, 409);
+                        assert.equal((await shortage.json()).code, 'ROOM_UNAVAILABLE');
+                        await db.roomInventoryDay.update({
+                            where: tailInventory,
+                            data: { allotment: 2 },
+                        });
+                    }
+                    const getQuote = async () => {
+                        const response = await request(id, 'change-quote', dates);
+                        assert.equal(response.status, 200, await response.clone().text());
+                        const { data } = await response.json();
+                        return data;
+                    };
+                    const bodyFor = (quote: { expectedVersion: number; quoteDigest: string }) => ({
+                        ...dates,
+                        operationId: randomUUID(),
+                        expectedVersion: quote.expectedVersion,
+                        reviewedQuoteDigest: quote.quoteDigest,
+                        guestConfirmed: true,
+                        reason: 'Guest accepted extra nights.',
+                    });
+                    const quote = await getQuote();
+                    assert.equal(quote.snapshot.totalVnd, String(3400000 * rooms.length));
+                    await db.roomDailyRate.update({
+                        where: tailInventory,
+                        data: { pricePerNight: 1500000 },
+                    });
+                    const staleRate = await request(id, 'stay-change', bodyFor(quote));
+                    assert.equal(staleRate.status, 409);
+                    assert.equal((await staleRate.json()).code, 'QUOTE_CHANGED');
+
+                    const refreshed = await getQuote();
+                    const roomId = assignedIds.at(-1)!;
+                    const room = await db.physicalRoom.findUniqueOrThrow({ where: { id: roomId } });
+                    const block = await db.roomMaintenanceBlock.create({
+                        data: {
+                            roomTypeId: room.roomTypeId,
+                            physicalRoomId: roomId,
+                            startDate: extraLastDay,
+                            endDate: toCalendarDate(newDeparture),
+                            reason: 'Extra night conflict fixture.',
+                            createdById: admin.id,
+                        },
+                    });
+                    const blocked = await request(id, 'stay-change', bodyFor(refreshed));
+                    assert.equal(blocked.status, 409);
+                    assert.equal((await blocked.json()).code, 'ROOM_UNDER_MAINTENANCE');
+                    assert.equal(
+                        await db.bookingNight.count({ where: { bookingId: id } }),
+                        rooms.length,
+                    );
+                    assert.equal(
+                        (await db.booking.findUniqueOrThrow({ where: { id } })).version,
+                        version,
+                    );
+                    await db.roomMaintenanceBlock.update({
+                        where: { id: block.id },
+                        data: {
+                            cancelledAt: new Date(),
+                            cancelledById: admin.id,
+                        },
+                    });
+
+                    const body = bodyFor(await getQuote());
+                    const saved = await request(id, 'stay-change', body);
+                    assert.equal(saved.status, 200, await saved.clone().text());
+                    const receipt = await saved.json();
+                    assert.deepEqual(
+                        await (await request(id, 'stay-change', body)).json(),
+                        receipt,
+                    );
+                    const booking = await db.booking.findUniqueOrThrow({
+                        where: { id },
+                        include: {
+                            nights: { orderBy: [{ stayDate: 'asc' }, { roomPosition: 'asc' }] },
+                            rooms: { orderBy: { position: 'asc' } },
+                            agreements: { orderBy: { version: 'asc' } },
+                        },
+                    });
+                    assert.equal(booking.status, 'CHECKED_IN');
+                    assert.equal(booking.checkOut.toISOString().slice(0, 10), newDeparture);
+                    assert.equal(booking.version, version + 1);
+                    assert.equal(
+                        booking.totalVnd,
+                        BigInt(3400000 * rooms.length + (grouped ? 600000 : 300000)),
+                    );
+                    assert.deepEqual(
+                        booking.cancellationDeadlineAt,
+                        original.cancellationDeadlineAt,
+                    );
+                    assert.deepEqual(
+                        booking.rooms.map((unit) => unit.assignedRoomId),
+                        assignedIds,
+                    );
+                    assert.equal(booking.nights.length, 3 * rooms.length);
+                    assert.ok(
+                        booking.nights
+                            .slice(0, rooms.length)
+                            .every((night) => night.priceVnd === 1000000),
+                    );
+                    const allocations = await db.bookingRoomNight.findMany({
+                        where: {
+                            bookingId: id,
+                            stayDate: extraLastDay,
+                            releasedAt: null,
+                        },
+                        orderBy: { roomPosition: 'asc' },
+                    });
+                    assert.deepEqual(
+                        allocations.map((night) => night.physicalRoomId),
+                        assignedIds,
+                    );
+                    assert.equal(booking.agreements.length, 2);
+                    assert.equal(
+                        await db.bookingEvent.count({
+                            where: { bookingId: id, eventType: 'STAY_CHANGED' },
+                        }),
+                        1,
+                    );
+                }
+            },
+        );
+        await context.test(
             'stay-change endpoints require staff, Origin, validated dates and explicit guest acceptance',
             async () => {
                 const f = await fixture();

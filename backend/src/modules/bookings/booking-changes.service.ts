@@ -6,6 +6,7 @@ import { assertStaffPermissions } from '../identity/identity.permissions.js';
 import { agreementSnapshotSchema, ensureCurrentAgreement } from './booking-agreements.js';
 import { changeReceiptSchema, type BookingChange } from './booking-changes.schemas.js';
 import { activeBookingNights, inventoryNightKey, maintenanceByNight } from './booking-inventory.js';
+import { evaluateStayExtension } from './booking-extensions.js';
 import { bookingPolicy } from './booking-policy.js';
 
 function conflict(code: string, message: string): never {
@@ -120,6 +121,26 @@ async function evaluate(
     };
 }
 
+async function review(
+    tx: Prisma.TransactionClient,
+    booking: Booking,
+    dates: { checkIn: string; checkOut: string },
+) {
+    if (booking.status !== 'CHECKED_IN')
+        return { quote: await evaluate(tx, booking, dates), extension: null };
+    const extension = await evaluateStayExtension(tx, booking, dates);
+    return {
+        extension,
+        quote: {
+            bookingId: booking.id,
+            expectedVersion: booking.version,
+            snapshot: extension.snapshot,
+            quoteDigest: hash([booking.id, booking.version, extension.snapshot]),
+            evaluatedAt: extension.evaluatedAt,
+        },
+    };
+}
+
 export function createBookingChangesService(database: PrismaClient) {
     return {
         quote(id: string, dates: { checkIn: string; checkOut: string }) {
@@ -132,7 +153,7 @@ export function createBookingChangesService(database: PrismaClient) {
                             'BOOKING_NOT_FOUND',
                             'The booking does not exist.',
                         );
-                    return evaluate(tx, booking, dates);
+                    return (await review(tx, booking, dates)).quote;
                 },
                 { isolationLevel: 'RepeatableRead' },
             );
@@ -165,7 +186,7 @@ export function createBookingChangesService(database: PrismaClient) {
                         );
                         const locator = await tx.booking.findUnique({
                             where: { id },
-                            select: { roomTypeId: true },
+                            select: { roomTypeId: true, rooms: { select: { roomTypeId: true } } },
                         });
                         if (!locator)
                             throw new HttpError(
@@ -173,7 +194,13 @@ export function createBookingChangesService(database: PrismaClient) {
                                 'BOOKING_NOT_FOUND',
                                 'The booking does not exist.',
                             );
-                        await tx.$queryRaw`SELECT id FROM room_types WHERE id = ${locator.roomTypeId} FOR SHARE`;
+                        const typeIds = [
+                            ...new Set([
+                                locator.roomTypeId,
+                                ...locator.rooms.map((unit) => unit.roomTypeId),
+                            ]),
+                        ];
+                        await tx.$queryRaw`SELECT id FROM room_types WHERE id IN (${Prisma.join(typeIds)}) ORDER BY id FOR SHARE`;
                         await tx.$queryRaw`SELECT id FROM bookings WHERE id = ${id}::uuid FOR UPDATE`;
                         const replay = await tx.bookingEvent.findUnique({
                             where: { operationId: input.operationId },
@@ -196,8 +223,18 @@ export function createBookingChangesService(database: PrismaClient) {
                                 'BOOKING_CHANGED',
                                 'Reload the booking and request a new quote.',
                             );
-                        if (booking.assignedRoomId !== null)
-                            await tx.$queryRaw`SELECT id FROM physical_rooms WHERE id = ${booking.assignedRoomId} FOR UPDATE`;
+                        const extending = booking.status === 'CHECKED_IN';
+                        const unitRooms = extending
+                            ? await tx.bookingRoom.findMany({
+                                  where: { bookingId: id },
+                                  select: { assignedRoomId: true },
+                              })
+                            : [booking];
+                        const roomIds = unitRooms.flatMap((unit) =>
+                            unit.assignedRoomId === null ? [] : [unit.assignedRoomId],
+                        );
+                        if (roomIds.length)
+                            await tx.$queryRaw`SELECT id FROM physical_rooms WHERE id IN (${Prisma.join(roomIds)}) ORDER BY id FOR UPDATE`;
                         const dates = [
                             ...new Set([
                                 ...getStayDates(
@@ -207,8 +244,14 @@ export function createBookingChangesService(database: PrismaClient) {
                                 ...getStayDates(input.checkIn, input.checkOut),
                             ]),
                         ].sort();
-                        await tx.$queryRaw`SELECT stay_date FROM room_inventory_days WHERE room_type_id = ${booking.roomTypeId} AND stay_date IN (${Prisma.join(dates.map((date) => Prisma.sql`${toCalendarDate(date)}::date`))}) ORDER BY room_type_id, stay_date FOR UPDATE`;
-                        const quote = await evaluate(tx, booking, input);
+                        const inventoryDates = extending
+                            ? getStayDates(input.checkIn, input.checkOut).filter(
+                                  (date) => date >= booking.checkOut.toISOString().slice(0, 10),
+                              )
+                            : dates;
+                        if (inventoryDates.length)
+                            await tx.$queryRaw`SELECT stay_date FROM room_inventory_days WHERE room_type_id IN (${Prisma.join(typeIds)}) AND stay_date IN (${Prisma.join(inventoryDates.map((date) => Prisma.sql`${toCalendarDate(date)}::date`))}) ORDER BY room_type_id, stay_date FOR UPDATE`;
+                        const { quote, extension } = await review(tx, booking, input);
                         if (quote.quoteDigest !== input.reviewedQuoteDigest)
                             conflict(
                                 'QUOTE_CHANGED',
@@ -221,32 +264,52 @@ export function createBookingChangesService(database: PrismaClient) {
                             data: { agreementId: previous.id },
                         });
                         const now = new Date(quote.evaluatedAt);
-                        await tx.bookingRoomNight.updateMany({
-                            where: { bookingId: id, releasedAt: null },
-                            data: { releasedAt: now },
-                        });
-                        await tx.bookingNight.updateMany({
-                            where: { bookingId: id, releasedAt: null },
-                            data: { releasedAt: now },
-                        });
-                        for (const night of quote.snapshot.nightlyRates) {
-                            const stayDate = toCalendarDate(night.date);
-                            await tx.bookingNight.upsert({
-                                where: {
-                                    bookingId_stayDate_roomPosition: {
-                                        bookingId: id,
-                                        stayDate,
-                                        roomPosition: 1,
+                        if (extension) {
+                            for (const { physicalRoomId, ...night } of extension.extraNights) {
+                                const { stayDate, roomPosition, priceVnd } = night;
+                                await tx.bookingNight.upsert({
+                                    where: {
+                                        bookingId_stayDate_roomPosition: {
+                                            bookingId: id,
+                                            stayDate,
+                                            roomPosition,
+                                        },
                                     },
-                                },
-                                create: {
-                                    bookingId: id,
-                                    roomTypeId: booking.roomTypeId,
-                                    stayDate,
-                                    priceVnd: Number(night.priceVnd),
-                                },
-                                update: { priceVnd: Number(night.priceVnd), releasedAt: null },
+                                    create: { bookingId: id, ...night },
+                                    update: { priceVnd, releasedAt: null },
+                                });
+                                await tx.bookingRoomNight.create({
+                                    data: { bookingId: id, stayDate, roomPosition, physicalRoomId },
+                                });
+                            }
+                        } else {
+                            await tx.bookingRoomNight.updateMany({
+                                where: { bookingId: id, releasedAt: null },
+                                data: { releasedAt: now },
                             });
+                            await tx.bookingNight.updateMany({
+                                where: { bookingId: id, releasedAt: null },
+                                data: { releasedAt: now },
+                            });
+                            for (const night of quote.snapshot.nightlyRates) {
+                                const stayDate = toCalendarDate(night.date);
+                                await tx.bookingNight.upsert({
+                                    where: {
+                                        bookingId_stayDate_roomPosition: {
+                                            bookingId: id,
+                                            stayDate,
+                                            roomPosition: 1,
+                                        },
+                                    },
+                                    create: {
+                                        bookingId: id,
+                                        roomTypeId: booking.roomTypeId,
+                                        stayDate,
+                                        priceVnd: Number(night.priceVnd),
+                                    },
+                                    update: { priceVnd: Number(night.priceVnd), releasedAt: null },
+                                });
+                            }
                         }
                         const saved = await tx.booking.update({
                             where: { id },
@@ -260,7 +323,7 @@ export function createBookingChangesService(database: PrismaClient) {
                                 cancellationDeadlineAt: new Date(
                                     quote.snapshot.cancellationDeadlineAt,
                                 ),
-                                assignedRoomId: null,
+                                ...(extension ? {} : { assignedRoomId: null }),
                                 version: { increment: 1 },
                             },
                         });
@@ -286,8 +349,8 @@ export function createBookingChangesService(database: PrismaClient) {
                                 bookingId: id,
                                 staffUserId: staffId,
                                 eventType: 'STAY_CHANGED',
-                                previousStatus: 'CONFIRMED',
-                                newStatus: 'CONFIRMED',
+                                previousStatus: booking.status,
+                                newStatus: booking.status,
                                 reason: input.reason,
                                 operationId: input.operationId,
                                 requestDigest: digest,

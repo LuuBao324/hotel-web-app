@@ -102,7 +102,7 @@ stateDiagram-v2
     CHECKED_OUT --> [*]
 ```
 
-Assignment/removal preserves CONFIRMED; an in-house room move preserves CHECKED_IN. Date amendments preserve CONFIRMED and append a new agreement after explicit acceptance. Terminal stays cannot be reopened through the current API. Generic arbitrary status patches are not available.
+Assignment/removal preserves CONFIRMED; an in-house room move preserves CHECKED_IN. Pre-arrival amendments preserve CONFIRMED and append a new agreement after explicit acceptance. An in-house extension preserves CHECKED_IN and its physical assignments, requires all rooms in the order to be checked in and adds only the reviewed extra nights. Terminal stays cannot be reopened through the current API. Generic arbitrary status patches are not available.
 
 A room type is a category; a numbered room is a physical space. Website nightly allotment is managed separately from the directory and must be reconciled with other sales channels manually. Creating/inactivating a numbered room does not automatically edit sales inventory. A directory active flag does not certify cleaning/readiness.
 
@@ -129,7 +129,7 @@ UI controls use labels, keyboard focus, readable status names and responsive lay
 | FUT-01 | Additional guest identity providers               | Verified identity, ownership-safe linkage, recovery/logout and account privacy tests                                                                          |
 | FUT-02 | Less repetitive authenticated guest return        | Explicit session lifecycle, revocation, CSRF/origin controls and safe device storage                                                                          |
 | FUT-03 | Housekeeping/readiness/maintenance                | Recurring housekeeping schedules                                                                                                                              |
-| FUT-04 | In-house extensions and occupancy/type amendments | Reviewed price/policy, all-night capacity, physical overlaps and atomic rollback                                                                              |
+| FUT-04 | Occupancy/type amendments                         | Reviewed price/policy, all-night capacity, physical overlaps and atomic rollback                                                                              |
 | FUT-05 | Rate plans, promotions and extras                 | Shared inventory, eligibility, exact totals and accepted snapshots                                                                                            |
 | FUT-06 | Multi-room/group booking                          | Explicit line items, guest allocation and all-or-nothing capacity                                                                                             |
 | FUT-07 | Further finance integrations                      | Real provider activation/refunds remain deferred; manual immutable fund records and VNPAY Sandbox are implemented locally. Invoices were excluded by the user |

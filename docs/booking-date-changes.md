@@ -3,7 +3,7 @@
 Staff can change a confirmed booking's dates after reviewing a fresh quote and
 attesting that the guest accepted the new dates, nightly prices, total and policy.
 This increment keeps the same booking ID/reference and room type/occupancy.
-It does not change an in-house stay, guest contact data or recorded payments.
+Staff can also extend an occupied stay while keeping the same arrival and room assignments. Both actions preserve guest contact data and recorded payments.
 
 ## Business flow
 
@@ -27,6 +27,14 @@ policy, which the guest must accept. Identical dates are rejected rather than
 silently repricing an existing agreement. The quote is not a capacity hold.
 There is no online payment, automatic refund, fee collection or automatic amendment
 email in this increment. Staff must inform the guest of the accepted change.
+
+## Extend an occupied stay
+
+Open **Extend stay** on the reservation, pick a later departure and request a quote. All rooms in a multi-room reservation must be checked in with active physical assignments. A stay that is overdue cannot be extended through this action. The whole stay retains the 30-night limit.
+
+Each extra night needs dated stock and a rate for each requested room type, including enough units for repeated room types. The assigned rooms must be free of other allocations and maintenance. The quote keeps the accepted prices and policy for the existing stay and shows the exact additional charge. Staff record the guest's acceptance before confirming.
+
+The server locks the booking, assigned rooms and the additional inventory rows, then checks the quote again. It adds those nightly allocations, leaves the current rooms checked in and appends one agreement and event. A conflict for one room rejects the whole extension. Existing ledger entries remain in place and the additional room charge updates the reservation balance.
 
 ## API
 
@@ -65,7 +73,7 @@ keep the same pending payload in Vue until explicit retry or authoritative reloa
 
 Invalid input returns 422. Important 409 codes include `BOOKING_CHANGED`,
 `QUOTE_CHANGED`, `ROOM_UNAVAILABLE`, `CHANGE_DEADLINE_PASSED`, `STAY_UNCHANGED`,
-`INVALID_BOOKING_STATE` and `IDEMPOTENCY_CONFLICT`. The server never accepts a
+`INVALID_BOOKING_STATE` and `IDEMPOTENCY_CONFLICT`. Extensions can also return `INVALID_EXTENSION_DATES`, `EXTENSION_ROOMS_NOT_IN_HOUSE`, `PHYSICAL_ROOM_UNAVAILABLE` or `ROOM_UNDER_MAINTENANCE`. The server never accepts a
 submitted price or policy as the source of truth.
 
 ## Data and transaction decisions
@@ -98,8 +106,7 @@ rechecked after locks. Competing creates, calendar edits, cancellation and staff
 operations share the same inventory/booking protocol. Agreement, price, allocation,
 physical-room release and event failures roll back the entire change.
 
-Apply migration `20261210000500_add_booking_agreements` before starting the new
-server. No destructive reset or production booking operation is needed.
+The existing agreement migration created the snapshot store. Migration `20261225000100_allow_in_house_stay_changes` widens the booking event check to permit a stay change that leaves the booking checked in. It alters a constraint without rewriting booking rows.
 
 ## Verification and limits
 
@@ -108,9 +115,8 @@ notification/creation receipts, changed quotes, the final added-night race,
 cancellation after amendment, deadline expiry while waiting for locks, rollback,
 guest reads and disabled staff. Frontend tests verify quote continuity/totals,
 response identity, explicit acceptance, unknown-result handling and private headers.
-Browser visuals and real production amendments require separate observation.
+The extension integration cases cover single and mixed three-room stays, repeated room types, partial check-in, stock shortage, changed rates, newly scheduled maintenance, rollback and exact replay.
 
-Guest self-service amendments, occupancy/room-type changes, in-house extensions,
-fees/refunds, automatic amendment email and unbounded history pagination remain
-separate workflows. Guest accounts and longer-lived authenticated guest sessions
-also remain separate from the current booking-scoped email verification flow.
+Guest self-service amendments, occupancy/room-type changes, fees/refunds,
+automatic amendment email and unbounded history pagination remain
+separate workflows. Guest accounts and booking-scoped email verification use separate access flows.

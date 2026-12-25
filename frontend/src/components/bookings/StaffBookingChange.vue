@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DatePicker from '../ui/DatePicker.vue';
-import { hotelToday } from '../../utils/stay';
-import { onScopeDispose, ref, watch } from 'vue';
+import { addDays, hotelToday } from '../../utils/stay';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useStaffSession } from '../../stores/staff-session';
 import { StaffBookingApiError, type StaffBookingDetail } from '../../services/staff-bookings';
 import { bookingChangesApi, type BookingChangeRequest } from '../../services/booking-changes';
@@ -14,13 +14,24 @@ const emit = defineEmits<{ busy: [value: boolean]; reload: []; completed: [] }>(
 const session = useStaffSession();
 const actorId = session.state.staff?.id;
 const checkIn = ref(props.booking.checkIn);
-const checkOut = ref(props.booking.checkOut);
+const extending = computed(() => props.booking.status === 'CHECKED_IN');
+const minDeparture = addDays(props.booking.checkOut, 1);
+const maxDeparture = addDays(props.booking.checkIn, 30);
+const checkOut = ref(
+    extending.value && minDeparture <= maxDeparture ? minDeparture : props.booking.checkOut,
+);
 const reason = ref('');
 const accepted = ref(false);
 const busy = ref(false);
 const stale = ref(false);
 const error = ref('');
 const quote = ref<Awaited<ReturnType<typeof bookingChangesApi.quote>> | null>(null);
+const displayedNights = computed(
+    () =>
+        quote.value?.snapshot.nightlyRates.filter(
+            (night) => !extending.value || night.date >= props.booking.checkOut,
+        ) ?? [],
+);
 const pending = ref<BookingChangeRequest | null>(null);
 let alive = true;
 const current = () => alive && session.authenticated && session.state.staff?.id === actorId;
@@ -35,6 +46,7 @@ onScopeDispose(() => {
 });
 async function review() {
     if (busy.value || props.disabled || pending.value || stale.value || !current()) return;
+    if (extending.value && (checkOut.value < minDeparture || checkOut.value > maxDeparture)) return;
     busy.value = true;
     error.value = '';
     quote.value = null;
@@ -110,21 +122,41 @@ async function save() {
 
 <template>
     <section
-        v-if="booking.status === 'CONFIRMED'"
+        v-if="booking.status === 'CONFIRMED' || extending"
         class="booking-cancellation"
         aria-labelledby="stay-change-title"
     >
-        <h3 id="stay-change-title">Change stay dates</h3>
-        <p>
+        <h3 id="stay-change-title">{{ extending ? 'Extend stay' : 'Change stay dates' }}</h3>
+        <p v-if="extending">
+            Keep the current arrival and room assignments. Request a quote for the extra nights once
+            every room has checked in.
+        </p>
+        <p v-else>
             Available before the accepted cancellation deadline. Review current rates and obtain the
             guest's acceptance. A successful change removes the physical-room assignment; assign a
             room again for the new dates.
         </p>
         <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-        <form @submit.prevent="review">
+        <p v-if="extending && minDeparture > maxDeparture">
+            This stay has reached the 30-night limit.
+        </p>
+        <p v-if="busy" role="status">
+            {{ pending ? 'Saving stay…' : 'Checking rooms and rates…' }}
+        </p>
+        <form v-if="!extending || minDeparture <= maxDeparture" @submit.prevent="review">
             <fieldset :disabled="busy || disabled || session.busy || stale || !!pending">
                 <div class="guest-fields">
+                    <label v-if="extending"
+                        >New departure
+                        <input
+                            v-model="checkOut"
+                            type="date"
+                            :min="minDeparture"
+                            :max="maxDeparture"
+                            required
+                    /></label>
                     <DatePicker
+                        v-else
                         v-model:start="checkIn"
                         v-model:end="checkOut"
                         label="New stay dates"
@@ -134,7 +166,9 @@ async function save() {
                         :max-days="30"
                     />
                 </div>
-                <button class="text-link" type="submit">Review new quote</button>
+                <button class="button button-outline" type="submit">
+                    {{ extending ? 'Check availability & quote' : 'Review new quote' }}
+                </button>
             </fieldset>
         </form>
         <form v-if="quote" @submit.prevent="save">
@@ -143,7 +177,7 @@ async function save() {
                     <strong>{{ quote.snapshot.checkIn }} → {{ quote.snapshot.checkOut }}</strong>
                 </p>
                 <ul>
-                    <li v-for="night in quote.snapshot.nightlyRates" :key="night.date">
+                    <li v-for="night in displayedNights" :key="night.date">
                         {{ night.date }} · {{ formatVnd(night.priceVnd) }} VND
                     </li>
                 </ul>
@@ -151,7 +185,20 @@ async function save() {
                     Current accepted total: {{ formatVnd(booking.totalVnd) }} VND<br />New accepted
                     total: <strong>{{ formatVnd(quote.snapshot.totalVnd) }} VND</strong>
                 </p>
-                <p>
+                <p v-if="extending">
+                    Additional room charges:
+                    <strong
+                        >{{
+                            formatVnd(
+                                (
+                                    BigInt(quote.snapshot.totalVnd) - BigInt(booking.totalVnd)
+                                ).toString(),
+                            )
+                        }}
+                        VND</strong
+                    >
+                </p>
+                <p v-else>
                     {{ quote.snapshot.policy.terms }}<br />New cancellation deadline:
                     {{
                         new Date(quote.snapshot.cancellationDeadlineAt).toLocaleString('en-GB', {
@@ -170,14 +217,20 @@ async function save() {
                         ></textarea></label
                     ><label class="cancellation-ack"
                         ><input v-model="accepted" type="checkbox" required /> The guest accepted
-                        these dates, nightly rates, total and cancellation policy.</label
+                        {{
+                            extending
+                                ? 'the new departure and extra room charges.'
+                                : 'these dates, nightly rates, total and cancellation policy.'
+                        }}</label
                     >
                 </div>
                 <p class="checkout-note">
                     No payment or refund is recorded. Inform the guest of this change; an automatic
                     amendment email is not sent.
                 </p>
-                <button class="button button-dark" type="submit">Confirm date change</button>
+                <button class="button button-dark" type="submit">
+                    {{ extending ? 'Confirm extension' : 'Confirm date change' }}
+                </button>
             </fieldset>
         </form>
         <button

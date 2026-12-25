@@ -3781,7 +3781,7 @@
                 "operationId": "quoteStayChange",
                 "tags": ["Staff date changes"],
                 "summary": "Quote a requested date amendment",
-                "description": "No hold; current own allocations are excluded from competing demand. Confirmed state and old flexible-change deadline apply.",
+                "description": "No hold. For a confirmed single-room booking, exclude its own allocations from competing demand and enforce the accepted change deadline. For an occupied stay, keep the original arrival, rates and assigned rooms and check each additional night for stock, rates, physical allocations and maintenance. All rooms must be checked in.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -3884,7 +3884,7 @@
                 "operationId": "acceptStayChange",
                 "tags": ["Staff date changes"],
                 "summary": "Accept reviewed dates, rates and policy atomically",
-                "description": "Requote after stable old/new inventory locks, compare digest/version, retain immutable agreements and bind old notifications. Clears physical assignment. Same type/occupancy only; no payment/refund or automatic amendment email.",
+                "description": "Requote after ordered room and inventory locks, check the digest and version, and append an immutable agreement. Pre-arrival changes clear the assignment. In-house extensions retain assignments and add all room nights atomically, including multi-room stays. Both actions keep room types and occupancy and leave existing payments and notification intent intact.",
                 "security": [
                     {
                         "StaffBearer": []
@@ -13208,7 +13208,7 @@
                 },
                 {
                     "id": "amend",
-                    "label": "Quote/review/confirm date changes",
+                    "label": "Quote/review/confirm date changes and extensions",
                     "operationIds": ["quoteStayChange", "acceptStayChange"],
                     "userStories": ["US-13"]
                 },
