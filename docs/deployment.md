@@ -83,6 +83,8 @@ run `npm ci` and `npm run dev`. Open http://127.0.0.1:5173. Vite proxies
 
 ### Availability cache
 
+Use the [availability query profiler](availability-query-profiling.md) to inspect PostgreSQL execution during a cache miss.
+
 The full local Compose stack starts a disposable Redis service. For a
 host-run backend, start Compose Redis and set
 `AVAILABILITY_REDIS_URL=redis://127.0.0.1:6379` in `backend/.env`.

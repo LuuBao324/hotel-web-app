@@ -34,7 +34,12 @@ export async function searchAvailability(query: AvailabilityQuery) {
                             allotment: true,
                             blocked: true,
                             stopSell: true,
-                            _count: { select: { bookingNights: { where: active } } },
+                            _count: {
+                                select: {
+                                    // Prisma groups booking nights before joining the selected inventory.
+                                    bookingNights: { where: { ...active, stayDate: dateRange } },
+                                },
+                            },
                         },
                     },
                     dailyRates: {

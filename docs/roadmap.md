@@ -1,5 +1,7 @@
 # Delivery Roadmap
 
+**Availability cache-miss query — optimized and measured locally.** Filtering the booking-night count by the requested stay reduced the inventory-query median from 74.451 ms to 0.118 ms on 87,607 fictional booking nights. The loader median fell from 89.040 ms to 13.876 ms with identical results. See [profiling steps and execution counts](availability-query-profiling.md).
+
 **In-house moves and cleaning — implemented and verified on PostgreSQL.** Staff can move a checked-in room unit to a Ready destination. The previous room gets a cleaning task in the same transaction. Tests cover rejected moves, replays, return moves and independent room moves in a multi-room booking.
 
 **Checkout cleaning work orders — implemented and verified on PostgreSQL.** Checkout creates one task per departed physical room. Staff claim and complete tasks from the directory. Tests cover concurrent claims, checkout and completion replay, and independent departures in a multi-room stay.
