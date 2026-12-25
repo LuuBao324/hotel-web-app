@@ -82,6 +82,31 @@ export function createStaffBookingsService(database: PrismaClient) {
             `;
             return { start, end, days };
         },
+        async paymentReport(start: string, end: string) {
+            const days = await database.$queryRaw<
+                { date: string; collected: string; refunded: string; net: string }[]
+            >`
+                WITH days AS (
+                    SELECT ${start}::date + offset_day AS hotel_date
+                    FROM generate_series(0, ${end}::date - ${start}::date - 1) AS offset_day
+                ), amounts AS (
+                    SELECT (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS hotel_date,
+                        sum(amount_vnd) FILTER (WHERE kind = 'COLLECTION') AS collected,
+                        sum(amount_vnd) FILTER (WHERE kind = 'REFUND') AS refunded
+                    FROM booking_payments
+                    WHERE created_at >= (${start}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                        AND created_at < (${end}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                    GROUP BY 1
+                )
+                SELECT to_char(d.hotel_date, 'YYYY-MM-DD') AS date,
+                    coalesce(a.collected, 0)::text AS collected,
+                    coalesce(a.refunded, 0)::text AS refunded,
+                    (coalesce(a.collected, 0) - coalesce(a.refunded, 0))::text AS net
+                FROM days d LEFT JOIN amounts a USING (hotel_date)
+                ORDER BY d.hotel_date
+            `;
+            return { start, end, currency: 'VND' as const, days };
+        },
         async overview(requestedDate?: string) {
             return database.$transaction(
                 async (tx) => {

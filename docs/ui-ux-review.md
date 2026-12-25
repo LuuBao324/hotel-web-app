@@ -4,6 +4,10 @@ Updated: 10 December 2026. Direction: [Serein interface contract](../DESIGN.md).
 The pass uses baseline-ui guidance while retaining the existing Vue components,
 hotel identity and transactional behavior. No new design dependency is needed.
 
+## Shared layout and payment report
+
+Chrome rendered all 30 routes at 390px and 1366px with fixture APIs, including the signed-in redirect from staff login. Each tested layout fit the viewport. Interaction checks covered the mobile workspace menu, Escape/focus return, navigation between reports, retry feedback and a downloaded payment CSV. These layout checks did not verify the live checkout, identity, chat or payment-provider flows. Shared action styling, route loading feedback and status notices apply across both areas. The workspace uses grouped navigation from 960px up and a labelled disclosure at narrower widths.
+
 ## Findings and requested corrections
 
 | Surface                    | Source finding                                                                                           | Correction in this increment                                                                                                                  |
@@ -41,6 +45,6 @@ Browser tooling recovered. The local app was started with email processors disab
 
 ## December 13 booking and front desk refresh
 
-Room results follow the search form, before the hotel story. Room cards group capacity and price with the room action. Checkout breadcrumbs retain the selected dates when returning to the room. The desktop staff workspace uses side navigation at 1200px and above. Smaller screens retain horizontal navigation. Payment status, staff permissions and guest verification continue to use their existing controls.
+Room results follow the search form, before the hotel story. Room cards group capacity and price with the room action. Checkout breadcrumbs retain the selected dates when returning to the room. At the time, the desktop staff workspace used side navigation at 1200px and above, and smaller screens used horizontal navigation. See the current shared layout above. Payment status, staff permissions and guest verification continue to use their existing controls.
 
 Local Compose browser verification on December 13 covered the six-room catalogue, Standard Room detail, guest checkout gate and My reservations gate. At 390px and 1440px each rendered without horizontal overflow. Signed-in Google and VNPAY browser acceptance awaits provider configuration.

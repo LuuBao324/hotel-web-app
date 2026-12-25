@@ -310,6 +310,60 @@ export async function runStaffOverviewChecks(
             }
         },
     );
+    await context.test('payment report uses hotel dates and is restricted to ADMIN', async () => {
+        const bookingId = arrivals[1].bookingId;
+        const midnight = new Date(date + 'T00:00:00+07:00').getTime();
+        const entries = [
+            { offset: -1, kind: 'COLLECTION', amountVnd: 700000n },
+            { offset: 0, kind: 'COLLECTION', amountVnd: 9007199254740993n },
+            { offset: 300, kind: 'REFUND', amountVnd: 200000n },
+        ] as const;
+        await database.bookingPayment.createMany({
+            data: entries.map(({ offset, kind, amountVnd }) => ({
+                bookingId,
+                staffUserId: admin.id,
+                kind,
+                method: 'CASH',
+                amountVnd,
+                note: 'Private fixture note',
+                operationId: randomUUID(),
+                requestDigest: 'a'.repeat(64),
+                result: {},
+                createdAt: new Date(midnight + offset),
+            })),
+        });
+        const getReport = (start: string, end: string, token?: string) =>
+            fetch(
+                baseUrl +
+                    '/api/v1/staff/bookings/payment-report?' +
+                    new URLSearchParams({ start, end }),
+                { headers: token ? { Authorization: 'Bearer ' + token } : {} },
+            );
+        assert.equal((await getReport(previous, next)).status, 401);
+        assert.equal((await getReport(previous, next, tokens[1])).status, 403);
+        assert.equal((await getReport(date, date, tokens[0])).status, 422);
+        const response = await getReport(previous, next, tokens[0]);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(await response.json(), {
+            data: {
+                start: previous,
+                end: next,
+                currency: 'VND',
+                days: [
+                    { date: previous, collected: '700000', refunded: '0', net: '700000' },
+                    {
+                        date,
+                        collected: '9007199254740993',
+                        refunded: '200000',
+                        net: '9007199254540993',
+                    },
+                ],
+            },
+        });
+        const empty = await getReport(next, addCalendarDays(next, 1), tokens[0]);
+        assert.equal((await empty.json()).data.days[0].collected, '0');
+    });
     await context.test(
         'disabled staff cannot reuse an existing dashboard access token',
         async () => {

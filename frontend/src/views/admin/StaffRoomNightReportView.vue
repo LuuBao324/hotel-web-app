@@ -4,23 +4,49 @@ import StaffShell from '../../components/layout/StaffShell.vue';
 import StaffIcon from '../../components/ui/StaffIcon.vue';
 import { useStaffSession } from '../../stores/staff-session';
 import {
+    getPaymentReport,
     getRoomNightReport,
+    paymentCsv,
+    type PaymentReport,
     roomNightCsv,
     type RoomNightReport,
 } from '../../services/staff-room-night-report';
 import { addDays, formatDate, hotelToday } from '../../utils/stay';
 
+const props = defineProps<{ payments?: boolean }>();
 const session = useStaffSession();
 const actorId = session.state.staff?.id;
-const permitted = computed(() => session.authenticated && session.state.staff?.id === actorId);
+const permitted = computed(
+    () =>
+        session.authenticated &&
+        session.state.staff?.id === actorId &&
+        (!props.payments || session.state.staff?.role === 'ADMIN'),
+);
 const start = ref(hotelToday());
 const end = ref(addDays(start.value, 7));
-const report = ref<RoomNightReport>();
+const report = ref<RoomNightReport | PaymentReport>();
 const busy = ref(false);
 const error = ref('');
 const controller = new AbortController();
+const roomReport = computed(() =>
+    report.value && !('currency' in report.value) ? report.value : undefined,
+);
+const paymentReport = computed(() =>
+    report.value && 'currency' in report.value ? report.value : undefined,
+);
+const money = new Intl.NumberFormat('en-VN', { style: 'currency', currency: 'VND' });
+const paymentTotals = computed(() =>
+    paymentReport.value?.days.reduce(
+        (sum, day) => ({
+            collected: sum.collected + BigInt(day.collected),
+            refunded: sum.refunded + BigInt(day.refunded),
+            net: sum.net + BigInt(day.net),
+        }),
+        { collected: 0n, refunded: 0n, net: 0n },
+    ),
+);
 const totals = computed(() =>
-    report.value?.days.reduce(
+    roomReport.value?.days.reduce(
         (sum, day) => ({
             reserved: sum.reserved + day.reserved,
             held: sum.held + day.held,
@@ -30,7 +56,9 @@ const totals = computed(() =>
     ),
 );
 const hasActivity = computed(() =>
-    report.value?.days.some((day) => day.openTypes || day.reserved || day.held),
+    props.payments
+        ? paymentReport.value?.days.some((day) => day.collected !== '0' || day.refunded !== '0')
+        : roomReport.value?.days.some((day) => day.openTypes || day.reserved || day.held),
 );
 const changed = computed(
     () => report.value && (report.value.start !== start.value || report.value.end !== end.value),
@@ -51,8 +79,10 @@ async function load() {
     busy.value = true;
     error.value = '';
     try {
-        const result = await session.authorized((token) =>
-            getRoomNightReport(token, from, to, controller.signal),
+        const result = await session.authorized<RoomNightReport | PaymentReport>((token) =>
+            props.payments
+                ? getPaymentReport(token, from, to, controller.signal)
+                : getRoomNightReport(token, from, to, controller.signal),
         );
         if (permitted.value && !controller.signal.aborted) report.value = result;
     } catch (failure) {
@@ -67,12 +97,16 @@ async function load() {
 function exportReport() {
     const result = report.value;
     if (!result || busy.value || changed.value || !permitted.value) return;
-    const url = URL.createObjectURL(
-        new Blob([roomNightCsv(result)], { type: 'text/csv;charset=utf-8' }),
-    );
+    const csv = 'currency' in result ? paymentCsv(result) : roomNightCsv(result);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'room-nights-' + result.start + '-to-' + result.end + '.csv';
+    link.download =
+        (props.payments ? 'payments-' : 'room-nights-') +
+        result.start +
+        '-to-' +
+        result.end +
+        '.csv';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -85,13 +119,19 @@ void load();
             <header class="report-title">
                 <span class="report-icon"><StaffIcon name="report" /></span>
                 <div>
-                    <h1>Room-night report</h1>
-                    <p>Compare reserved rooms, payment holds and remaining sales by hotel night.</p>
+                    <h1>{{ payments ? 'Payment report' : 'Room-night report' }}</h1>
+                    <p v-if="payments">
+                        Review recorded collections, refunds and net receipts by hotel date.
+                    </p>
+                    <p v-else>
+                        Compare reserved rooms, payment holds and remaining sales by hotel night.
+                    </p>
                 </div>
             </header>
             <form class="report-controls" @submit.prevent="load">
                 <label
-                    >First night <input v-model="start" type="date" required :disabled="busy"
+                    >{{ payments ? 'First day' : 'First night' }}
+                    <input v-model="start" type="date" required :disabled="busy"
                 /></label>
                 <label
                     >End date (excluded)
@@ -108,10 +148,16 @@ void load();
                     <StaffIcon name="report" /> {{ busy ? 'Loading report…' : 'View report' }}
                 </button>
             </form>
-            <p v-if="busy" role="status">Loading hotel nights…</p>
+            <p v-if="busy" class="report-status" role="status">
+                <span class="loading-spinner" aria-hidden="true"></span> Loading report…
+            </p>
             <p v-if="error" class="form-error" role="alert">{{ error }}</p>
             <p v-else-if="changed && !busy">Select View report to apply the edited dates.</p>
-            <section v-if="report && totals" aria-labelledby="report-results" :aria-busy="busy">
+            <section
+                v-if="report && (totals || paymentTotals)"
+                aria-labelledby="report-results"
+                :aria-busy="busy"
+            >
                 <header class="report-result">
                     <div>
                         <h2 id="report-results">Daily breakdown</h2>
@@ -129,7 +175,21 @@ void load();
                         <StaffIcon name="download" /> Export CSV
                     </button>
                 </header>
-                <dl class="report-metrics">
+                <dl v-if="paymentTotals" class="report-metrics">
+                    <div>
+                        <dt>Collected</dt>
+                        <dd>{{ money.format(paymentTotals.collected) }}</dd>
+                    </div>
+                    <div>
+                        <dt>Refunded</dt>
+                        <dd>{{ money.format(paymentTotals.refunded) }}</dd>
+                    </div>
+                    <div>
+                        <dt>Net receipts</dt>
+                        <dd>{{ money.format(paymentTotals.net) }}</dd>
+                    </div>
+                </dl>
+                <dl v-else-if="totals" class="report-metrics">
                     <div>
                         <dt>Reserved room-nights</dt>
                         <dd>{{ totals.reserved }}</dd>
@@ -144,27 +204,46 @@ void load();
                     </div>
                 </dl>
                 <p v-if="!hasActivity">
-                    No reservations, payment holds or rooms open for sale in this range.
+                    {{
+                        payments
+                            ? 'No collections or refunds were recorded in this range.'
+                            : 'No reservations, payment holds or rooms open for sale in this range.'
+                    }}
                 </p>
                 <div
                     v-else
                     class="report-table"
                     role="region"
-                    aria-label="Daily room-night totals"
+                    :aria-label="payments ? 'Daily payment totals' : 'Daily room-night totals'"
                     tabindex="0"
                 >
                     <table>
                         <thead>
                             <tr>
-                                <th scope="col">Night</th>
-                                <th scope="col">Reserved</th>
-                                <th scope="col">Held</th>
-                                <th scope="col">Available</th>
-                                <th scope="col">Open room types</th>
+                                <th scope="col">{{ payments ? 'Date' : 'Night' }}</th>
+                                <template v-if="payments">
+                                    <th scope="col">Collected</th>
+                                    <th scope="col">Refunded</th>
+                                    <th scope="col">Net receipts</th>
+                                </template>
+                                <template v-else>
+                                    <th scope="col">Reserved</th>
+                                    <th scope="col">Held</th>
+                                    <th scope="col">Available</th>
+                                    <th scope="col">Open room types</th>
+                                </template>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="day in report.days" :key="day.date">
+                            <tr v-for="day in paymentReport?.days" :key="day.date">
+                                <th scope="row">
+                                    <time :datetime="day.date">{{ formatDate(day.date) }}</time>
+                                </th>
+                                <td>{{ money.format(BigInt(day.collected)) }}</td>
+                                <td>{{ money.format(BigInt(day.refunded)) }}</td>
+                                <td>{{ money.format(BigInt(day.net)) }}</td>
+                            </tr>
+                            <tr v-for="day in roomReport?.days" :key="day.date">
                                 <th scope="row">
                                     <time :datetime="day.date">{{ formatDate(day.date) }}</time>
                                 </th>
@@ -269,6 +348,14 @@ void load();
     font-size: 1.65rem;
     font-weight: 650;
     margin: 0.2rem 0 0;
+}
+.report-status {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+.report-metrics dd {
+    overflow-wrap: anywhere;
 }
 .report-table {
     max-width: 100%;

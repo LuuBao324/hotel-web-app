@@ -96,8 +96,8 @@ em {
     background: #536a50;
 }
 :focus-visible {
-    outline: 2px solid #9c744c;
-    outline-offset: 5px;
+    outline: 2px solid #8a603a;
+    outline-offset: 3px;
 }
 .page-width {
     width: calc(100% - 112px);
@@ -114,17 +114,20 @@ em {
     display: inline-flex;
     justify-content: center;
     align-items: center;
-    gap: 12px;
+    gap: 0.65rem;
     min-height: 50px;
     padding: 13px 26px;
     border: 1px solid transparent;
     font-size: 0.875rem;
-    font-weight: 400;
+    font-weight: 600;
     line-height: 1.5;
     transition:
         background 0.2s,
         color 0.2s,
         border-color 0.2s;
+}
+.button:active:not(:disabled) {
+    filter: brightness(0.93);
 }
 .button-dark {
     background: var(--olive);
@@ -144,8 +147,9 @@ em {
 }
 .form-error,
 .staff-success {
-    padding: 16px 18px;
-    margin-block: 18px;
+    padding: 0.75rem 0.9rem;
+    margin-block: 1rem;
+    border-radius: 0.5rem;
     border: 1px solid var(--line);
     font-size: 0.875rem;
     line-height: 1.7;
@@ -155,11 +159,13 @@ em {
     color: #783c27;
     background: #faf0eb;
     border-color: #dfc4b8;
+    border-inline-start: 3px solid #9c5038;
 }
 .staff-success {
     color: #30472d;
     background: #edf2e6;
     border-color: #b9c8ab;
+    border-inline-start: 3px solid #52764a;
 }
 .text-link {
     display: inline-block;
@@ -178,6 +184,39 @@ em {
 .text-link:hover {
     color: #88704e;
     border-color: #88704e;
+}
+.route-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 3px;
+    z-index: 100;
+    pointer-events: none;
+}
+.route-progress::before {
+    display: block;
+    width: 30%;
+    height: 100%;
+    content: '';
+    background: #8a603a;
+    animation: route-progress 1.2s 150ms ease-in-out infinite;
+    opacity: 0;
+}
+@keyframes route-progress {
+    from {
+        transform: translateX(-100%);
+        opacity: 1;
+    }
+    to {
+        transform: translateX(333%);
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .route-progress::before {
+        width: 100%;
+        opacity: 1;
+        animation: none;
+    }
 }
 .visually-hidden {
     position: absolute;

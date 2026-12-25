@@ -251,6 +251,10 @@ token and the configured Origin. The room response includes its open
 `cleaningTasks` entry when present. Manual updates reject rooms with an open
 task. Completion requires the claimant or an ADMIN.
 
+### staff-payment-report
+
+`GET /api/v1/staff/bookings/payment-report?start=YYYY-MM-DD&end=YYYY-MM-DD` returns ADMIN-only aggregates with one row per hotel date, including dates with zero activity. The end date is exclusive and ranges are limited to 31 days. `collected`, `refunded` and `net` are exact whole-VND strings. Dates follow `Asia/Ho_Chi_Minh` and refer to when entries were recorded. The report and CSV exclude guest identities, ledger notes and VNPAY Sandbox attempts.
+
 ### staff-room-night-report
 
 `GET /api/v1/staff/bookings/room-night-report?start=YYYY-MM-DD&end=YYYY-MM-DD` returns one aggregate row per hotel night. ADMIN and RECEPTIONIST may read it. The end date is exclusive and ranges are limited to 31 nights. Reserved counts include confirmed, checked-in and checked-out unreleased nights. Payment holds are counted separately and only before expiry. Available stock includes open, published and priced inventory after manual blocks, maintenance and booked nights. The CSV is generated from the displayed rows and contains no guest information.

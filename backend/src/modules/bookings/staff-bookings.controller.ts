@@ -91,6 +91,16 @@ export function createStaffBookingsController(
                 );
             res.json({ data: await service.roomNightReport(parsed.data.start, parsed.data.end) });
         },
+        async paymentReport(req: Request, res: Response) {
+            const parsed = staffRoomNightsQuerySchema.safeParse(req.query);
+            if (!parsed.success)
+                throw new HttpError(
+                    422,
+                    'VALIDATION_ERROR',
+                    'Choose 1–31 hotel days. The end date is excluded.',
+                );
+            res.json({ data: await service.paymentReport(parsed.data.start, parsed.data.end) });
+        },
         async overview(req: Request, res: Response): Promise<void> {
             const parsed = staffOverviewQuerySchema.safeParse(req.query);
             if (!parsed.success)

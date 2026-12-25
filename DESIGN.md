@@ -24,7 +24,7 @@ polish increment. Review guidance: [baseline-ui](https://github.com/ibelick/ui-s
 - Native checkbox/radio controls have a fixed 18px footprint, independent of full-width text inputs. Clickable labels provide the larger touch target.
 - Text inputs/selects have a consistent 48–52px minimum height; textareas remain resizable. Use 16px text in form controls to avoid mobile focus zoom.
 - Links/buttons retain visible keyboard focus. Interactive controls have a 44px minimum target where possible. Disabled means unavailable, not necessarily loading.
-- Staff navigation exposes Overview, Reservations, Physical rooms, ADMIN Room types and Conversations. Active sections remain visible at narrow widths through a contained horizontal scroll.
+- Group the staff workspace by Front desk, Operations, Reports and Administration. A compact disclosure shows the current destination at narrow widths. Keep role-restricted destinations out of the menu and enforce access at the API.
 - Desktop reservation list/detail and catalogue/editor layouts use bounded columns. Narrow screens retain DOM reading order; opening a record focuses its heading, closing returns to its trigger or list heading.
 - Errors stay near the affected action; pending/unknown writes preserve their existing key and payload. Visual changes must not weaken explicit acceptance, authorization or retry safety.
 - Public checkout and private management prioritize the user's task. Retain security explanations that affect access, cancellation or uncertain results.
@@ -37,7 +37,7 @@ Use the compact hierarchy and restrained borders from the [Linear design study](
 
 ## Acceptance boundary
 
-Review all fourteen routed screens and the cross-page chat widget at desktop and
+Review each routed screen and the cross-page chat widget at desktop and
 mobile widths. Source review, type checks, client tests and builds establish
 different evidence from browser visual acceptance. Record each separately in
 `docs/ui-ux-review.md` and `docs/roadmap.md`; never infer visual success from a build.

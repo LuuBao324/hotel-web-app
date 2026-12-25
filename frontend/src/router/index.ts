@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { nextTick } from 'vue';
+import { nextTick, ref } from 'vue';
 import HomeView from '../views/public/HomeView.vue';
 import RoomDetailView from '../views/public/RoomDetailView.vue';
 import GuestAccountView from '../views/public/GuestAccountView.vue';
@@ -106,6 +106,13 @@ export const router = createRouter({
             meta: { staffArea: true, requiresStaff: true },
         },
         {
+            path: '/staff/reports/payments',
+            name: 'staff-payment-report',
+            component: () => import('../views/admin/StaffRoomNightReportView.vue'),
+            props: { payments: true },
+            meta: { staffArea: true, requiresStaff: true, requiresAdmin: true },
+        },
+        {
             path: '/staff/login',
             name: 'staff-login',
             component: () => import('../views/admin/StaffLoginView.vue'),
@@ -170,7 +177,18 @@ export const router = createRouter({
     ],
 });
 
+export const navigating = ref(false);
+let targetPath: string | undefined;
+
+function finishNavigation(path: string) {
+    if (path === targetPath) navigating.value = false;
+}
+router.afterEach((to) => finishNavigation(to.fullPath));
+router.onError((_error, to) => finishNavigation(to.fullPath));
+
 router.beforeEach(async (to) => {
+    targetPath = to.fullPath;
+    navigating.value = true;
     if (
         to.name === 'manage-booking' &&
         ((to.hash && to.hash !== '#main-content') || to.fullPath.includes('?'))

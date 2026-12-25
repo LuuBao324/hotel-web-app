@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 
 import { RouterLink, useRoute } from 'vue-router';
 import { roomCountFromQuery, stayFromQuery, staySearchParams } from '../../utils/stay';
+import StaffIcon from '../ui/StaffIcon.vue';
 import CartLink from './CartLink.vue';
 
 const menuOpen = ref(false);
@@ -73,13 +74,13 @@ watch(
                     </summary>
                     <div class="guest-account-links">
                         <RouterLink class="button button-dark" :to="{ name: 'guest-sign-in' }"
-                            >Sign in</RouterLink
+                            ><StaffIcon name="employees" /> Sign in</RouterLink
                         >
                         <RouterLink class="button button-outline" :to="{ name: 'my-reservations' }"
-                            >My reservations</RouterLink
+                            ><StaffIcon name="reservations" /> My reservations</RouterLink
                         >
                         <RouterLink class="button button-outline" :to="{ name: 'booking-email' }"
-                            >Find a booking</RouterLink
+                            ><StaffIcon name="search" /> Find a booking</RouterLink
                         >
                     </div>
                 </details>
@@ -162,6 +163,7 @@ watch(
 .guest-account-links a {
     min-height: 44px;
     padding: 0.55rem 0.8rem;
+    justify-content: flex-start;
 }
 :is(.desktop-nav, .mobile-nav) a[aria-current='page'] {
     text-decoration: underline;
